@@ -154,7 +154,8 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 | `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
 | `APP_HOST_PORT` | `8095` | Host port published for the app; the tunnel's `party.` hostname points here. |
 | `MEMTLY_HOST_PORT` | `8096` | Host port published for Memtly; the tunnel's `memtly.` hostname points here. |
-| `HOST_BIND_ADDRESS` | `0.0.0.0` | Address the ports are published on. Set to `127.0.0.1` when cloudflared runs with host networking, so the ports are not reachable from the LAN. |
+| `HOST_BIND_ADDRESS` | `0.0.0.0` | Address the ports are published on (published-ports mode only). Set to `127.0.0.1` when cloudflared runs with host networking, so the ports are not reachable from the LAN. |
+| `TUNNEL_NETWORK` | `cloudflared_net` | Tunnel-network mode only: name of the existing Docker network the cloudflared container is on. |
 
 ---
 
@@ -474,12 +475,15 @@ this. The design contains that risk:
    difference.
 6. **Service account.** A dedicated Memtly admin account used only by the app.
    Its password is a secret in the environment. Automated login cannot answer
-   an MFA prompt, so this account must have MFA off. **[Open question Q4]**
-   (explained to the owner; awaiting a decision).
-   To compensate, the app talks to Memtly only over the internal Docker
-   network, and Memtly's admin pages are blocked from the internet by a
-   Cloudflare Access rule on their path, so the account cannot be used from
-   outside.
+   an MFA prompt, so this account has MFA off (approved, Q4). To compensate,
+   its password is long and random and typed by nobody, the app talks to
+   Memtly only over the internal Docker network, and a Cloudflare Access rule
+   blocks Memtly's admin pages for traffic that arrives through the tunnel.
+   Cloudflare Access only sees tunnel traffic: with published ports, devices
+   on the home LAN can reach Memtly's login directly, protected by the
+   password alone. The owner trusts the home LAN, so this is accepted. The
+   tunnel-network mode in §8.2 removes the LAN path for anyone who wants it.
+   Human Memtly admin accounts keep MFA on.
 7. **Guest access.** The gallery key is stored encrypted. Guests reach the
    gallery only through `/i/:token/photos`, which redirects to the Memtly link
    with identifier and key, so the key is never shown in emails as plain text
@@ -518,8 +522,8 @@ this. The design contains that risk:
 | Deserialization | Only `JSON.parse` on validated input; no YAML, no `eval`, no template compilation from user input. |
 | Shell scripts | `set -eu`, all variables quoted, no `eval`, inputs (paths, tags) validated against allow-list patterns, `umask 077` for backups. |
 | Container | Runs as non-root user, read-only root filesystem with writable `/data` and `/tmp`, no Docker socket mounted into any container. |
-| Admin surface | Optional extra layer: a Cloudflare Access policy on `/admin*`, set up in the Cloudflare dashboard, no app change needed. Not required. |
-| Published ports | The app and Memtly ports are published on the host so the existing tunnel can reach them. Anything on the LAN can also reach them, which is no weaker than the public hostname since both enforce the same login, but `HOST_BIND_ADDRESS=127.0.0.1` closes them to the LAN when cloudflared uses host networking. MySQL is never published. |
+| Admin surface | Optional extra layer: a Cloudflare Access policy on `/admin*`, set up in the Cloudflare dashboard, no app change needed. Not required. Access only gates tunnel traffic; it does not apply to LAN clients that reach a published port directly. |
+| Published ports | In the default published-ports mode, the app and Memtly ports are reachable from the home LAN as well as through the tunnel. LAN clients skip Cloudflare Access but still face the app's own password + passkey login on `/admin`, and Memtly's own login. The owner trusts the home LAN, so this is accepted (Q4). `HOST_BIND_ADDRESS=127.0.0.1` (cloudflared on host networking) or the tunnel-network mode (§8.2) removes the LAN path. MySQL is never published. |
 | Logging | pino JSON. Logged: logins (success/failure), admin actions (also in `audit_log`), email send results, job failures, migrations, Memtly calls (without cookies or keys). Tokens are redacted to their first 4 characters. |
 | Privacy | No IP addresses stored for guests; user agent truncated; tracking data kept with the party and deleted if the party is deleted. |
 
@@ -586,11 +590,20 @@ networks:
 volumes: { app-data: {}, db-data: {}, memtly-data: {} }
 ```
 
-- cloudflared is not in this compose file. It already runs on the host, and
-  the tunnel routes `party.<domain>` to `http://<host>:APP_HOST_PORT` and
-  `memtly.<domain>` to `http://<host>:MEMTLY_HOST_PORT`, the same way the
-  owner's other apps are exposed. MySQL is only on the `internal` network and
-  is never published.
+- cloudflared is not in this compose file. It already runs on the host. Two
+  connection modes are supported, and Phase 0 tests both on the Unraid server
+  to decide the default:
+  - **Published ports (default):** the tunnel routes `party.<domain>` to
+    `http://<host>:APP_HOST_PORT` and `memtly.<domain>` to
+    `http://<host>:MEMTLY_HOST_PORT`, the same way the owner's other apps are
+    exposed. Reachable from the LAN as described in §7.
+  - **Tunnel network:** an override file, `docker-compose.tunnel-network.yml`,
+    removes the `ports:` entries and joins `app` and `memtly` to an existing
+    external Docker network that the cloudflared container is also on (name
+    set by `TUNNEL_NETWORK`). The tunnel then routes to `http://app:3000` and
+    `http://memtly:<port>`. Nothing is published, so the LAN path is gone.
+- MySQL is only on the `internal` network and is never published in either
+  mode.
 - The `web` network gives `app` outbound access for Gmail SMTP. `db` has no
   outbound access.
 - On Unraid, named volumes can be replaced by bind mounts under
@@ -627,7 +640,8 @@ hosts set to UTC.)
 
 `scripts/restore.sh <backup file>` restores a chosen backup after an explicit
 confirmation prompt. It is never run automatically except in the migration
-failure case below. Memtly data backup is **[Open question Q4]**.
+failure case below. Whether nightly backups also include Memtly's photos and
+data is **[Open question Q4b]**.
 
 ### 9.3 Update (`scripts/update.sh`)
 
@@ -686,14 +700,14 @@ The app is deployable after Phase 1.
 
 | Phase | Scope | Depends on answers |
 |---|---|---|
-| 0 | Repo scaffolding: TypeScript config, lint, Vitest, Dockerfile, compose, migration runner, `/healthz` `/readyz`, CI that builds and pushes the image. | |
+| 0 | Repo scaffolding: TypeScript config, lint, Vitest, Dockerfile, compose (both tunnel modes), migration runner, `/healthz` `/readyz`, CI that builds and pushes the image. | |
 | 1 | Admin auth: create-admin CLI, password login, passkey enrolment and login, recovery codes and regeneration, sessions, CSRF, rate limiting, audit log, admin management. Plus `backup.sh`, `update.sh`, `rollback.sh`, `restore.sh`, nightly cron docs for Unraid. | |
 | 2 | Contacts, tags, CSV import and export, contact notes. | |
 | 3 | Parties: CRUD, draft/active/ended, ended page, party info page, `.ics`, map link, duplicate party, party notes. | |
 | 4 | Invites and RSVP: tokens, links, QR codes and print sheet, individual and household invites, RSVP form with custom fields, plus-ones and the per-party name setting, deadline and lock, edits and history, guest list visibility, tracking of link opened and RSVP. | |
 | 5 | Themes: template system, admin theme editor, image uploads, envelope template, `invite_viewed` beacon. | |
 | 6 | Email: SMTP, templates, queue, batches by audience, open pixel, daily cap, tracking page, failure notifications. | |
-| 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link. | Q4 |
+| 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link. | Q4b |
 | 8 | Follow-up: attendance and door check-in, thank-you emails, photo emails, cross-party notes page. | |
 
 ---
@@ -729,8 +743,9 @@ The app is deployable after Phase 1.
 | Q1 | Is an invite for one person or a household? | **Decided:** the admin chooses per invite, individual or household (§4.2 `invites`, `invite_members`). |
 | Q2 | Must guests name their plus-ones? | **Decided:** the admin chooses per party: names required, optional, or count only (`parties.plus_one_names`). |
 | Q3 | Hostname for Memtly. | **Decided:** its own hostname, `memtly.<domain>`, set by `MEMTLY_PUBLIC_URL`. |
-| Q4 | Can the Memtly service account have MFA off, protected by a long random password, internal-network use, and a Cloudflare Access rule on Memtly's admin pages? Should nightly backups include Memtly's photos and data? | **Open.** Proposed: yes to both, with the photo backup as a separate tarball. |
-| Q5 | How does the tunnel reach the app? Cloudflare Access on `/admin`? | **Decided:** the existing cloudflared on the host tunnels to published host ports (`APP_HOST_PORT`, `MEMTLY_HOST_PORT`); compose does not include cloudflared. Cloudflare Access on `/admin` stays an optional extra the owner can add in the dashboard. |
+| Q4 | Can the Memtly service account have MFA off, given that LAN devices can reach Memtly's login directly in published-ports mode? | **Decided:** yes. The owner trusts the home LAN; the tunnel-network mode (§8.2) will also be tested. |
+| Q4b | Should nightly backups include Memtly's photos and data? | **Open.** Proposed: yes, as a separate tarball in the same backup set and rotation. |
+| Q5 | How does the tunnel reach the app? Cloudflare Access on `/admin`? | **Decided:** the existing cloudflared on the host tunnels to published host ports (`APP_HOST_PORT`, `MEMTLY_HOST_PORT`) by default, with a tunnel-network override to be tested as an alternative; compose does not include cloudflared. Cloudflare Access on `/admin` stays an optional extra the owner can add in the dashboard. |
 | Q6 | Is the repository private? | **Decided:** public, so the GHCR image is public and needs no pull token. |
 | Q7 | Personal Gmail or Workspace? | **Decided:** personal; daily cap warning at 400 with overflow held for the next day. |
 | Q8 | Are one-time recovery codes acceptable as the backup when a passkey is lost? | **Decided:** yes, 10 one-time codes per admin, regenerable at any time from the account page, plus the host-only CLI reset. |
