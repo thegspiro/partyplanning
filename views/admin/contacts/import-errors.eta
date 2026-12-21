@@ -1,0 +1,12 @@
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Line</th><th scope="col">Reason</th></tr>
+    </thead>
+    <tbody>
+<% for (const error of it.errors) { %>
+      <tr><td><%= error.line %></td><td><%= error.reasons.join(' ') %></td></tr>
+<% } %>
+    </tbody>
+  </table>
+</div>

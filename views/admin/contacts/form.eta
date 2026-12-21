@@ -1,0 +1,44 @@
+<% layout('/admin/layout', it) %>
+<% const field = (name, label, options) => include('/admin/field', { name, label, value: it.values[name], error: it.errors[name], ...options }) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.conflict) { %>
+<p class="notice notice-error" role="alert">
+  <a href="/admin/contacts/<%= it.conflict.id %>"><%= it.conflict.name %></a> already has this email<%= it.conflict.archived ? ' and is archived. You can restore that contact instead.' : '.' %>
+  If two people share an address, leave it blank on one of them.
+</p>
+<% } %>
+<% if (Object.keys(it.errors).length > 0) { %>
+<p class="notice notice-error" role="alert">Nothing was saved yet. Please check the marked fields.</p>
+<% } %>
+<% if (it.contact?.archived_at) { %>
+<p class="notice">This contact is archived, so it is left out of the contact list.</p>
+<% } %>
+<form method="post" action="/admin/contacts<%= it.contact ? '/' + it.contact.id : '' %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ field('first_name', 'First name', { max: 100, required: true }) %>
+<%~ field('last_name', 'Last name', { max: 100 }) %>
+<%~ field('display_name', 'Display name', { max: 200, hint: 'Shown instead of the first and last name, if you fill it in.' }) %>
+<%~ field('email', 'Email', { type: 'email', max: 254 }) %>
+  <fieldset>
+    <legend>Tags</legend>
+<% for (const tag of it.tags) { %>
+    <label class="check"><input type="checkbox" name="tag_ids" value="<%= tag.id %>"<% if (it.checkedTags.includes(tag.id)) { %> checked<% } %>> <%~ include('/admin/contacts/tag', tag) %></label>
+<% } %>
+<%~ field('new_tags', 'New tags', { max: 500, hint: 'Separate several with semicolons, like: Family; Neighbors' }) %>
+  </fieldset>
+<%~ field('dietary', 'Allergies and dietary needs', { rows: 2, max: 2000 }) %>
+<%~ field('accessibility', 'Accessibility needs', { rows: 2, max: 2000 }) %>
+<%~ field('notes', 'Notes', { rows: 5, max: 5000, hint: 'Only admins see these. For example: brought a great dip.' }) %>
+  <div class="actions">
+    <button type="submit"><%= it.contact ? 'Save changes' : 'Add contact' %></button>
+    <a href="/admin/contacts">Back to contacts</a>
+  </div>
+</form>
+<% if (it.contact) { %>
+<form method="post" action="/admin/contacts/<%= it.contact.id %>/<%= it.contact.archived_at ? 'restore' : 'archive' %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button class="<%= it.contact.archived_at ? 'button-secondary' : 'button-danger' %>" type="submit"><%= it.contact.archived_at ? 'Restore contact' : 'Archive contact' %></button>
+</form>
+<% } %>

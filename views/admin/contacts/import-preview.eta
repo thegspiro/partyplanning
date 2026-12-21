@@ -1,0 +1,55 @@
+<% layout('/admin/layout', it) %>
+<% const { plan, limit } = it %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<p>Nothing has been saved yet. <strong><%= it.filename %></strong> has <%= plan.rowCount %> <%= plan.rowCount === 1 ? 'row' : 'rows' %>: <%= plan.create.length %> to add, <%= plan.update.length %> to update, <%= plan.skip.length %> to skip and <%= plan.invalid.length %> that cannot be imported.</p>
+<% if (plan.create.length + plan.update.length > 0) { %>
+<form method="post" action="/admin/contacts/import/commit" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="csv" value="<%= it.csv %>">
+  <input type="hidden" name="filename" value="<%= it.filename %>">
+  <input type="hidden" name="on_match" value="<%= it.onMatch %>">
+  <input type="hidden" name="fingerprint" value="<%= it.fingerprint %>">
+  <input type="hidden" name="import_key" value="<%= it.importKey %>">
+<% for (const [name, column] of Object.entries(it.mapping)) { %>
+  <input type="hidden" name="<%= name %>" value="<%= column ?? '' %>">
+<% } %>
+  <div class="actions">
+    <button type="submit">Import <%= plan.create.length + plan.update.length %> <%= plan.create.length + plan.update.length === 1 ? 'contact' : 'contacts' %></button>
+    <a href="/admin/contacts/import">Start over</a>
+  </div>
+</form>
+<% } else { %>
+<p>There is nothing to import. <a href="/admin/contacts/import">Start over</a></p>
+<% } %>
+<% if (plan.invalid.length > 0) { %>
+<h2>Cannot be imported</h2>
+<%~ include('/admin/contacts/import-errors', { errors: plan.invalid.slice(0, limit) }) %>
+<% if (plan.invalid.length > limit) { %>
+<p class="muted">And <%= plan.invalid.length - limit %> more.</p>
+<% } %>
+<% } %>
+<% for (const [heading, rows] of [['To add', plan.create], ['To update', plan.update], ['To skip', plan.skip]]) { if (rows.length === 0) continue %>
+<h2><%= heading %></h2>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Line</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Tags</th></tr>
+    </thead>
+    <tbody>
+<% for (const row of rows.slice(0, limit)) { %>
+      <tr>
+        <td><%= row.line %></td>
+        <td><%= row.contact.first_name %> <%= row.contact.last_name ?? '' %></td>
+        <td><%= row.contact.email ?? '' %><% if (row.warnings.length > 0) { %><span class="muted"><%= row.warnings.join(' ') %></span><% } %></td>
+        <td><%= row.contact.tags.join('; ') %></td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<% if (rows.length > limit) { %>
+<p class="muted">And <%= rows.length - limit %> more.</p>
+<% } %>
+<% } %>

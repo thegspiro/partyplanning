@@ -1,0 +1,1 @@
+<span class="tag"><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="<%= it.color %>"/></svg> <%= it.name %></span>

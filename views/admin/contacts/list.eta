@@ -1,0 +1,62 @@
+<% layout('/admin/layout', it) %>
+<form class="filters" method="get" action="/admin/contacts">
+<% if (it.filter.archived) { %>
+  <input type="hidden" name="archived" value="1">
+<% } %>
+  <div>
+    <label for="q">Name or email</label>
+    <input id="q" name="q" type="search" maxlength="200" value="<%= it.filter.search %>">
+  </div>
+  <div>
+    <label for="tag">Tag</label>
+    <select id="tag" name="tag">
+      <option value="">All</option>
+<% for (const tag of it.tags) { %>
+      <option value="<%= tag.id %>"<% if (tag.id === it.filter.tagId) { %> selected<% } %>><%= tag.name %></option>
+<% } %>
+    </select>
+  </div>
+  <button class="button-secondary" type="submit">Search</button>
+</form>
+<div class="actions">
+<% if (it.filter.archived) { %>
+  <a href="/admin/contacts">Back to current contacts</a>
+<% } else { %>
+  <a class="button" href="/admin/contacts/new">Add a contact</a>
+  <a href="/admin/contacts/import">Import CSV</a>
+  <a href="<%= it.exportLink %>">Export <%= it.filter.search !== '' || it.filter.tagId !== null ? 'these' : 'all' %> as CSV</a>
+  <a href="/admin/contacts?archived=1">Archived contacts</a>
+<% } %>
+</div>
+<% if (it.total === 0) { %>
+<p>No contacts found.</p>
+<% } else { %>
+<p class="muted"><%= it.total %> <%= it.total === 1 ? 'contact' : 'contacts' %></p>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Tags</th></tr>
+    </thead>
+    <tbody>
+<% for (const contact of it.contacts) { %>
+      <tr>
+        <td><a href="/admin/contacts/<%= contact.id %>"><%= it.contactName(contact) %></a></td>
+        <td><%= contact.email ?? '' %></td>
+        <td><% for (const tag of contact.tags) { %><%~ include('/admin/contacts/tag', tag) %><% } %></td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<% if (it.pages > 1) { %>
+<nav class="actions" aria-label="Pages">
+<% if (it.previousLink) { %>
+  <a href="<%= it.previousLink %>">Previous</a>
+<% } %>
+  <span>Page <%= it.page %> of <%= it.pages %></span>
+<% if (it.nextLink) { %>
+  <a href="<%= it.nextLink %>">Next</a>
+<% } %>
+</nav>
+<% } %>
+<% } %>

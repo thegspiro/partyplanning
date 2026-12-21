@@ -1,0 +1,39 @@
+<% layout('/admin/layout', it) %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<p>Upload a CSV file of up to 2 MB. You choose what each column means and see a preview before anything is saved.</p>
+<form method="post" action="/admin/contacts/import" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="file">CSV file</label>
+    <p class="hint" id="file-hint">The first row must hold the column names. Separate several tags with semicolons.</p>
+    <input id="file" name="file" type="file" accept=".csv,text/csv" required aria-describedby="file-hint">
+  </div>
+  <div class="actions">
+    <button type="submit">Upload</button>
+    <a href="/admin/contacts">Back to contacts</a>
+  </div>
+</form>
+<% if (it.imports.length > 0) { %>
+<h2>Recent imports</h2>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Date (UTC)</th><th scope="col">File</th><th scope="col">Added</th><th scope="col">Updated</th><th scope="col">Skipped</th><th scope="col">Not valid</th></tr>
+    </thead>
+    <tbody>
+<% for (const record of it.imports) { %>
+      <tr>
+        <td><a href="/admin/contacts/import/<%= record.id %>"><%= record.created_at.toISOString().slice(0, 16).replace('T', ' ') %></a></td>
+        <td><%= record.filename %></td>
+        <td><%= record.created %></td>
+        <td><%= record.updated %></td>
+        <td><%= record.skipped %></td>
+        <td><%= record.errors.length %></td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<% } %>

@@ -196,6 +196,32 @@ table {
   border-collapse: collapse;
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.filters label {
+  display: block;
+  font-weight: 600;
+}
+
+.tag {
+  margin-right: 0.75rem;
+  white-space: nowrap;
+}
+
+.check {
+  display: block;
+  margin: 0.25rem 0;
+}
+
+td > .muted {
+  display: block;
+}
+
 th,
 td {
   padding: 0.5rem 0.75rem 0.5rem 0;

@@ -1,0 +1,31 @@
+<% layout('/admin/layout', it) %>
+<% const labels = { first_name: 'First name (required)', last_name: 'Last name', email: 'Email', tags: 'Tags', notes: 'Notes', dietary: 'Allergies and dietary needs', accessibility: 'Accessibility needs' } %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<p>For each detail, choose the column of <strong><%= it.filename %></strong> that holds it. The text in brackets is from the first contact.</p>
+<form method="post" action="/admin/contacts/import/preview" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="csv" value="<%= it.csv %>">
+  <input type="hidden" name="filename" value="<%= it.filename %>">
+<% for (const [name, label] of Object.entries(labels)) { %>
+  <div class="field">
+    <label for="<%= name %>"><%= label %></label>
+    <select id="<%= name %>" name="<%= name %>"<% if (name === 'first_name') { %> required<% } %>>
+      <option value="">Not in this file</option>
+<% it.header.forEach((column, index) => { const example = (it.example[index] ?? '').slice(0, 40) %>
+      <option value="<%= index %>"<% if (it.mapping[name] === index) { %> selected<% } %>><%= column || 'Column ' + (index + 1) %><%= example && ' (' + example + ')' %></option>
+<% }) %>
+    </select>
+  </div>
+<% } %>
+  <fieldset>
+    <legend>When a row has the email of an existing contact</legend>
+    <label class="check"><input type="radio" name="on_match" value="update"<% if (it.on_match === 'update') { %> checked<% } %>> Update the contact. Blank cells change nothing, and tags are added.</label>
+    <label class="check"><input type="radio" name="on_match" value="skip"<% if (it.on_match === 'skip') { %> checked<% } %>> Skip the row</label>
+  </fieldset>
+  <div class="actions">
+    <button type="submit">Preview</button>
+    <a href="/admin/contacts/import">Start over</a>
+  </div>
+</form>

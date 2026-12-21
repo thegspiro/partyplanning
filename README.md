@@ -3,7 +3,7 @@
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 **Status: in progress.** The app starts, connects to MySQL, runs migrations and answers health
-checks. The party pages are built, but `/admin` stays off until admin sign-in is connected, and
+checks. The contact and party pages are built, but `/admin` stays off until admin sign-in is connected, and
 guests cannot open a party until invites are built.
 
 ## Deploy with Docker Compose
