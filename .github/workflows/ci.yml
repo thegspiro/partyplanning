@@ -84,7 +84,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: docker buildx imagetools inspect memtly/memtly:1.0.7.7
       - name: Run the contract tests against the pinned Memtly
         run: tests/contract/run.sh
 
