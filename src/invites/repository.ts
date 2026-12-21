@@ -1,0 +1,298 @@
+import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { contactName } from '../contacts/repository.ts';
+import type { SealedToken } from './token.ts';
+
+type Database = Pool | Connection;
+
+export interface InviteMember {
+  contactId: number;
+  name: string;
+  email: string | null;
+  /** What admins noted on the contact. Guests never see these. */
+  dietary: string | null;
+  accessibility: string | null;
+}
+
+export interface Invite {
+  id: number;
+  partyId: number;
+  kind: 'individual' | 'household';
+  householdName: string | null;
+  sealedToken: Buffer;
+  /** Null means the party's usual number. */
+  plusOnesOverride: number | null;
+  personalMessage: string | null;
+  status: 'not_sent' | 'sent' | 'opened' | 'responded';
+  createdAt: Date;
+  revokedAt: Date | null;
+  /** The primary member first. */
+  members: InviteMember[];
+}
+
+/** What to call the people an invite is for. */
+export function inviteName({ householdName, members }: Invite): string {
+  return householdName ?? new Intl.ListFormat('en-US').format(members.map(({ name }) => name));
+}
+
+async function loadInvites(
+  database: Database,
+  where: string,
+  values: (number | Buffer)[],
+  lock = '',
+): Promise<Invite[]> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT i.id, i.party_id AS partyId, i.kind, i.household_name AS householdName,
+            i.token_enc AS sealedToken, i.plus_ones_override AS plusOnesOverride,
+            i.personal_message AS personalMessage, i.status, i.created_at AS createdAt,
+            i.revoked_at AS revokedAt
+       FROM invites i WHERE ${where} ORDER BY i.id ${lock}`,
+    values,
+  );
+  if (rows.length === 0) return [];
+  const [members] = await database.execute<RowDataPacket[]>(
+    `SELECT m.invite_id AS inviteId, c.id AS contactId, c.first_name, c.last_name, c.display_name,
+            c.email, c.default_dietary AS dietary, c.default_accessibility AS accessibility
+       FROM invites i
+       JOIN invite_members m ON m.invite_id = i.id
+       JOIN contacts c ON c.id = m.contact_id
+      WHERE ${where} ORDER BY m.is_primary DESC, c.id`,
+    values,
+  );
+  const invites = new Map(
+    rows.map((row) => [row['id'] as number, { ...(row as unknown as Invite), members: [] }]),
+  ) as Map<number, Invite>;
+  for (const row of members) {
+    invites.get(row['inviteId'] as number)?.members.push({
+      contactId: row['contactId'] as number,
+      name: contactName(row as unknown as Parameters<typeof contactName>[0]),
+      email: row['email'] as string | null,
+      dietary: row['dietary'] as string | null,
+      accessibility: row['accessibility'] as string | null,
+    });
+  }
+  return [...invites.values()];
+}
+
+export function listInvites(database: Database, partyId: number): Promise<Invite[]> {
+  return loadInvites(database, 'i.party_id = ?', [partyId]);
+}
+
+/** Finds an invite of this party only, so an address cannot mix two parties. */
+export async function findInvite(
+  database: Database,
+  partyId: number,
+  id: number,
+): Promise<Invite | null> {
+  const invites = await loadInvites(database, 'i.party_id = ? AND i.id = ?', [partyId, id]);
+  return invites[0] ?? null;
+}
+
+/** Like findInvite, but nobody else can change the invite or its RSVP until the end. */
+export async function lockInvite(
+  connection: Connection,
+  partyId: number,
+  id: number,
+): Promise<Invite | null> {
+  const values = [partyId, id];
+  const invites = await loadInvites(
+    connection,
+    'i.party_id = ? AND i.id = ?',
+    values,
+    'FOR UPDATE',
+  );
+  return invites[0] ?? null;
+}
+
+/** Revoked invites are not found, like links that never existed. */
+export async function findInviteByToken(
+  database: Database,
+  tokenHash: Buffer,
+): Promise<Invite | null> {
+  const where = 'i.token_hash = ? AND i.revoked_at IS NULL';
+  return (await loadInvites(database, where, [tokenHash]))[0] ?? null;
+}
+
+/** Makes changes to one party's guest list take turns. */
+export async function lockGuestList(connection: Connection, partyId: number): Promise<void> {
+  await connection.execute('SELECT id FROM parties WHERE id = ? FOR UPDATE', [partyId]);
+}
+
+/** Contacts of this party's invites, revoked ones included. */
+export async function invitedContactIds(database: Database, partyId: number): Promise<Set<number>> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    'SELECT contact_id AS id FROM invite_members WHERE party_id = ?',
+    [partyId],
+  );
+  return new Set(rows.map((row) => row['id'] as number));
+}
+
+/** Which of these contacts exist and are not archived, in the order given. */
+export async function invitableContactIds(
+  database: Database,
+  ids: readonly number[],
+): Promise<number[]> {
+  if (ids.length === 0) return [];
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT id FROM contacts
+      WHERE archived_at IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
+    [...ids],
+  );
+  const found = new Set(rows.map((row) => row['id'] as number));
+  return [...new Set(ids)].filter((id) => found.has(id));
+}
+
+export async function insertInvite(
+  connection: Connection,
+  partyId: number,
+  token: SealedToken,
+  { contactIds, householdName }: { contactIds: readonly number[]; householdName: string | null },
+): Promise<number> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    `INSERT INTO invites (party_id, kind, household_name, token_hash, token_enc, created_at)
+     VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
+    [
+      partyId,
+      contactIds.length > 1 ? 'household' : 'individual',
+      householdName,
+      token.hash,
+      token.sealed,
+    ],
+  );
+  for (const [index, contactId] of contactIds.entries()) {
+    await connection.execute(
+      'INSERT INTO invite_members (invite_id, party_id, contact_id, is_primary) VALUES (?, ?, ?, ?)',
+      [result.insertId, partyId, contactId, index === 0],
+    );
+  }
+  return result.insertId;
+}
+
+export async function updateInvite(
+  database: Database,
+  id: number,
+  settings: Pick<Invite, 'householdName' | 'plusOnesOverride' | 'personalMessage'>,
+): Promise<void> {
+  await database.execute(
+    `UPDATE invites SET household_name = ?, plus_ones_override = ?, personal_message = ?
+      WHERE id = ?`,
+    [settings.householdName, settings.plusOnesOverride, settings.personalMessage, id],
+  );
+}
+
+/** Returns false if the invite was already revoked. */
+export async function revokeInvite(database: Database, id: number): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    'UPDATE invites SET revoked_at = UTC_TIMESTAMP(3) WHERE id = ? AND revoked_at IS NULL',
+    [id],
+  );
+  return result.affectedRows === 1;
+}
+
+/** The old link stops working, and a revoked invite works again with the new one. */
+export async function replaceToken(
+  database: Database,
+  id: number,
+  token: SealedToken,
+): Promise<void> {
+  await database.execute(
+    'UPDATE invites SET token_hash = ?, token_enc = ?, revoked_at = NULL WHERE id = ?',
+    [token.hash, token.sealed, id],
+  );
+}
+
+/** Moves every member and tracking event of some invites into another, then removes them. */
+export async function mergeInvites(
+  connection: Connection,
+  target: { id: number; householdName: string | null },
+  otherIds: readonly number[],
+): Promise<void> {
+  for (const id of otherIds) {
+    await connection.execute(
+      'UPDATE invite_members SET invite_id = ?, is_primary = FALSE WHERE invite_id = ?',
+      [target.id, id],
+    );
+    await connection.execute('UPDATE invite_events SET invite_id = ? WHERE invite_id = ?', [
+      target.id,
+      id,
+    ]);
+    await connection.execute('DELETE FROM invites WHERE id = ?', [id]);
+  }
+  await connection.execute(
+    "UPDATE invites SET kind = 'household', household_name = ? WHERE id = ?",
+    [target.householdName, target.id],
+  );
+}
+
+/** Leaves only the primary member on the invite. */
+export async function keepPrimaryMember(connection: Connection, id: number): Promise<void> {
+  await connection.execute('DELETE FROM invite_members WHERE invite_id = ? AND NOT is_primary', [
+    id,
+  ]);
+  await connection.execute(
+    "UPDATE invites SET kind = 'individual', household_name = NULL WHERE id = ?",
+    [id],
+  );
+}
+
+export type InviteEventType = 'link_opened' | 'rsvp_submitted' | 'rsvp_updated';
+
+/** Records what a guest did, and moves the invite's status forward, never back. */
+export async function recordEvent(
+  database: Database,
+  inviteId: number,
+  type: InviteEventType,
+  userAgent: string | undefined,
+): Promise<void> {
+  await database.execute(
+    `INSERT INTO invite_events (invite_id, type, occurred_at, user_agent)
+     VALUES (?, ?, UTC_TIMESTAMP(3), ?)`,
+    [inviteId, type, userAgent?.slice(0, 255) ?? null],
+  );
+  if (type === 'link_opened') {
+    await database.execute(
+      "UPDATE invites SET status = 'opened' WHERE id = ? AND status IN ('not_sent', 'sent')",
+      [inviteId],
+    );
+  }
+}
+
+export async function markResponded(database: Database, inviteId: number): Promise<void> {
+  await database.execute("UPDATE invites SET status = 'responded' WHERE id = ?", [inviteId]);
+}
+
+export interface InviteEvent {
+  type: InviteEventType;
+  occurredAt: Date;
+}
+
+/** Newest first. Capped, because a guest can open their link any number of times. */
+export async function listEvents(database: Database, inviteId: number): Promise<InviteEvent[]> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT type, occurred_at AS occurredAt FROM invite_events
+      WHERE invite_id = ? ORDER BY occurred_at DESC, id DESC LIMIT 200`,
+    [inviteId],
+  );
+  return rows as unknown as InviteEvent[];
+}
+
+export interface OpenCount {
+  opens: number;
+  firstOpenedAt: Date;
+  lastOpenedAt: Date;
+}
+
+/** How often each invite's link was opened, by invite id. Never opened means no entry. */
+export async function countOpens(
+  database: Database,
+  partyId: number,
+): Promise<Map<number, OpenCount>> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT e.invite_id AS inviteId, COUNT(*) AS opens, MIN(e.occurred_at) AS firstOpenedAt,
+            MAX(e.occurred_at) AS lastOpenedAt
+       FROM invite_events e JOIN invites i ON i.id = e.invite_id
+      WHERE i.party_id = ? AND e.type = 'link_opened'
+      GROUP BY e.invite_id`,
+    [partyId],
+  );
+  return new Map(rows.map((row) => [row['inviteId'] as number, row as unknown as OpenCount]));
+}
