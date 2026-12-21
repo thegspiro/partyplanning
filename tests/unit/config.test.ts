@@ -42,6 +42,7 @@ describe('loadConfig', () => {
       trustedProxies: [],
       defaultTimezone: 'America/New_York',
       db: { host: 'db', port: 3306, name: 'party', user: 'party', password: 's3cret' },
+      memtly: null,
     });
   });
 
@@ -154,6 +155,56 @@ describe('loadConfig', () => {
       );
     },
   );
+});
+
+describe('Memtly settings', () => {
+  const memtly = {
+    MEMTLY_PUBLIC_URL: 'https://memtly.example.com',
+    MEMTLY_INTERNAL_URL: 'http://memtly:5000',
+    MEMTLY_SERVICE_USER: 'party-app',
+    MEMTLY_SERVICE_PASSWORD: 'pa55',
+  };
+
+  test('are read together', () => {
+    expect(loadConfig({ ...valid, ...memtly }).memtly).toEqual({
+      publicUrl: new URL('https://memtly.example.com'),
+      service: { internalUrl: new URL('http://memtly:5000'), user: 'party-app', password: 'pa55' },
+    });
+  });
+
+  test('allow only the address, for galleries entered by hand', () => {
+    const config = loadConfig({ ...valid, ...memtly, MEMTLY_SERVICE_USER: '' });
+    expect(config.memtly).toEqual({
+      publicUrl: new URL('https://memtly.example.com'),
+      service: null,
+    });
+  });
+
+  test('turn photos off without the address', () => {
+    const { memtly: off } = loadConfig({
+      ...valid,
+      ...memtly,
+      MEMTLY_PUBLIC_URL: '',
+      MEMTLY_SERVICE_USER: '',
+    });
+    expect(off).toBeNull();
+  });
+
+  test.each(['MEMTLY_PUBLIC_URL', 'MEMTLY_INTERNAL_URL', 'MEMTLY_SERVICE_PASSWORD'])(
+    'need %s when there is a service account',
+    (name) => {
+      expect(messageFrom({ ...valid, ...memtly, [name]: '' })).toContain(name);
+    },
+  );
+
+  test.each([
+    ['MEMTLY_PUBLIC_URL', 'http://memtly.example.com'],
+    ['MEMTLY_PUBLIC_URL', 'https://example.com/memtly'],
+    ['MEMTLY_INTERNAL_URL', 'memtly:5000'],
+    ['MEMTLY_INTERNAL_URL', 'http://user:pw@memtly:5000'],
+  ])('reject %s %j', (name, value) => {
+    expect(messageFrom({ ...valid, ...memtly, [name]: value })).toContain(name);
+  });
 });
 
 describe('loadDatabaseConfig', () => {

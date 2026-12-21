@@ -4,17 +4,29 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { contactPages } from './contacts/contact-pages.ts';
 import { tagPages } from './contacts/tag-pages.ts';
+import { createSecretBox } from './crypto/secret-box.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
+import { memtlyClient } from './integrations/memtly/client.ts';
+import { createJobRunner } from './jobs/runner.ts';
 import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
+import { photoPages } from './photos/admin-pages.ts';
+import { photoGalleries } from './photos/galleries.ts';
 import { databaseReadiness } from './readiness.ts';
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const migrations = await loadMigrations(MIGRATIONS_DIR);
   const pool = createPool(config.db);
+  const photos =
+    config.memtly &&
+    photoGalleries({
+      publicUrl: config.memtly.publicUrl,
+      secrets: createSecretBox(config.encryptionKey),
+      memtly: config.memtly.service && memtlyClient(config.memtly.service),
+    });
   const app = buildApp({
     logger: { level: config.logLevel, serializers: logSerializers },
     checkReadiness: databaseReadiness(pool, migrations, (err) => {
@@ -25,10 +37,20 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
-      pages: [partyPages(pool, config.defaultTimezone), contactPages(pool), tagPages(pool)],
+      pages: [
+        partyPages(pool, config.defaultTimezone, photos ?? undefined),
+        ...(photos ? [photoPages(pool, photos)] : []),
+        contactPages(pool),
+        tagPages(pool),
+      ],
+      ...(photos && { failedGalleries: () => photos.listFailed(pool) }),
     }),
   });
-  app.addHook('onClose', () => pool.end());
+  const jobs = createJobRunner({ pool, handlers: photos?.jobs(pool) ?? {}, logger: app.log });
+  app.addHook('onClose', async () => {
+    await jobs.stop();
+    await pool.end();
+  });
 
   let stopping = false;
   const stop = (signal: NodeJS.Signals) => {
@@ -44,6 +66,7 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
 
   await app.listen({ host: '0.0.0.0', port: config.port });
+  jobs.start();
 }
 
 main().catch((err: unknown) => {

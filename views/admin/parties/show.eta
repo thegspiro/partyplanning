@@ -70,6 +70,11 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
 <% } %>
 </div>
 
+<% if (it.photos) { %>
+<h2>Photos</h2>
+<p><%= { disabled: 'No photo gallery yet.', pending: 'The gallery is being created.', ready: 'The gallery is ready.', failed: 'The gallery could not be created.' }[it.photos.status] %> <a href="<%= path %>/photos">Manage photos</a></p>
+<% } %>
+
 <h2 id="notes">Notes for next time</h2>
 <p class="hint">Only admins see these.</p>
 <form method="post" action="<%= path %>/notes">
