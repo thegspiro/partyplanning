@@ -176,6 +176,7 @@ export function accountPages({ pool, auth, passkeys }: AccountPagesOptions): Adm
         const codes = generateRecoveryCodes();
         const hashes = await hashRecoveryCodes(codes);
         await inTransaction(pool, async (connection) => {
+          await lockEnabledAdmins(connection, [adminId]);
           await replaceRecoveryCodes(connection, adminId, hashes);
           await auth.recordAudit(connection, {
             adminId,

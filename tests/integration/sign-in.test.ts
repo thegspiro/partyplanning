@@ -322,21 +322,38 @@ describe('requests that overlap', () => {
     expect((await page.get('/admin')).headers.location).toBe('/admin/login');
   });
 
-  test('a recovery code sign-in fails if it was signed out everywhere meanwhile', async () => {
+  test('a recovery code is not used up if its sign-in was signed out everywhere meanwhile', async () => {
     const { codes } = await enroll();
     const page = browser();
     await enterPassword(page);
     await page.get('/admin/login/recovery');
-    const { other, responses } = await overlap(
-      ['UPDATE admin_recovery_codes SET created_at = created_at - INTERVAL 1 SECOND'],
-      1,
-      () => page.submit('/admin/login/recovery', { code: codes[0] ?? '' }),
+    const { other, responses } = await overlap(['SELECT id FROM admins FOR UPDATE'], 1, () =>
+      page.submit('/admin/login/recovery', { code: codes[0] ?? '' }),
     );
     await other.query('DELETE FROM admin_sessions');
     await other.commit();
     await other.end();
     expect((await responses).headers.location).toBe('/admin/login');
     expect(await rows('SELECT id FROM admin_sessions')).toHaveLength(0);
+    expect(await rows('SELECT id FROM admin_recovery_codes WHERE used_at IS NULL')).toHaveLength(
+      10,
+    );
+  });
+
+  test('an enrolment that was ended meanwhile leaves no recovery codes nobody has seen', async () => {
+    const page = browser();
+    await enterPassword(page);
+    await page.get('/admin/enroll');
+    const options = await page.postJson<{ challenge: string }>('/admin/enroll/options');
+    const credential = new SoftwarePasskey(ORIGIN).create(options);
+    const { other, responses } = await overlap(['SELECT id FROM admins FOR UPDATE'], 1, () =>
+      page.submit('/admin/enroll', { credential, nickname: 'Phone' }),
+    );
+    await other.query('DELETE FROM admin_sessions');
+    await other.commit();
+    await other.end();
+    expect((await responses).headers.location).toBe('/admin/login');
+    expect(await rows('SELECT id FROM admin_recovery_codes')).toHaveLength(0);
   });
 
   test('the old password stops working even for a sign-in that is under way', async () => {

@@ -58,26 +58,30 @@ export async function countUnusedRecoveryCodes(pool: Pool, adminId: number): Pro
   return rows[0]?.['total'] as number;
 }
 
-/** Uses up a code. Of two requests with the same code, only one succeeds. */
-export async function redeemRecoveryCode(
+/** Returns the id of the unused code that matches, without using it up. */
+export async function findRecoveryCode(
   pool: Pool,
   adminId: number,
   input: string,
-): Promise<boolean> {
+): Promise<number | null> {
   const code = normalizeRecoveryCode(input);
-  if (code === null) return false;
+  if (code === null) return null;
   const [rows] = await pool.execute<RowDataPacket[]>(
     'SELECT id, code_hash FROM admin_recovery_codes WHERE admin_id = ? AND used_at IS NULL',
     [adminId],
   );
   for (const row of rows) {
-    if (!(await verifyPassword(row['code_hash'] as string, code))) continue;
-    const [result] = await pool.execute<ResultSetHeader>(
-      `UPDATE admin_recovery_codes SET used_at = UTC_TIMESTAMP(3)
-        WHERE id = ? AND used_at IS NULL`,
-      [row['id'] as number],
-    );
-    return result.affectedRows === 1;
+    if (await verifyPassword(row['code_hash'] as string, code)) return row['id'] as number;
   }
-  return false;
+  return null;
+}
+
+/** Uses up a code. Of two requests with the same code, only one gets true. */
+export async function redeemRecoveryCode(connection: Connection, id: number): Promise<boolean> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    `UPDATE admin_recovery_codes SET used_at = UTC_TIMESTAMP(3)
+      WHERE id = ? AND used_at IS NULL`,
+    [id],
+  );
+  return result.affectedRows === 1;
 }
