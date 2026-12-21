@@ -150,7 +150,8 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 |---|---|---|
 | `BACKUP_DIR` | `/mnt/user/backups/party` | Backup destination, its own setting as requested. |
 | `BACKUP_KEEP` | `14` | Nightly backups to keep. |
-| `BACKUP_MEMTLY` | `1` | Include the Memtly volume (photos and data) in each backup set. |
+| `BACKUP_MEMTLY` | `1` | Include the Memtly volume (photos and data) in the nightly backup. |
+| `BACKUP_MEMTLY_KEEP` | `2` | Memtly tarballs to keep. Separate from `BACKUP_KEEP` because each one holds the whole photo library. |
 | `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Which compose project to operate on. |
 | `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
 | `APP_HOST_PORT` | `8095` | Host port published for the app; the tunnel's `party.` hostname points here. |
@@ -639,8 +640,11 @@ hosts set to UTC.)
    emails admins. Disabled with `BACKUP_MEMTLY=0`.
 4. Verifies the gzips and that the dump ends with mysqldump's completion
    marker.
-5. Keeps the newest `BACKUP_KEEP` (14) sets, deletes older ones. Deletion only
-   matches files with this script's own naming pattern inside `BACKUP_DIR`.
+5. Keeps the newest `BACKUP_KEEP` (14) database and uploads backups, and
+   the newest `BACKUP_MEMTLY_KEEP` (2) Memtly tarballs, deleting older ones.
+   An older Memtly tarball is deleted only after the new one has passed
+   verification, so two good copies always exist. Deletion only matches files
+   with this script's own naming pattern inside `BACKUP_DIR`.
 6. Failure: exits non-zero, logs, and emails admins if `NOTIFY_ON_FAILURE=1`.
    The update step does not run if the backup failed.
 
@@ -737,12 +741,12 @@ The app is deployable after Phase 1.
   are flagged in the preview.
 - **Guest forwards their link:** the link is the guest's identity; admins can
   revoke and regenerate. Plus-one caps still apply.
-- **Disk usage** of backups: 14 full sets, and the Memtly tarball holds every
-  photo and video, so it can be large (14 copies of the whole photo library).
-  The script logs each set's size and warns when free space in `BACKUP_DIR`
-  drops below a threshold. If this grows too large, a later change could keep
-  fewer Memtly copies than database copies; that would be proposed
-  separately.
+- **Disk usage** of backups: 14 database and uploads backups plus 2 Memtly
+  tarballs, each of which holds the whole photo library. The script logs each
+  file's size and warns when free space in `BACKUP_DIR` drops below a
+  threshold.
+- **Short Memtly history:** with 2 copies, a photo deleted by mistake can be
+  recovered only for about two nights.
 
 ---
 
@@ -754,7 +758,7 @@ The app is deployable after Phase 1.
 | Q2 | Must guests name their plus-ones? | **Decided:** the admin chooses per party: names required, optional, or count only (`parties.plus_one_names`). |
 | Q3 | Hostname for Memtly. | **Decided:** its own hostname, `memtly.<domain>`, set by `MEMTLY_PUBLIC_URL`. |
 | Q4 | Can the Memtly service account have MFA off, given that LAN devices can reach Memtly's login directly in published-ports mode? | **Decided:** yes. The owner trusts the home LAN; the tunnel-network mode (§8.2) will also be tested. |
-| Q4b | Should nightly backups include Memtly's photos and data? | **Decided:** yes, as a separate tarball in the same backup set and 14-night rotation. |
+| Q4b | Should nightly backups include Memtly's photos and data? | **Decided:** yes, as a separate nightly tarball, keeping only the 2 newest (`BACKUP_MEMTLY_KEEP`); database and uploads keep 14. |
 | Q5 | How does the tunnel reach the app? Cloudflare Access on `/admin`? | **Decided:** the existing cloudflared on the host tunnels to published host ports (`APP_HOST_PORT`, `MEMTLY_HOST_PORT`) by default, with a tunnel-network override to be tested as an alternative; compose does not include cloudflared. Cloudflare Access on `/admin` stays an optional extra the owner can add in the dashboard. |
 | Q6 | Is the repository private? | **Decided:** public, so the GHCR image is public and needs no pull token. |
 | Q7 | Personal Gmail or Workspace? | **Decided:** personal; daily cap warning at 400 with overflow held for the next day. |
