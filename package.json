@@ -26,6 +26,7 @@
     "@fastify/static": "11.0.0",
     "eta": "4.6.1",
     "fastify": "5.12.10",
+    "markdown-it": "15.2.0",
     "mysql2": "3.27.0",
     "pino": "10.4.0",
     "zod": "4.6.7"

@@ -1,0 +1,82 @@
+<% layout('/admin/layout', it) %>
+<%
+const { values, errors, party } = it;
+const path = party ? '/admin/parties/' + party.slug : '/admin/parties';
+/** Attributes shared by every input: its name, and a link to its hint and error. */
+const field = (name, hint) => {
+  const described = [hint && name + '-hint', errors[name] && name + '-error'].filter(Boolean).join(' ');
+  return 'id="' + name + '" name="' + name + '"' +
+    (described ? ' aria-describedby="' + described + '"' : '') +
+    (errors[name] ? ' aria-invalid="true"' : '');
+};
+%>
+<% const showError = (name) => { if (errors[name]) { %>
+    <p class="field-error" id="<%= name %>-error"><%= errors[name] %></p>
+<% } }; %>
+<% const input = (name, label, { type = 'text', hint, required, attributes = '' } = {}) => { %>
+  <div class="field">
+    <label for="<%= name %>"><%= label %></label>
+<% if (hint) { %>
+    <p class="hint" id="<%= name %>-hint"><%= hint %></p>
+<% } %>
+    <input type="<%= type %>" <%~ field(name, hint) %> value="<%= values[name] ?? '' %>"<%= required ? ' required' : '' %> <%~ attributes %>>
+<% showError(name); %>
+  </div>
+<% }; %>
+<% const select = (name, label, options) => { %>
+  <div class="field">
+    <label for="<%= name %>"><%= label %></label>
+    <select <%~ field(name) %>>
+<% for (const [value, text] of options) { %>
+      <option value="<%= value %>"<%= values[name] === value ? ' selected' : '' %>><%= text %></option>
+<% } %>
+    </select>
+<% showError(name); %>
+  </div>
+<% }; %>
+<% const checkbox = (name, label) => { %>
+  <div class="field">
+    <label class="checkbox" for="<%= name %>">
+      <input type="checkbox" <%~ field(name) %><%= values[name] === 'on' ? ' checked' : '' %>>
+      <%= label %>
+    </label>
+<% showError(name); %>
+  </div>
+<% }; %>
+<% if (errors.form) { %>
+<p class="notice notice-error" role="alert"><%= errors.form %></p>
+<% } else if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert">Nothing is saved yet. Fix the marked fields and save again.</p>
+<% } %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% if (party) { %>
+  <input type="hidden" name="updatedAt" value="<%= party.updatedAt.toISOString() %>">
+<% } %>
+<% input('title', 'Title', { required: true, attributes: 'maxlength="200"' }); %>
+<% input('startsAt', 'Starts', { type: 'datetime-local', required: true }); %>
+<% input('endsAt', 'Ends (optional)', { type: 'datetime-local' }); %>
+<% select('timezone', 'Time zone', it.timezones.map((zone) => [zone, zone.replaceAll('_', ' ')])); %>
+<% input('venueName', 'Venue (optional)', { attributes: 'maxlength="200"' }); %>
+<% input('address', 'Address (optional)', { hint: 'Guests get a map link for this address.', attributes: 'maxlength="500"' }); %>
+<% input('mapUrlOverride', 'Map link (optional)', { type: 'url', hint: 'Used instead of the address, for places maps get wrong.', attributes: 'maxlength="2000"' }); %>
+  <div class="field">
+    <label for="descriptionMd">Message to guests (optional)</label>
+    <p class="hint" id="descriptionMd-hint">Markdown works: **bold**, *italic*, lists and links.</p>
+    <textarea <%~ field('descriptionMd', true) %> rows="8" maxlength="10000"><%= values.descriptionMd ?? '' %></textarea>
+<% showError('descriptionMd'); %>
+  </div>
+
+  <h2>RSVP rules</h2>
+  <p class="hint">These apply once guests can be invited.</p>
+<% input('rsvpDeadlineAt', 'RSVP deadline (optional)', { type: 'datetime-local', hint: 'In the time zone above.' }); %>
+<% checkbox('allowRsvpEdits', 'Guests can change their RSVP until the deadline'); %>
+<% checkbox('rsvpLocked', 'Close RSVPs now'); %>
+<% input('defaultPlusOnes', 'Plus-ones per invite', { type: 'number', required: true, attributes: 'min="0" max="' + it.maxPlusOnes + '"' }); %>
+<% select('plusOneNames', 'Names of plus-ones', [['required', 'Required'], ['optional', 'Optional'], ['count_only', 'Do not ask, only count them']]); %>
+<% select('guestListVisibility', 'What guests see of the guest list', [['hidden', 'Nothing'], ['count_only', 'Number of people only'], ['opted_in_names', 'Names of guests who agree to be listed'], ['all_attending_names', 'Names of everyone attending']]); %>
+  <div class="actions">
+    <button type="submit"><%= party ? 'Save changes' : 'Create party' %></button>
+    <a href="<%= path %>">Cancel</a>
+  </div>
+</form>
