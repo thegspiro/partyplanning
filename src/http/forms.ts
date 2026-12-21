@@ -35,12 +35,17 @@ export function cleanText(value: string): string {
   return value.replace(/\r\n?/g, '\n').trim();
 }
 
+/** For values edited in one-line boxes, which would silently drop a line break. */
+export function cleanLine(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
 /** Text where blank means "not given". Missing fields count as blank. */
-export function optionalText(maxLength: number) {
+export function optionalText(maxLength: number, clean = cleanText) {
   return z
     .string()
     .default('')
-    .transform(cleanText)
+    .transform(clean)
     .pipe(z.string().max(maxLength, `Use at most ${maxLength} characters.`))
     .transform((value) => (value === '' ? null : value));
 }

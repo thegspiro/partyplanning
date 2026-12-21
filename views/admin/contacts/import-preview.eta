@@ -10,6 +10,7 @@
   <input type="hidden" name="csv" value="<%= it.csv %>">
   <input type="hidden" name="filename" value="<%= it.filename %>">
   <input type="hidden" name="on_match" value="<%= it.onMatch %>">
+  <input type="hidden" name="fingerprint" value="<%= it.fingerprint %>">
   <input type="hidden" name="import_key" value="<%= it.importKey %>">
 <% for (const [name, column] of Object.entries(it.mapping)) { %>
   <input type="hidden" name="<%= name %>" value="<%= column ?? '' %>">

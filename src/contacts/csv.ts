@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { CsvError, parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import {
@@ -126,6 +127,7 @@ export function planImport(
   onMatch: OnMatch,
   existing: readonly ContactIndexEntry[],
 ): ImportPlan {
+  const exported = file.header.join() === IMPORT_FIELDS.join();
   const byEmail = new Map(existing.map((contact) => [contact.email, contact]));
   const names = new Set(existing.map((contact) => contact.name.toLowerCase()));
   const lineOfEmail = new Map<string, number>();
@@ -148,7 +150,8 @@ export function planImport(
       importedContact,
       forEachField((field) => {
         const column = mapping[field];
-        return column === null ? '' : unescapeFormula(cells[column] ?? '');
+        const cell = column === null ? '' : (cells[column] ?? '');
+        return exported ? unescapeFormula(cell) : cell;
       }),
     );
     if (!parsed.success) {
@@ -188,9 +191,31 @@ export function planImport(
   return plan;
 }
 
-/** Undoes the quote mark that exportCsv puts in front of formula-like cells. */
+/**
+ * Identifies what a plan does to which contacts, so a confirmation can be tied to the preview
+ * the admin saw.
+ */
+export function planFingerprint(plan: ImportPlan): string {
+  const outcomes = [
+    plan.create.map((row) => row.line),
+    plan.update.map((row) => [row.line, row.id]),
+    plan.skip.map((row) => [row.line, row.id]),
+    plan.invalid.map((row) => row.line),
+  ];
+  return createHash('sha256').update(JSON.stringify(outcomes)).digest('hex');
+}
+
+/**
+ * A leading quote mark stops spreadsheets from running a cell as a formula. Cells that already
+ * start with quote marks get one more, so removing one always gives back the original.
+ */
+function escapeFormula(cell: string): string {
+  return /^'*[=+\-@\t\r＝＋－＠]/.test(cell) ? `'${cell}` : cell;
+}
+
+/** Only for files with the exact columns of exportCsv; elsewhere a quote mark is just text. */
 function unescapeFormula(cell: string): string {
-  return cell.replace(/^'(?=[=+\-@\t\r＝＋－＠])/, '');
+  return cell.replace(/^'(?='*[=+\-@\t\r＝＋－＠])/, '');
 }
 
 /** Uses the same columns as the import, so an export can be edited and imported again. */
@@ -205,7 +230,7 @@ export function exportCsv(contacts: readonly Contact[]): string {
       columns: [...IMPORT_FIELDS],
       // Excel needs the byte order mark to read UTF-8.
       bom: true,
-      escape_formulas: true,
+      cast: { string: escapeFormula },
     },
   );
 }

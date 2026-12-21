@@ -10,6 +10,7 @@ import {
   forEachField,
   guessMapping,
   MAX_CSV_BYTES,
+  planFingerprint,
   planImport,
   readCsv,
   type Mapping,
@@ -35,6 +36,7 @@ const importForm = z.strictObject({
   filename: z.string().max(MAX_FILENAME),
   on_match: z.enum(['update', 'skip']),
   import_key: z.uuid().optional(),
+  fingerprint: z.hash('sha256').optional(),
   ...forEachField(() => column),
 });
 type ImportForm = z.output<typeof importForm>;
@@ -110,6 +112,7 @@ export async function importRoutes(
       );
     }
     const file = readCsv(Buffer.from(form.csv, 'base64'));
+    const plan = planImport(file, mapping, form.on_match, await contactIndex(pool));
     return reply.adminView('admin/contacts/import-preview', {
       title: 'Check the import',
       csv: form.csv,
@@ -117,7 +120,8 @@ export async function importRoutes(
       onMatch: form.on_match,
       mapping,
       importKey: randomUUID(),
-      plan: planImport(file, mapping, form.on_match, await contactIndex(pool)),
+      plan,
+      fingerprint: planFingerprint(plan),
       limit: PREVIEW_ROWS,
       error,
     });
@@ -144,8 +148,9 @@ export async function importRoutes(
   app.post('/commit', async (request, reply) => {
     const form = readForm(request.body);
     const mapping = forEachField((field) => form[field]);
-    const key = form.import_key;
-    if (key === undefined || mapping.first_name === null) return showPreview(reply, form);
+    const { import_key: key, fingerprint } = form;
+    if (key === undefined || fingerprint === undefined || mapping.first_name === null)
+      return showPreview(reply, form);
     if (confirmed.has(key)) {
       return showUpload(
         reply.code(409),
@@ -159,6 +164,7 @@ export async function importRoutes(
         file: readCsv(Buffer.from(form.csv, 'base64')),
         mapping,
         onMatch: form.on_match,
+        fingerprint,
       });
       return await reply.redirect(`/admin/contacts/import/${id}`, 303);
     } catch (error) {

@@ -121,6 +121,17 @@ export async function contactIndex(db: Database): Promise<ContactIndexEntry[]> {
   return rows.map(toIndexEntry);
 }
 
+/**
+ * Like contactIndex, but nobody else can add or change contacts until the transaction ends.
+ * Reading in id order takes the locks in the same order every time.
+ */
+export async function lockContactIndex(connection: Connection): Promise<ContactIndexEntry[]> {
+  const [rows] = await connection.execute<RowDataPacket[]>(
+    `${SELECT_INDEX} ORDER BY id FOR UPDATE`,
+  );
+  return rows.map(toIndexEntry);
+}
+
 export async function findByEmail(
   db: Database,
   email: string,

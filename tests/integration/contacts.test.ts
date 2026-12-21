@@ -271,7 +271,14 @@ describe('CSV import', () => {
       on_match: onMatch,
     };
     const { body } = await postMultipart('/admin/contacts/import/preview', fields);
-    return { body, fields: { ...fields, import_key: hidden(body, 'import_key') } };
+    return {
+      body,
+      fields: {
+        ...fields,
+        import_key: hidden(body, 'import_key'),
+        fingerprint: hidden(body, 'fingerprint'),
+      },
+    };
   }
 
   const TEXT = [
@@ -327,6 +334,35 @@ describe('CSV import', () => {
     const result = await get((first.statusCode === 303 ? first : second).headers.location ?? '');
     expect(result.body).toContain('2 added, 1 updated');
     expect((await get('/admin/contacts/import')).body).toContain('guests.csv');
+  });
+
+  test('previews again when a contact was added or changed since the preview', async () => {
+    const { fields } = await preview(TEXT);
+    const bob = await addContact({ first_name: 'Robert', email: 'bob@example.com', notes: 'Mine' });
+    const response = await postMultipart('/admin/contacts/import/commit', fields);
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toContain('nothing was imported');
+    expect(response.body).toContain('2 to add, 1 to update');
+    expect(await rows('SELECT id, notes FROM contacts')).toEqual([{ id: bob, notes: 'Mine' }]);
+
+    const next = { ...fields, fingerprint: hidden(response.body, 'fingerprint') };
+    await post(`/admin/contacts/${bob}`, { first_name: 'Robert', email: 'new@example.com' });
+    expect((await postMultipart('/admin/contacts/import/commit', next)).statusCode).toBe(409);
+    expect(await rows('SELECT email FROM contacts')).toEqual([{ email: 'new@example.com' }]);
+  });
+
+  test('waits for an edit in progress and then notices it', async () => {
+    const ann = await addContact({ first_name: 'Annie', email: 'ann@example.com' });
+    const { fields } = await preview(TEXT);
+    const edit = await pool.getConnection();
+    await edit.beginTransaction();
+    await edit.query('UPDATE contacts SET email = ? WHERE id = ?', ['moved@example.com', ann]);
+    const commit = postMultipart('/admin/contacts/import/commit', fields);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await edit.commit();
+    edit.release();
+    expect((await commit).statusCode).toBe(409);
+    expect(await rows('SELECT first_name FROM contacts')).toEqual([{ first_name: 'Annie' }]);
   });
 
   test('can skip contacts that exist', async () => {

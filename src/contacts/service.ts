@@ -2,7 +2,14 @@ import type { Pool, PoolConnection } from 'mysql2/promise';
 import type { AdminAuth } from '../admin/auth.ts';
 import { isDuplicateKey } from '../db/duplicate-key.ts';
 import { inTransaction } from '../db/transaction.ts';
-import { planImport, type CsvFile, type ImportPlan, type Mapping, type OnMatch } from './csv.ts';
+import {
+  planFingerprint,
+  planImport,
+  type CsvFile,
+  type ImportPlan,
+  type Mapping,
+  type OnMatch,
+} from './csv.ts';
 import type { ContactInput, TagInput } from './fields.ts';
 import * as repository from './repository.ts';
 
@@ -20,7 +27,7 @@ export class TagNameInUseError extends Error {
   override name = 'TagNameInUseError';
 }
 
-/** The contact list changed while an import was running. Nothing was imported. */
+/** The import would no longer do what its preview showed. Nothing was imported. */
 export class ImportConflictError extends Error {
   override name = 'ImportConflictError';
 }
@@ -140,41 +147,43 @@ export function contactService(pool: Pool, recordAudit: AdminAuth['recordAudit']
     /** Imports every valid row, or nothing if anything fails. Returns the import's id. */
     importContacts: async (
       adminId: number,
-      request: { filename: string; file: CsvFile; mapping: Mapping; onMatch: OnMatch },
+      request: {
+        filename: string;
+        file: CsvFile;
+        mapping: Mapping;
+        onMatch: OnMatch;
+        fingerprint: string;
+      },
     ): Promise<number> => {
-      try {
-        return await inTransaction(pool, async (connection) => {
-          const plan = planImport(
-            request.file,
-            request.mapping,
-            request.onMatch,
-            await repository.contactIndex(connection),
-          );
-          await applyPlan(connection, plan);
-          const counts = {
-            row_count: plan.rowCount,
-            created: plan.create.length,
-            updated: plan.update.length,
-            skipped: plan.skip.length,
-          };
-          const id = await repository.insertImport(connection, adminId, {
-            filename: request.filename,
-            ...counts,
-            errors: plan.invalid,
-          });
-          await recordAudit(connection, {
-            adminId,
-            action: 'contact.import',
-            entityType: 'contact_import',
-            entityId: id,
-            details: { ...counts, invalid: plan.invalid.length },
-          });
-          return id;
+      return inTransaction(pool, async (connection) => {
+        const plan = planImport(
+          request.file,
+          request.mapping,
+          request.onMatch,
+          await repository.lockContactIndex(connection),
+        );
+        if (planFingerprint(plan) !== request.fingerprint) throw new ImportConflictError();
+        await applyPlan(connection, plan);
+        const counts = {
+          row_count: plan.rowCount,
+          created: plan.create.length,
+          updated: plan.update.length,
+          skipped: plan.skip.length,
+        };
+        const id = await repository.insertImport(connection, adminId, {
+          filename: request.filename,
+          ...counts,
+          errors: plan.invalid,
         });
-      } catch (error) {
-        if (isDuplicateKey(error)) throw new ImportConflictError();
-        throw error;
-      }
+        await recordAudit(connection, {
+          adminId,
+          action: 'contact.import',
+          entityType: 'contact_import',
+          entityId: id,
+          details: { ...counts, invalid: plan.invalid.length },
+        });
+        return id;
+      });
     },
   };
 }

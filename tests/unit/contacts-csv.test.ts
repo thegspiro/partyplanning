@@ -104,6 +104,20 @@ describe('planImport', () => {
   });
 });
 
+test('keeps literal quote marks in files from elsewhere', () => {
+  const { create } = plan("first name,email\nAnn,'+team@example.com");
+  expect(create[0]?.contact.email).toBe("'+team@example.com");
+});
+
+test('turns line breaks in names and tags into spaces', () => {
+  const { create } = plan('first name,tags,notes\n"Mary\nAnn","Book\nClub","a\nb"');
+  expect(create[0]?.contact).toMatchObject({
+    first_name: 'Mary Ann',
+    tags: ['Book Club'],
+    notes: 'a\nb',
+  });
+});
+
 test('exportCsv escapes formulas and reads back unchanged', () => {
   const contact: Contact = {
     id: 1,
@@ -113,7 +127,7 @@ test('exportCsv escapes formulas and reads back unchanged', () => {
     email: 'a@example.com',
     notes: '-line one\n"two", three',
     dietary: '+nuts',
-    accessibility: "'quoted'",
+    accessibility: "'-literal",
     archived_at: null,
     tags: [
       { id: 1, name: 'Family', color: '#000000' },
@@ -129,6 +143,6 @@ test('exportCsv escapes formulas and reads back unchanged', () => {
     tags: ['Family', 'Work'],
     notes: '-line one\n"two", three',
     dietary: '+nuts',
-    accessibility: "'quoted'",
+    accessibility: "'-literal",
   });
 });
