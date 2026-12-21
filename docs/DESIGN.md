@@ -1,9 +1,9 @@
 # Party Planning Platform — Design
 
 Status: **Approved design, revision 2** (owner's answers to the open questions
-applied). No application code exists yet. Items still marked **[Open question]**
-need an answer before the phase that depends on them starts. Library and
-version choices are proposals; each is listed so it can be accepted or swapped.
+applied). No application code exists yet. All open questions are answered.
+Library and version choices are proposals; each is listed so it can be
+accepted or swapped.
 Section 13 records every decision.
 
 ---
@@ -150,6 +150,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 |---|---|---|
 | `BACKUP_DIR` | `/mnt/user/backups/party` | Backup destination, its own setting as requested. |
 | `BACKUP_KEEP` | `14` | Nightly backups to keep. |
+| `BACKUP_MEMTLY` | `1` | Include the Memtly volume (photos and data) in each backup set. |
 | `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Which compose project to operate on. |
 | `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
 | `APP_HOST_PORT` | `8095` | Host port published for the app; the tunnel's `party.` hostname points here. |
@@ -631,17 +632,22 @@ hosts set to UTC.)
    --triggers --events` piped through `gzip` into
    `BACKUP_DIR/party-YYYYMMDD-HHMMSS.sql.gz.partial`, renamed on success.
 2. Tarball of the `app-data` volume (uploads) alongside it.
-3. Verifies the gzip and that the dump ends with mysqldump's completion
+3. Tarball of the `memtly-data` volume (photos, videos and Memtly's own
+   database), approved (Q4b). Memtly is stopped for the copy so its database
+   file is consistent, then started again; at 3 AM this is a short photo
+   outage. If Memtly fails to start again, the script retries once and then
+   emails admins. Disabled with `BACKUP_MEMTLY=0`.
+4. Verifies the gzips and that the dump ends with mysqldump's completion
    marker.
-4. Keeps the newest `BACKUP_KEEP` (14) sets, deletes older ones. Deletion only
+5. Keeps the newest `BACKUP_KEEP` (14) sets, deletes older ones. Deletion only
    matches files with this script's own naming pattern inside `BACKUP_DIR`.
-5. Failure: exits non-zero, logs, and emails admins if `NOTIFY_ON_FAILURE=1`.
+6. Failure: exits non-zero, logs, and emails admins if `NOTIFY_ON_FAILURE=1`.
    The update step does not run if the backup failed.
 
 `scripts/restore.sh <backup file>` restores a chosen backup after an explicit
 confirmation prompt. It is never run automatically except in the migration
-failure case below. Whether nightly backups also include Memtly's photos and
-data is **[Open question Q4b]**.
+failure case below. It restores the database by default; `--with-uploads`
+and `--with-memtly` also restore those tarballs.
 
 ### 9.3 Update (`scripts/update.sh`)
 
@@ -707,7 +713,7 @@ The app is deployable after Phase 1.
 | 4 | Invites and RSVP: tokens, links, QR codes and print sheet, individual and household invites, RSVP form with custom fields, plus-ones and the per-party name setting, deadline and lock, edits and history, guest list visibility, tracking of link opened and RSVP. | |
 | 5 | Themes: template system, admin theme editor, image uploads, envelope template, `invite_viewed` beacon. | |
 | 6 | Email: SMTP, templates, queue, batches by audience, open pixel, daily cap, tracking page, failure notifications. | |
-| 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link. | Q4b |
+| 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link, Memtly volume in nightly backups. | |
 | 8 | Follow-up: attendance and door check-in, thank-you emails, photo emails, cross-party notes page. | |
 
 ---
@@ -731,8 +737,12 @@ The app is deployable after Phase 1.
   are flagged in the preview.
 - **Guest forwards their link:** the link is the guest's identity; admins can
   revoke and regenerate. Plus-one caps still apply.
-- **Disk usage** of backups: 14 sets plus upload tarballs; the script logs the
-  size of each set.
+- **Disk usage** of backups: 14 full sets, and the Memtly tarball holds every
+  photo and video, so it can be large (14 copies of the whole photo library).
+  The script logs each set's size and warns when free space in `BACKUP_DIR`
+  drops below a threshold. If this grows too large, a later change could keep
+  fewer Memtly copies than database copies; that would be proposed
+  separately.
 
 ---
 
@@ -744,7 +754,7 @@ The app is deployable after Phase 1.
 | Q2 | Must guests name their plus-ones? | **Decided:** the admin chooses per party: names required, optional, or count only (`parties.plus_one_names`). |
 | Q3 | Hostname for Memtly. | **Decided:** its own hostname, `memtly.<domain>`, set by `MEMTLY_PUBLIC_URL`. |
 | Q4 | Can the Memtly service account have MFA off, given that LAN devices can reach Memtly's login directly in published-ports mode? | **Decided:** yes. The owner trusts the home LAN; the tunnel-network mode (§8.2) will also be tested. |
-| Q4b | Should nightly backups include Memtly's photos and data? | **Open.** Proposed: yes, as a separate tarball in the same backup set and rotation. |
+| Q4b | Should nightly backups include Memtly's photos and data? | **Decided:** yes, as a separate tarball in the same backup set and 14-night rotation. |
 | Q5 | How does the tunnel reach the app? Cloudflare Access on `/admin`? | **Decided:** the existing cloudflared on the host tunnels to published host ports (`APP_HOST_PORT`, `MEMTLY_HOST_PORT`) by default, with a tunnel-network override to be tested as an alternative; compose does not include cloudflared. Cloudflare Access on `/admin` stays an optional extra the owner can add in the dashboard. |
 | Q6 | Is the repository private? | **Decided:** public, so the GHCR image is public and needs no pull token. |
 | Q7 | Personal Gmail or Workspace? | **Decided:** personal; daily cap warning at 400 with overflow held for the next day. |
