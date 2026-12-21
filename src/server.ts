@@ -1,0 +1,40 @@
+import { pino } from 'pino';
+import { buildApp } from './app.ts';
+import { loadConfig } from './config.ts';
+import { createPool } from './db/connection.ts';
+import { loadMigrations } from './db/migration-files.ts';
+import { MIGRATIONS_DIR } from './paths.ts';
+import { databaseReadiness } from './readiness.ts';
+
+async function main(): Promise<void> {
+  const config = loadConfig(process.env);
+  const migrations = await loadMigrations(MIGRATIONS_DIR);
+  const pool = createPool(config.db);
+  const app = buildApp({
+    logger: { level: config.logLevel },
+    checkReadiness: databaseReadiness(pool, migrations, (err) => {
+      app.log.error({ err }, 'database readiness check failed');
+    }),
+  });
+  app.addHook('onClose', () => pool.end());
+
+  let stopping = false;
+  const stop = (signal: NodeJS.Signals) => {
+    if (stopping) return;
+    stopping = true;
+    app.log.info({ signal }, 'shutting down');
+    app.close().catch((err: unknown) => {
+      app.log.error({ err }, 'shutdown failed');
+      process.exitCode = 1;
+    });
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+
+  await app.listen({ host: '0.0.0.0', port: config.port });
+}
+
+main().catch((err: unknown) => {
+  pino().fatal({ err }, 'startup failed');
+  process.exitCode = 1;
+});

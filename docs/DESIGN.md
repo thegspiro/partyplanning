@@ -1,7 +1,7 @@
 # Party Planning Platform — Design
 
 Status: **Approved design, revision 2** (owner's answers to the open questions
-applied). No application code exists yet. All open questions are answered.
+applied). Phase 0 (§11) is built. All open questions are answered.
 Library and version choices are proposals; each is listed so it can be
 accepted or swapped.
 Section 13 records every decision.

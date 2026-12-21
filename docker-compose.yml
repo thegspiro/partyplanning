@@ -1,0 +1,58 @@
+# Published-ports mode (default): the tunnel points at APP_HOST_PORT on this host.
+# For tunnel-network mode, add docker-compose.tunnel-network.yml. See README.md.
+name: party
+
+services:
+  app:
+    image: ghcr.io/thegspiro/partyplanning:main
+    container_name: party-app
+    env_file: .env
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - '${HOST_BIND_ADDRESS:-0.0.0.0}:${APP_HOST_PORT:?set APP_HOST_PORT in .env}:${APP_PORT:-3000}'
+    volumes:
+      - app-data:/data
+    networks: [internal, web]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?set DB_NAME in .env}
+      MYSQL_USER: ${DB_USER:?set DB_USER in .env}
+      MYSQL_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+    secrets: [db_password, db_root_password]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      # TCP rather than the socket: during first-time setup MySQL answers on the socket only,
+      # before it is ready for the app.
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '--silent']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    networks: [internal]
+    restart: unless-stopped
+
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  db_root_password:
+    file: ./secrets/db_root_password
+
+networks:
+  internal:
+    internal: true
+  web: {}
+
+volumes:
+  app-data: {}
+  db-data: {}
