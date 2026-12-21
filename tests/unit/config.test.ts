@@ -33,6 +33,7 @@ describe('loadConfig', () => {
     expect(loadConfig(valid)).toEqual({
       port: 3000,
       logLevel: 'info',
+      defaultTimezone: 'America/New_York',
       db: { host: 'db', port: 3306, name: 'party', user: 'party', password: 's3cret' },
     });
   });
@@ -60,6 +61,14 @@ describe('loadConfig', () => {
 
   test('rejects an unknown log level', () => {
     expect(messageFrom({ ...valid, LOG_LEVEL: 'loud' })).toContain('LOG_LEVEL');
+  });
+
+  test('reads the default time zone and rejects one that does not exist', () => {
+    const config = loadConfig({ ...valid, APP_TIMEZONE_DEFAULT: 'Europe/Paris' });
+    expect(config.defaultTimezone).toBe('Europe/Paris');
+    expect(messageFrom({ ...valid, APP_TIMEZONE_DEFAULT: 'Mars/Olympus' })).toContain(
+      'APP_TIMEZONE_DEFAULT',
+    );
   });
 
   test('reads a secret from its _FILE variant without the trailing newline', () => {

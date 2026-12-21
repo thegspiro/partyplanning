@@ -1,0 +1,106 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party } = it;
+const path = '/admin/parties/' + party.slug;
+const statuses = {
+  draft: ['Draft', 'Guests cannot see this party yet.', 'Back to draft'],
+  active: ['Active', 'Guests with an invite can see this party.', 'Turn on'],
+  ended: ['Ended', 'Guests see “This event has ended”.', 'End party'],
+};
+const visibilities = {
+  hidden: 'Hidden',
+  count_only: 'Number of people only',
+  opted_in_names: 'Names of guests who agree to be listed',
+  all_attending_names: 'Names of everyone attending',
+};
+const plusOneNames = { required: 'names required', optional: 'names optional', count_only: 'number only' };
+%>
+<p><a href="/admin/parties">All parties</a></p>
+<% if (party.archivedAt) { %>
+<p class="notice">This party is archived. Restore it to make changes.</p>
+<form class="actions" method="post" action="<%= path %>/restore">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button type="submit">Restore</button>
+</form>
+<% } else { %>
+<p><strong><%= statuses[party.status][0] %>.</strong> <%= statuses[party.status][1] %></p>
+<form class="actions" method="post" action="<%= path %>/status">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% for (const [status, [, , action]] of Object.entries(statuses)) { if (status !== party.status) { %>
+  <button<% if (status !== 'active') { %> class="button-secondary"<% } %> name="status" value="<%= status %>"><%= action %></button>
+<% } } %>
+</form>
+<% } %>
+
+<h2>Details</h2>
+<dl class="details">
+  <dt>When</dt>
+  <dd><%= it.when %></dd>
+<% if (party.venueName) { %>
+  <dt>Venue</dt>
+  <dd><%= party.venueName %></dd>
+<% } %>
+<% if (party.address) { %>
+  <dt>Address</dt>
+  <dd><%= party.address %></dd>
+<% } %>
+  <dt>RSVP deadline</dt>
+  <dd><%= it.deadline ?? 'None' %><%= party.rsvpLocked ? ' (RSVPs are closed)' : '' %></dd>
+  <dt>Changing an RSVP</dt>
+  <dd><%= party.allowRsvpEdits ? 'Allowed' : 'Not allowed' %></dd>
+  <dt>Plus-ones</dt>
+  <dd><%= party.defaultPlusOnes %> per invite, <%= plusOneNames[party.plusOneNames] %></dd>
+  <dt>Guest list</dt>
+  <dd><%= visibilities[party.guestListVisibility] %></dd>
+</dl>
+<div class="actions">
+<% if (!party.archivedAt) { %>
+  <a class="button" href="<%= path %>/edit">Edit details</a>
+<% } %>
+  <a class="button button-secondary" href="<%= path %>/preview">Preview guest page</a>
+  <form method="post" action="<%= path %>/duplicate">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <button class="button-secondary" type="submit">Duplicate</button>
+  </form>
+<% if (!party.archivedAt && party.status !== 'active') { %>
+  <form method="post" action="<%= path %>/archive">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <button class="button-danger" type="submit">Archive</button>
+  </form>
+<% } %>
+</div>
+
+<h2 id="notes">Notes for next time</h2>
+<p class="hint">Only admins see these.</p>
+<form method="post" action="<%= path %>/notes">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="body">New note</label>
+    <textarea id="body" name="body" rows="3" maxlength="5000" required<% if (it.noteError) { %> aria-invalid="true" aria-describedby="body-error"<% } %>><%= it.noteBody ?? '' %></textarea>
+<% if (it.noteError) { %>
+    <p class="field-error" id="body-error"><%= it.noteError %></p>
+<% } %>
+  </div>
+  <button type="submit">Add note</button>
+</form>
+<% for (const note of it.notes) { %>
+<article class="note">
+  <p class="note-body"><%= note.body %></p>
+  <p class="muted"><%= note.written %></p>
+  <details>
+    <summary>Edit or delete</summary>
+    <form method="post" action="<%= path %>/notes/<%= note.id %>">
+      <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+      <div class="field">
+        <label for="note-<%= note.id %>">Note</label>
+        <textarea id="note-<%= note.id %>" name="body" rows="3" maxlength="5000" required><%= note.body %></textarea>
+      </div>
+      <button type="submit">Save note</button>
+    </form>
+    <form class="actions" method="post" action="<%= path %>/notes/<%= note.id %>/delete">
+      <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+      <button class="button-danger" type="submit">Delete note</button>
+    </form>
+  </details>
+</article>
+<% } %>

@@ -1,0 +1,33 @@
+<% layout('/admin/layout', it) %>
+<div class="actions">
+<% if (it.archived) { %>
+  <a href="/admin/parties">Back to current parties</a>
+<% } else { %>
+  <a class="button" href="/admin/parties/new">New party</a>
+  <a href="/admin/parties?archived=1">Archived parties</a>
+<% } %>
+</div>
+<% if (it.parties.length === 0) { %>
+<p><%= it.archived ? 'No archived parties.' : 'No parties yet.' %></p>
+<% } else { %>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Party</th>
+        <th scope="col">When</th>
+        <th scope="col">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+<% for (const party of it.parties) { %>
+      <tr>
+        <td><a href="/admin/parties/<%= party.slug %>"><%= party.title %></a></td>
+        <td><%= party.when %></td>
+        <td><%= { draft: 'Draft', active: 'Active', ended: 'Ended' }[party.status] %></td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<% } %>
