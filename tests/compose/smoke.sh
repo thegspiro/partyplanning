@@ -70,6 +70,10 @@ if published exec -T app touch /app/probe 2>/dev/null; then fail 'root filesyste
 published exec -T app touch /data/probe || fail '/data is not writable'
 expect 'published database ports' '' "$(docker port "$(published ps --quiet db)")"
 
+# Compose lets a shell variable win over .env; the app must follow, not only the port mapping.
+APP_PORT=3100 published up --detach --wait
+expect 'healthz with APP_PORT set in the shell' 200 "$(http_status "$url/healthz")"
+
 echo '== Tunnel network =='
 docker network create "$tunnel_network" >/dev/null
 tunnelled up --detach --wait

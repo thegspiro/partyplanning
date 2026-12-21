@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Let runs on main finish, so an image is published for every merge.
+  # Never interrupt a publish. If merges pile up, GitHub skips to the newest waiting one.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -8,6 +8,11 @@ services:
     container_name: party-app
     env_file: .env
     environment:
+      # Repeated from .env so the app always agrees with the port mapping and the db service,
+      # even when a shell variable overrides .env.
+      APP_PORT: ${APP_PORT:-3000}
+      DB_NAME: ${DB_NAME:?set DB_NAME in .env}
+      DB_USER: ${DB_USER:?set DB_USER in .env}
       DB_PASSWORD_FILE: /run/secrets/db_password
     secrets: [db_password]
     depends_on:
