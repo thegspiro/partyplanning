@@ -79,8 +79,13 @@ export async function findSession(pool: Pool, token: string): Promise<Session | 
   };
 }
 
-export async function deleteSession(connection: Connection | Pool, id: string): Promise<void> {
-  await connection.execute('DELETE FROM admin_sessions WHERE id = ?', [id]);
+/** Returns false if the session was gone already. */
+export async function deleteSession(connection: Connection | Pool, id: string): Promise<boolean> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    'DELETE FROM admin_sessions WHERE id = ?',
+    [id],
+  );
+  return result.affectedRows === 1;
 }
 
 /** Signs the admin out everywhere, except in the session to keep, if there is one. */

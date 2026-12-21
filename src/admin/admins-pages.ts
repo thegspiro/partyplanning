@@ -8,6 +8,7 @@ import {
   EmailInUseError,
   issueSetupToken,
   listAdmins,
+  lockEnabledAdmins,
   setDisabled,
   SETUP_LINK_HOURS,
 } from './admins.ts';
@@ -116,7 +117,11 @@ export function adminsPages(pool: Pool, baseUrl: URL): AdminPages {
           return showList(reply.code(409), { problem: 'You cannot disable your own account.' });
         }
         await inTransaction(pool, async (connection) => {
-          if (id === null || !(await setDisabled(connection, id, true))) return;
+          if (id === null) return;
+          // Two admins may be disabling each other. Whoever comes second is no longer an admin.
+          const enabled = await lockEnabledAdmins(connection, [adminId, id]);
+          if (!enabled.some((admin) => admin.id === adminId)) return;
+          if (!(await setDisabled(connection, id, true))) return;
           await deleteSessionsOf(connection, id);
           await audit(auth, connection, adminId, 'admin.disable', id);
         });

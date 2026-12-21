@@ -9,6 +9,8 @@ export interface AdminSummary {
   email: string;
   displayName: string;
   status: 'active' | 'waiting' | 'disabled';
+  /** Matches what issueSetupToken accepts: no password yet, and not disabled. */
+  canGetSetupLink: boolean;
   passkeys: number;
 }
 
@@ -53,10 +55,32 @@ export async function findCredentials(pool: Pool, email: string) {
   };
 }
 
+/**
+ * Locks these admins until the transaction ends and returns the ones that are enabled. Changes
+ * that depend on, or end, an admin's access take this lock first, so that they happen in turn.
+ */
+export async function lockEnabledAdmins(
+  connection: Connection,
+  ids: readonly number[],
+): Promise<{ id: number; passwordHash: string | null }[]> {
+  // query, because a prepared statement cannot take a list.
+  const [rows] = await connection.query<RowDataPacket[]>(
+    'SELECT id, password_hash, disabled_at FROM admins WHERE id IN (?) ORDER BY id FOR UPDATE',
+    [ids],
+  );
+  return rows
+    .filter((row) => row['disabled_at'] === null)
+    .map((row) => ({
+      id: row['id'] as number,
+      passwordHash: row['password_hash'] as string | null,
+    }));
+}
+
 export async function listAdmins(pool: Pool): Promise<AdminSummary[]> {
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT a.id, a.email, a.display_name, a.disabled_at IS NOT NULL AS disabled,
             a.password_hash IS NULL OR a.must_enroll_passkey AS waiting,
+            a.password_hash IS NULL AND a.disabled_at IS NULL AS can_get_setup_link,
             (SELECT COUNT(*) FROM admin_passkeys p WHERE p.admin_id = a.id) AS passkeys
        FROM admins a ORDER BY a.display_name, a.id`,
   );
@@ -65,6 +89,7 @@ export async function listAdmins(pool: Pool): Promise<AdminSummary[]> {
     email: row['email'] as string,
     displayName: row['display_name'] as string,
     status: row['disabled'] === 1 ? 'disabled' : row['waiting'] === 1 ? 'waiting' : 'active',
+    canGetSetupLink: row['can_get_setup_link'] === 1,
     passkeys: row['passkeys'] as number,
   }));
 }

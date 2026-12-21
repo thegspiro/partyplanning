@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createAdmin } from '../../src/admin/admins.ts';
 import { hashPassword } from '../../src/admin/passwords.ts';
 import { signInOptions } from '../../src/admin/sign-in.ts';
@@ -279,6 +279,105 @@ describe('sessions', () => {
   });
 });
 
+describe('requests that overlap', () => {
+  /** Runs changes in a transaction and commits it once the requests are waiting for its locks. */
+  async function overlap<T>(changes: string[], waiting: number, requests: () => Promise<T>) {
+    const other = await mysql.createConnection(connectionOptions(database.config));
+    try {
+      await other.beginTransaction();
+      for (const sql of changes) await other.query(sql);
+      const responses = requests();
+      await vi.waitFor(
+        async () => {
+          const locks = await rows(
+            `SELECT DISTINCT ENGINE_TRANSACTION_ID FROM performance_schema.data_locks
+              WHERE OBJECT_SCHEMA = ? AND LOCK_STATUS = 'WAITING'`,
+            [database.config.name],
+          );
+          expect(locks).toHaveLength(waiting);
+        },
+        { timeout: 5000, interval: 20 },
+      );
+      return { other, responses };
+    } catch (error) {
+      await other.end();
+      throw error;
+    }
+  }
+
+  test('a passkey sign-in fails if it was signed out everywhere meanwhile', async () => {
+    const { passkey } = await enroll();
+    const page = browser();
+    await enterPassword(page);
+    const { other, responses } = await overlap(
+      ['UPDATE admin_passkeys SET nickname = nickname, sign_count = sign_count + 1'],
+      1,
+      () => usePasskey(page, passkey),
+    );
+    await other.query('DELETE FROM admin_sessions');
+    await other.commit();
+    await other.end();
+    expect((await responses).headers.location).toBe('/admin/login');
+    expect(await rows('SELECT id FROM admin_sessions')).toHaveLength(0);
+    expect((await page.get('/admin')).headers.location).toBe('/admin/login');
+  });
+
+  test('a recovery code sign-in fails if it was signed out everywhere meanwhile', async () => {
+    const { codes } = await enroll();
+    const page = browser();
+    await enterPassword(page);
+    await page.get('/admin/login/recovery');
+    const { other, responses } = await overlap(
+      ['UPDATE admin_recovery_codes SET created_at = created_at - INTERVAL 1 SECOND'],
+      1,
+      () => page.submit('/admin/login/recovery', { code: codes[0] ?? '' }),
+    );
+    await other.query('DELETE FROM admin_sessions');
+    await other.commit();
+    await other.end();
+    expect((await responses).headers.location).toBe('/admin/login');
+    expect(await rows('SELECT id FROM admin_sessions')).toHaveLength(0);
+  });
+
+  test('the old password stops working even for a sign-in that is under way', async () => {
+    const page = browser();
+    const { other, responses } = await overlap(
+      ["UPDATE admins SET password_hash = 'changed'"],
+      1,
+      () => enterPassword(page),
+    );
+    await other.commit();
+    await other.end();
+    expect((await responses).statusCode).toBe(422);
+    expect(await rows('SELECT id FROM admin_sessions')).toHaveLength(0);
+  });
+
+  test('two admins who disable each other at once cannot both succeed', async () => {
+    const { page } = await enroll();
+    const email = 'partner@example.com';
+    const partnerId = await createAdmin(pool, {
+      email,
+      displayName: 'Partner',
+      passwordHash: await hashPassword(PASSWORD),
+    });
+    const partner = browser('198.51.100.1');
+    await enterPassword(partner, PASSWORD, email);
+    await pool.execute("UPDATE admin_sessions SET stage = 'full'");
+    await Promise.all([page.get('/admin/admins'), partner.get('/admin/admins')]);
+    const { other, responses } = await overlap(['SELECT id FROM admins FOR UPDATE'], 2, () =>
+      Promise.all([
+        page.submit(`/admin/admins/${partnerId}/disable`),
+        partner.submit(`/admin/admins/${adminId}/disable`),
+      ]),
+    );
+    await other.commit();
+    await other.end();
+    expect((await responses).map(({ statusCode }) => statusCode)).toEqual([303, 303]);
+    expect(await rows('SELECT id FROM admins WHERE disabled_at IS NULL')).toHaveLength(1);
+    expect(await rows("SELECT id FROM audit_log WHERE action = 'admin.disable'")).toHaveLength(1);
+  });
+});
+
 describe('recovery codes', () => {
   test('a code replaces the passkey once', async () => {
     const { codes } = await enroll();
@@ -390,6 +489,21 @@ describe('admins', () => {
     const fields = { password: 'partner password', password_again: 'partner password' };
     expect((await partner.submit(link, fields)).headers.location).toBe('/admin/enroll');
     expect((await browser('192.0.2.1').get(link)).statusCode).toBe(404);
+  });
+
+  test('the setup link button goes away once a password is set, before the passkey', async () => {
+    const { page } = await enroll();
+    const { link } = await invite(page);
+    expect((await page.get('/admin/admins')).body).toContain('New setup link');
+    const partner = browser('198.51.100.1');
+    await partner.get(link);
+    await partner.submit(link, {
+      password: 'partner password',
+      password_again: 'partner password',
+    });
+    const list = (await page.get('/admin/admins')).body;
+    expect(list).toContain('Setting up');
+    expect(list).not.toContain('New setup link');
   });
 
   test('a new link voids the old one, and there is none once a password is set', async () => {
