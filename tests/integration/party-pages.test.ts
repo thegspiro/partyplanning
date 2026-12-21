@@ -241,7 +241,7 @@ describe('guest info page', () => {
     const response = await get(`${path}/calendar.ics`);
     expect(response.headers['content-type']).toBe('text/calendar; charset=utf-8');
     expect(response.headers['content-disposition']).toBe('attachment; filename="calendar.ics"');
-    expect(response.body).toContain('UID:calendar@partyplanning');
+    expect(response.body).toMatch(/^UID:[0-9a-f-]{36}\r$/m);
     expect(response.body).toContain('LOCATION:Our garden\\, 1 Main St\\, Springfield');
   });
 });

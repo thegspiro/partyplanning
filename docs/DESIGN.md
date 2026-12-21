@@ -196,7 +196,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Parties**
 
-- `parties` — `id, slug (unique, used in admin URLs and as the calendar UID, never changes), title, description_md, starts_at, ends_at NULL, timezone, venue_name, address, map_url_override, status ENUM('draft','active','ended'), rsvp_deadline_at NULL, rsvp_locked BOOL, allow_rsvp_edits BOOL, default_plus_ones TINYINT, plus_one_names ENUM('required','optional','count_only'), guest_list_visibility ENUM('hidden','count_only','opted_in_names','all_attending_names'), theme_template VARCHAR, theme_settings JSON, ics_sequence INT, memtly_gallery_id, memtly_gallery_key_enc, memtly_status ENUM('disabled','pending','ready','failed'), memtly_error, created_by, created_at, updated_at, archived_at`.
+- `parties` — `id, slug (unique, used in admin URLs, never changes), title, description_md, starts_at, ends_at NULL, timezone, venue_name, address, map_url_override, status ENUM('draft','active','ended'), rsvp_deadline_at NULL, rsvp_locked BOOL, allow_rsvp_edits BOOL, default_plus_ones TINYINT, plus_one_names ENUM('required','optional','count_only'), guest_list_visibility ENUM('hidden','count_only','opted_in_names','all_attending_names'), theme_template VARCHAR, theme_settings JSON, ics_uid CHAR(36) NULL (random, never changes), ics_sequence INT, memtly_gallery_id, memtly_gallery_key_enc, memtly_status ENUM('disabled','pending','ready','failed'), memtly_error, created_by, created_at, updated_at, archived_at`.
   - Phase 3 creates every column except `theme_*` (Phase 5) and `memtly_*`
     (Phase 7), which arrive with the features that use them.
   - "On/off" is `status`: `active` is on, `ended` is off and every guest URL
@@ -301,7 +301,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
 | `GET /i/:token/rsvp` | RSVP form built from `rsvp_fields`, pre-filled when editing. Shows deadline. Read-only after deadline or lock. |
 | `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email if enabled. |
-| `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable `UID` per party, `SEQUENCE` = `ics_sequence` so updates replace earlier copies. |
+| `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = `ics_sequence` so updates replace earlier copies. |
 | `GET /i/:token/qr.svg` | The guest's own QR code (useful for door check-in). |
 | `GET /i/:token/photos` | Records `gallery_link_clicked`, redirects to the Memtly gallery link. |
 | `GET /t/o/:openToken.gif` | 1×1 transparent GIF, records `email_opened`. Always returns the image, even for unknown tokens. |
