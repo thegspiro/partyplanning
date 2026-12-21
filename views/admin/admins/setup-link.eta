@@ -1,0 +1,7 @@
+<% layout('/admin/layout', it) %>
+<p>Send this to the new admin yourself, in a private message. It works once, for <%= it.hours %> hours, and <strong>is not shown again.</strong> Anyone who has it can become that admin.</p>
+<div class="field">
+  <label for="link">Setup link</label>
+  <input id="link" type="text" readonly value="<%= it.link %>">
+</div>
+<p><a href="/admin/admins">Back to admins</a></p>

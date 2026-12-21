@@ -50,7 +50,12 @@ async function schema(): Promise<unknown> {
        FROM information_schema.statistics
       WHERE table_schema = DATABASE() AND table_name <> 'schema_migrations' ORDER BY 1, 2, 3`,
   );
-  return { columns, indexes };
+  const [constraints] = await connection.query(
+    `SELECT table_name AS t, constraint_name AS c, constraint_type AS ty
+       FROM information_schema.table_constraints
+      WHERE table_schema = DATABASE() AND table_name <> 'schema_migrations' ORDER BY 1, 2`,
+  );
+  return { columns, indexes, constraints };
 }
 
 describe('migrate', () => {

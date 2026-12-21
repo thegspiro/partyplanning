@@ -1,0 +1,14 @@
+<% layout('/admin/layout', it) %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<form method="post" action="/admin/login/recovery">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="code">Recovery code</label>
+    <p class="hint" id="code-hint">One of the ten codes you saved, such as abcd-efgh-2345. Each works once.</p>
+    <input id="code" name="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" aria-describedby="code-hint" required>
+  </div>
+  <button type="submit">Sign in</button>
+</form>
+<p><a href="/admin/login/passkey">Use your passkey instead</a></p>

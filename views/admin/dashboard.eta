@@ -1,0 +1,5 @@
+<% layout('/admin/layout', it) %>
+<% if (it.codesLeft !== null) { %>
+<p class="notice notice-error">You have <%= it.codesLeft %> recovery <%= it.codesLeft === 1 ? 'code' : 'codes' %> left. <a href="/admin/account">Make new ones</a> so that losing your passkey does not lock you out.</p>
+<% } %>
+<p>Welcome, <%= it.admin.displayName %>.</p>

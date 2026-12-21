@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseAddColumn, splitStatements } from './sql.ts';
+import { parseAddColumn, parseAddConstraint, splitStatements } from './sql.ts';
 
 export interface Migration {
   version: number;
@@ -55,6 +55,7 @@ function parse(file: string, sql: string): string[] {
     const statements = splitStatements(sql);
     if (statements.length === 0) throw new Error('contains no statements');
     statements.forEach(parseAddColumn);
+    statements.forEach(parseAddConstraint);
     return statements;
   } catch (error) {
     throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`, {

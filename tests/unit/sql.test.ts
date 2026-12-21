@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseAddColumn, splitStatements } from '../../src/db/sql.ts';
+import { parseAddColumn, parseAddConstraint, splitStatements } from '../../src/db/sql.ts';
 
 describe('splitStatements', () => {
   test('splits on semicolons and drops empty statements', () => {
@@ -61,5 +61,24 @@ describe('parseAddColumn', () => {
     expect(() =>
       parseAddColumn('ALTER TABLE a ADD COLUMN b INT NULL, ADD COLUMN c INT NULL'),
     ).toThrow(/one column per statement/i);
+  });
+});
+
+describe('parseAddConstraint', () => {
+  test('finds the table and constraint', () => {
+    const sql =
+      'ALTER TABLE a ADD CONSTRAINT fk_a_b FOREIGN KEY (b_id, c) REFERENCES b (id, c) ON DELETE CASCADE';
+    expect(parseAddConstraint(sql)).toEqual({ table: 'a', constraint: 'fk_a_b' });
+  });
+
+  test('returns null for other statements', () => {
+    expect(parseAddConstraint('ALTER TABLE a DROP FOREIGN KEY fk_a_b')).toBeNull();
+    expect(parseAddConstraint('ALTER TABLE a ADD COLUMN b INT')).toBeNull();
+  });
+
+  test('rejects a constraint combined with another change', () => {
+    expect(() =>
+      parseAddConstraint('ALTER TABLE a ADD CONSTRAINT x UNIQUE (b), ADD COLUMN c INT'),
+    ).toThrow(/one constraint per statement/i);
   });
 });

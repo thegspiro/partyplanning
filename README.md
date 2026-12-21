@@ -2,9 +2,8 @@
 
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
-**Status: in progress.** The app starts, connects to MySQL, runs migrations and answers health
-checks. The contact and party pages are built, but `/admin` stays off until admin sign-in is connected, and
-guests cannot open a party until invites are built.
+**Status: in progress.** Admins can sign in with a password and a passkey, manage their accounts and
+contacts, and prepare parties. Guests cannot open a party until invites are built.
 
 ## Deploy with Docker Compose
 
@@ -14,18 +13,21 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
 1. Copy `docker-compose.yml`, `docker-compose.tunnel-network.yml`, `.env.example` and the
    `scripts` folder into an empty folder, then rename `.env.example` to `.env` and adjust it.
 
-2. Create the two database passwords in that folder:
+2. Create the passwords and the app's two keys in that folder:
 
    ```sh
    mkdir -m 700 secrets
    openssl rand -hex 24 > secrets/db_password
    openssl rand -hex 24 > secrets/db_root_password
+   openssl rand -base64 32 > secrets/app_secret_key
+   openssl rand -base64 32 > secrets/app_encryption_key
    chmod 644 secrets/*
    ```
 
    The files are readable by the non-root users inside the containers. The `700` folder keeps
-   other users on the host out. MySQL reads these files only on its first start, so changing
-   them later does not change the passwords.
+   other users on the host out. MySQL reads its two files only on its first start, so changing
+   them later does not change the passwords. Keep a copy of `app_encryption_key` outside the
+   server: later phases use it for invite links, which cannot be read back without it.
 
 3. Start it and create the tables:
 
@@ -44,6 +46,25 @@ The image is built by GitHub Actions on every push to `main`. GitHub creates the
 private, so after the first build its owner has to set it to public once, under the package's
 **Package settings → Change visibility**.
 
+### Create the first admin
+
+```sh
+docker compose exec app node dist/cli.js create-admin
+```
+
+Then open `/admin` on the address in `APP_BASE_URL`. The first sign-in sets up a passkey and
+shows ten recovery codes, once. Passkeys work only on that address, not on the server's IP
+address. Invite other admins from the **Admins** page.
+
+If an admin loses every passkey and recovery code, this lets them set up a new passkey at their
+next sign-in:
+
+```sh
+docker compose exec app node dist/cli.js reset-passkeys --email name@example.com
+```
+
+Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
+
 ### Connect the Cloudflare tunnel
 
 |                  | Published ports (default)                 | Tunnel network                                 |
@@ -58,9 +79,8 @@ For tunnel-network mode, set two values in `.env`, then run `docker compose up -
 - `COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel-network.yml`: makes every
   `docker compose` command and the nightly update use both files.
 
-`/healthz` and `/readyz` answer 404 through Cloudflare on purpose. To check the tunnel, open
-`/ended`, which shows "This event has ended". Until sign-in is connected, most other addresses
-return a 404 from the app; Cloudflare's own 502 page means the tunnel cannot reach it.
+`/healthz` and `/readyz` answer 404 through Cloudflare on purpose. Use
+`/admin/login` to check the tunnel; Cloudflare's own 502 page means it cannot reach the app.
 
 ### Health checks and migrations
 
@@ -137,6 +157,9 @@ npm run test:integration
 docker build -t ghcr.io/thegspiro/partyplanning:main .
 tests/compose/smoke.sh
 tests/compose/scripts.sh
+
+npx playwright install chromium
+npm run test:e2e
 ```
 
 The integration tests create and drop their own databases named `party_test_*`.

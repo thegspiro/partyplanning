@@ -1,6 +1,6 @@
 import type { Connection, Pool, RowDataPacket } from 'mysql2/promise';
 import type { Migration } from './migration-files.ts';
-import { parseAddColumn } from './sql.ts';
+import { parseAddColumn, parseAddConstraint } from './sql.ts';
 
 export const MIGRATION_LOCK = 'party_migrations';
 
@@ -86,8 +86,7 @@ async function apply(connection: Connection, migration: Migration): Promise<numb
   const started = performance.now();
   try {
     for (const statement of migration.up) {
-      const added = parseAddColumn(statement);
-      if (added && (await columnExists(connection, added.table, added.column))) continue;
+      if (await alreadyDone(connection, statement)) continue;
       await connection.query(statement);
     }
   } catch (error) {
@@ -119,15 +118,25 @@ async function appliedChecksums(connection: Connection | Pool): Promise<Map<numb
   return new Map(rows.map((row) => [row['version'] as number, row['checksum'] as string]));
 }
 
-async function columnExists(
-  connection: Connection,
-  table: string,
-  column: string,
-): Promise<boolean> {
-  const [rows] = await connection.execute<RowDataPacket[]>(
-    `SELECT 1 FROM information_schema.columns
-      WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
-    [table, column],
-  );
-  return rows.length > 0;
+/** Whether an earlier, failed run already made this change. MySQL has no IF NOT EXISTS for it. */
+async function alreadyDone(connection: Connection, statement: string): Promise<boolean> {
+  const column = parseAddColumn(statement);
+  if (column) {
+    const [rows] = await connection.execute<RowDataPacket[]>(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
+      [column.table, column.column],
+    );
+    return rows.length > 0;
+  }
+  const added = parseAddConstraint(statement);
+  if (added) {
+    const [rows] = await connection.execute<RowDataPacket[]>(
+      `SELECT 1 FROM information_schema.table_constraints
+        WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = ?`,
+      [added.table, added.constraint],
+    );
+    return rows.length > 0;
+  }
+  return false;
 }
