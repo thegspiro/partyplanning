@@ -1,17 +1,24 @@
 import formbody from '@fastify/formbody';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { Pool } from 'mysql2/promise';
+import type { Connection, Pool } from 'mysql2/promise';
 import { z } from 'zod';
 import { inTransaction } from '../db/transaction.ts';
 import { parseForm } from '../http/forms.ts';
 import { securityHeaders } from '../http/security-headers.ts';
 import { renderView } from '../http/views.ts';
-import { completeSetup, findAdminBySetupToken, findCredentials, normalizeEmail } from './admins.ts';
+import {
+  completeSetup,
+  findAdminBySetupToken,
+  findCredentials,
+  lockEnabledAdmins,
+  normalizeEmail,
+} from './admins.ts';
 import { enteredPassword, newPassword, passkeyForm } from './fields.ts';
 import { limitAttempts, recordSignIn } from './login-attempts.ts';
 import type { passkeyService } from './passkeys.ts';
 import { hashPassword, verifyPassword } from './passwords.ts';
 import {
+  findRecoveryCode,
   generateRecoveryCodes,
   hashRecoveryCodes,
   redeemRecoveryCode,
@@ -71,20 +78,56 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
     return null;
   }
 
-  /** Replaces the half-finished session with a full one under a new cookie. */
-  async function finish(request: FastifyRequest, reply: FastifyReply, session: Session) {
-    await inTransaction(pool, async (connection) => {
-      await deleteSession(connection, session.id);
+  /**
+   * Replaces the half-finished session with a full one under a new cookie. Returns false if that
+   * session was ended meanwhile, for example by signing out everywhere on another device. The
+   * changes are saved only together with the full session, and can refuse it by returning false.
+   */
+  async function finish(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    session: Session,
+    changes: (connection: Connection) => Promise<boolean> = () => Promise.resolve(true),
+  ): Promise<boolean> {
+    const finished = await inTransaction(pool, async (connection) => {
+      await lockEnabledAdmins(connection, [session.admin.id]);
+      if (!(await deleteSession(connection, session.id))) return false;
+      if (!(await changes(connection))) return false;
       await auth.startSession(connection, request, reply, {
         adminId: session.admin.id,
         stage: 'full',
       });
+      return true;
     });
+    if (!finished) {
+      request.log.warn({ adminId: session.admin.id }, 'sign-in was ended before it finished');
+      return false;
+    }
     await recordSignIn(pool, {
       email: normalizeEmail(session.admin.email),
       ipPrefix: auth.network(request),
     });
     request.log.info({ adminId: session.admin.id }, 'admin signed in');
+    return true;
+  }
+
+  /** Returns false if the admin was disabled or got a new password since it was checked. */
+  async function startPasswordSession(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    checked: { id: number; passwordHash: string | null },
+  ): Promise<boolean> {
+    const previous = await auth.session(request);
+    return inTransaction(pool, async (connection) => {
+      const [admin] = await lockEnabledAdmins(connection, [checked.id]);
+      if (admin?.passwordHash !== checked.passwordHash) return false;
+      if (previous) await deleteSession(connection, previous.id);
+      await auth.startSession(connection, request, reply, {
+        adminId: checked.id,
+        stage: 'password_ok',
+      });
+      return true;
+    });
   }
 
   return async function register(app: FastifyInstance): Promise<void> {
@@ -125,7 +168,9 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
       const result = await limitAttempts(pool, attempter, () =>
         verifyPassword(admin?.passwordHash ?? null, form.data.password),
       );
-      if (result !== 'ok' || !admin) {
+      const signedIn =
+        result === 'ok' && admin !== null && (await startPasswordSession(request, reply, admin));
+      if (!signedIn) {
         request.log.warn({ ...attempter, result }, 'admin sign-in failed');
         return result === 'locked'
           ? showLogin(request, reply.code(429), { email, error: LOCKED_MESSAGE })
@@ -134,9 +179,6 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
               error: 'The email or password is not right.',
             });
       }
-      const previous = await auth.session(request);
-      if (previous) await deleteSession(pool, previous.id);
-      await auth.startSession(pool, request, reply, { adminId: admin.id, stage: 'password_ok' });
       return reply.redirect(admin.mustEnrollPasskey ? ENROLL_STEP : PASSKEY_STEP, 303);
     });
 
@@ -158,8 +200,8 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
         request.log.warn({ adminId: session.admin.id }, 'passkey refused');
         return showPasskey(request, reply.code(422), { error: PASSKEY_FAILED });
       }
-      await finish(request, reply, session);
-      return reply.redirect('/admin', 303);
+      const finished = await finish(request, reply, session);
+      return reply.redirect(finished ? '/admin' : '/admin/login', 303);
     });
 
     app.get('/login/recovery', async (request, reply) => {
@@ -173,12 +215,12 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
       const { admin } = session;
       const form = parseForm(recoveryForm, request.body);
       const attempter = { email: normalizeEmail(admin.email), ipPrefix: auth.network(request) };
-      const result = await limitAttempts(
-        pool,
-        attempter,
-        async () => form.success && (await redeemRecoveryCode(pool, admin.id, form.data.code)),
-      );
-      if (result !== 'ok') {
+      const code = { id: null as number | null };
+      const result = await limitAttempts(pool, attempter, async () => {
+        code.id = form.success ? await findRecoveryCode(pool, admin.id, form.data.code) : null;
+        return code.id !== null;
+      });
+      if (result !== 'ok' || code.id === null) {
         request.log.warn({ adminId: admin.id, result }, 'recovery code refused');
         return result === 'locked'
           ? showRecovery(request, reply.code(429), { error: LOCKED_MESSAGE })
@@ -186,17 +228,19 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
               error: 'That code is not right, or it has been used already.',
             });
       }
-      await inTransaction(pool, (connection) =>
-        auth.recordAudit(connection, {
+      const codeId = code.id;
+      const finished = await finish(request, reply, session, async (connection) => {
+        if (!(await redeemRecoveryCode(connection, codeId))) return false;
+        await auth.recordAudit(connection, {
           adminId: admin.id,
           action: 'recovery_code.use',
           entityType: 'admin',
           entityId: admin.id,
           details: {},
-        }),
-      );
-      await finish(request, reply, session);
-      return reply.redirect('/admin/account?notice=recovery-used', 303);
+        });
+        return true;
+      });
+      return reply.redirect(finished ? '/admin/account?notice=recovery-used' : '/admin/login', 303);
     });
 
     app.get('/enroll', async (request, reply) => {
@@ -221,10 +265,11 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
       }
       const codes = generateRecoveryCodes();
       const hashes = await hashRecoveryCodes(codes);
-      await inTransaction(pool, (connection) =>
-        replaceRecoveryCodes(connection, session.admin.id, hashes),
-      );
-      await finish(request, reply, session);
+      const finished = await finish(request, reply, session, async (connection) => {
+        await replaceRecoveryCodes(connection, session.admin.id, hashes);
+        return true;
+      });
+      if (!finished) return reply.redirect('/admin/login', 303);
       return show(request, reply, 'admin/recovery-codes', {
         title: 'Save your recovery codes',
         codes,

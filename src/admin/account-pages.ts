@@ -3,7 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import { z } from 'zod';
 import { inTransaction } from '../db/transaction.ts';
 import { parseForm, routeId, type FieldErrors } from '../http/forms.ts';
-import { findCredentials, normalizeEmail, setPassword } from './admins.ts';
+import { findCredentials, lockEnabledAdmins, normalizeEmail, setPassword } from './admins.ts';
 import type { AdminPages } from './area.ts';
 import { currentAdmin } from './auth.ts';
 import { enteredPassword, newPassword, passkeyForm, passkeyName } from './fields.ts';
@@ -176,6 +176,7 @@ export function accountPages({ pool, auth, passkeys }: AccountPagesOptions): Adm
         const codes = generateRecoveryCodes();
         const hashes = await hashRecoveryCodes(codes);
         await inTransaction(pool, async (connection) => {
+          await lockEnabledAdmins(connection, [adminId]);
           await replaceRecoveryCodes(connection, adminId, hashes);
           await auth.recordAudit(connection, {
             adminId,
@@ -193,7 +194,11 @@ export function accountPages({ pool, auth, passkeys }: AccountPagesOptions): Adm
       });
 
       app.post('/sign-out-everywhere', async (request, reply) => {
-        await deleteSessionsOf(pool, currentAdmin(request).id);
+        const adminId = currentAdmin(request).id;
+        await inTransaction(pool, async (connection) => {
+          await lockEnabledAdmins(connection, [adminId]);
+          await deleteSessionsOf(connection, adminId);
+        });
         auth.clearCookie(reply);
         return reply.redirect('/admin/login', 303);
       });
