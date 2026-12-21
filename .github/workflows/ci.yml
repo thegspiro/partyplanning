@@ -57,11 +57,13 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --external-sources
       - name: Build image
         run: docker build --tag ghcr.io/thegspiro/partyplanning:main .
       - name: Run both tunnel modes
         run: tests/compose/smoke.sh
+      - name: Run the backup, update, rollback and restore scripts
+        run: tests/compose/scripts.sh
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

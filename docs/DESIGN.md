@@ -152,7 +152,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 | `BACKUP_KEEP` | `14` | Nightly backups to keep. |
 | `BACKUP_MEMTLY` | `1` | Include the Memtly volume (photos and data) in the nightly backup. |
 | `BACKUP_MEMTLY_KEEP` | `2` | Memtly tarballs to keep. Separate from `BACKUP_KEEP` because each one holds the whole photo library. |
-| `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Which compose project to operate on. |
+| `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Optional. Finds the deploy folder when `scripts/` is not inside it. Which files are used comes from Docker Compose's own `COMPOSE_FILE`, so a nightly update keeps the tunnel mode. |
 | `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
 | `APP_HOST_PORT` | `1993` | Host port published for the app; the tunnel's `party.` hostname points here. |
 | `MEMTLY_HOST_PORT` | `8096` | Host port published for Memtly; the tunnel's `memtly.` hostname points here. |
@@ -655,22 +655,25 @@ and `--with-memtly` also restore those tarballs.
 
 ### 9.3 Update (`scripts/update.sh`)
 
-1. Record the running image digest and tag it locally as
-   `partyplanning:previous`.
+1. Record the running image digest and tag it locally. It becomes
+   `partyplanning:previous` once an update succeeds, so a failed update never
+   replaces the rollback target.
 2. `docker compose pull app`. If the digest is unchanged, stop: nothing to do.
 3. Stop `app` (a few seconds of downtime at 3 AM; guests see Cloudflare's
    error page briefly). Because the app is stopped, no data is written between
    the backup and the migration.
+   A second dump is taken here (`party-pre-update-*`, newest 2 kept), so changes
+   made since the 3 AM backup are not lost if the next step fails.
 4. Run `docker compose run --rm app node dist/cli.js migrate` with the **new**
    image.
-   - **Migration fails:** restore the backup taken minutes earlier (safe,
-     because nothing wrote since), start the previous image, email admins.
+   - **Migration fails:** restore that second dump (safe, because
+     nothing wrote since), start the previous image, email admins.
 5. Start `app` with the new image and poll `/readyz` for up to 90 seconds.
    - **Health check fails:** start `partyplanning:previous` again. The schema
      stays migrated, which the expand/contract rule (§4.3) guarantees the
      previous release can run on. Email admins.
-6. Log the outcome to `BACKUP_DIR/update.log`, and prune dangling images
-   except `previous`.
+6. Log the outcome to `BACKUP_DIR/update.log`, and prune this project's
+   dangling images. A release that failed is remembered and not tried again.
 
 Manual rollback at any time: `scripts/rollback.sh` starts the `previous`
 image; `scripts/rollback.sh --with-db <backup>` also restores a database
