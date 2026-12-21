@@ -1,12 +1,18 @@
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { adminArea, type AdminOptions } from './admin/area.ts';
+import { guestPages } from './guest/pages.ts';
+import { ASSETS_DIR } from './paths.ts';
 import type { ReadinessCheck } from './readiness.ts';
 
 export interface AppOptions {
   logger: NonNullable<FastifyServerOptions['logger']>;
   checkReadiness: ReadinessCheck;
+  /** Without this there are no /admin routes at all. */
+  admin?: AdminOptions;
 }
 
-export function buildApp({ logger, checkReadiness }: AppOptions): FastifyInstance {
+export function buildApp({ logger, checkReadiness, admin }: AppOptions): FastifyInstance {
   const app = Fastify({ logger });
 
   void app.register((health, _options, done) => {
@@ -33,6 +39,10 @@ export function buildApp({ logger, checkReadiness }: AppOptions): FastifyInstanc
 
     done();
   });
+
+  void app.register(fastifyStatic, { root: ASSETS_DIR, prefix: '/assets/', index: false });
+  void app.register(guestPages);
+  if (admin) void app.register(adminArea, { ...admin, prefix: '/admin' });
 
   return app;
 }

@@ -27,6 +27,8 @@ COPY package.json ./
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
+COPY views ./views
+COPY public ./public
 USER node
 VOLUME /data
 EXPOSE 3000

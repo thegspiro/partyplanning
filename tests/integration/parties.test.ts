@@ -1,0 +1,182 @@
+import mysql, { type Pool } from 'mysql2/promise';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { connectionOptions, createPool } from '../../src/db/connection.ts';
+import { loadMigrations } from '../../src/db/migration-files.ts';
+import { migrate } from '../../src/db/migrator.ts';
+import type { Party, PartyDetails } from '../../src/parties/party.ts';
+import {
+  addNote,
+  createParty,
+  deleteNote,
+  duplicateParty,
+  findParty,
+  listNotes,
+  listParties,
+  setPartyArchived,
+  setPartyStatus,
+  updateNote,
+  updateParty,
+} from '../../src/parties/repository.ts';
+import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { createTestDatabase, type TestDatabase } from './database.ts';
+
+const ADMIN = 1;
+const details: PartyDetails = {
+  title: 'Summer party',
+  descriptionMd: 'Bring *snacks* 🎉',
+  startsAt: new Date('2027-07-15T23:00:00Z'),
+  endsAt: new Date('2027-07-16T02:00:00Z'),
+  timezone: 'America/New_York',
+  venueName: 'Our garden',
+  address: '1 Main St',
+  mapUrlOverride: null,
+  rsvpDeadlineAt: new Date('2027-07-01T16:00:00Z'),
+  rsvpLocked: true,
+  allowRsvpEdits: false,
+  defaultPlusOnes: 2,
+  plusOneNames: 'required',
+  guestListVisibility: 'count_only',
+};
+
+let database: TestDatabase;
+let pool: Pool;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  const connection = await mysql.createConnection(connectionOptions(database.config));
+  await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
+  await connection.end();
+  pool = createPool(database.config);
+});
+
+afterAll(async () => {
+  await pool.end();
+  await database.drop();
+});
+
+async function get(slug: string): Promise<Party> {
+  const party = await findParty(pool, slug);
+  if (!party) throw new Error(`no party ${slug}`);
+  return party;
+}
+
+async function create(changes: Partial<PartyDetails> = {}): Promise<Party> {
+  return get(await createParty(pool, { ...details, ...changes }, ADMIN));
+}
+
+describe('parties', () => {
+  test('a new party is a draft and keeps everything that was entered', async () => {
+    const party = await create({ title: 'Everything' });
+    expect(party).toMatchObject({ ...details, title: 'Everything' });
+    expect(party).toMatchObject({
+      slug: 'everything',
+      status: 'draft',
+      icsSequence: 0,
+      archivedAt: null,
+    });
+  });
+
+  test('parties with the same title get different slugs, even when made at once', async () => {
+    const slugs = await Promise.all(
+      [1, 2, 3].map(() => createParty(pool, { ...details, title: 'Twins' }, ADMIN)),
+    );
+    expect(slugs.sort()).toEqual(['twins', 'twins-2', 'twins-3']);
+  });
+
+  test('findParty is null for an unknown slug', async () => {
+    expect(await findParty(pool, 'nope')).toBeNull();
+  });
+
+  test('changing what a calendar shows raises the sequence; other changes do not', async () => {
+    const party = await create({ title: 'Sequence' });
+    expect(
+      await updateParty(pool, party, { ...details, title: 'Sequence', rsvpLocked: false }),
+    ).toBe(true);
+    const unlocked = await get(party.slug);
+    expect(unlocked).toMatchObject({ rsvpLocked: false, icsSequence: 0 });
+
+    await updateParty(pool, unlocked, { ...unlocked, venueName: 'The hall' });
+    expect(await get(party.slug)).toMatchObject({
+      venueName: 'The hall',
+      icsSequence: 1,
+      slug: 'sequence',
+    });
+  });
+
+  test('refuses to overwrite a change made since the party was read', async () => {
+    const party = await create({ title: 'Conflict' });
+    expect(await updateParty(pool, party, { ...details, title: 'First' })).toBe(true);
+    expect(await updateParty(pool, party, { ...details, title: 'Second' })).toBe(false);
+    expect((await get(party.slug)).title).toBe('First');
+  });
+
+  test('can be switched on, ended and switched on again', async () => {
+    const party = await create({ title: 'Switch' });
+    for (const status of ['active', 'ended', 'active', 'draft'] as const) {
+      expect(await setPartyStatus(pool, party.id, status)).toBe(true);
+      expect((await get(party.slug)).status).toBe(status);
+    }
+  });
+
+  test('an archived party leaves the list and can come back; an active one cannot be archived', async () => {
+    const party = await create({ title: 'Archive' });
+    const listed = async (archived: boolean) =>
+      (await listParties(pool, { archived })).some(({ slug }) => slug === party.slug);
+
+    await setPartyStatus(pool, party.id, 'active');
+    expect(await setPartyArchived(pool, party.id, true)).toBe(false);
+    expect(await listed(false)).toBe(true);
+
+    await setPartyStatus(pool, party.id, 'ended');
+    expect(await setPartyArchived(pool, party.id, true)).toBe(true);
+    expect([await listed(false), await listed(true)]).toEqual([false, true]);
+    expect(await setPartyStatus(pool, party.id, 'active')).toBe(false);
+
+    expect(await setPartyArchived(pool, party.id, false)).toBe(true);
+    expect([await listed(false), await listed(true)]).toEqual([true, false]);
+  });
+
+  test('a copy is an open draft with the same settings, and leaves notes behind', async () => {
+    const party = await create({ title: 'Original' });
+    await setPartyStatus(pool, party.id, 'ended');
+    await addNote(pool, party.id, ADMIN, 'Ran out of ice');
+
+    const copy = await get(await duplicateParty(pool, party, ADMIN));
+    expect(copy).toMatchObject({
+      ...details,
+      title: 'Original (copy)',
+      slug: 'original-copy',
+      status: 'draft',
+      icsSequence: 0,
+      rsvpDeadlineAt: null,
+      rsvpLocked: false,
+    });
+    expect(await listNotes(pool, copy.id)).toEqual([]);
+  });
+
+  test('a copy of a party with the longest title still fits', async () => {
+    const party = await create({ title: 'x'.repeat(200) });
+    const copy = await get(await duplicateParty(pool, party, ADMIN));
+    expect(copy.title).toBe(`${'x'.repeat(193)} (copy)`);
+
+    const emoji = await create({ title: `${'x'.repeat(192)}🎉` });
+    const emojiCopy = await get(await duplicateParty(pool, emoji, ADMIN));
+    expect(emojiCopy.title).toBe(`${'x'.repeat(192)} (copy)`);
+  });
+});
+
+test('notes can be added, edited and deleted, only through their own party', async () => {
+  const party = await create({ title: 'Notes' });
+  const other = await create({ title: 'Other notes' });
+  await addNote(pool, party.id, ADMIN, 'First');
+  await addNote(pool, party.id, ADMIN, 'Second');
+  const [newest, oldest] = await listNotes(pool, party.id);
+  if (!newest || !oldest) throw new Error('expected two notes');
+  expect([newest.body, oldest.body]).toEqual(['Second', 'First']);
+
+  expect(await updateNote(pool, other.id, newest.id, 'Hijacked')).toBe(false);
+  expect(await deleteNote(pool, other.id, newest.id)).toBe(false);
+  expect(await updateNote(pool, party.id, newest.id, 'Edited')).toBe(true);
+  expect(await deleteNote(pool, party.id, oldest.id)).toBe(true);
+  expect((await listNotes(pool, party.id)).map((note) => note.body)).toEqual(['Edited']);
+});

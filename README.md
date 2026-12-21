@@ -2,8 +2,9 @@
 
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
-**Status: Phase 0.** The app starts, connects to MySQL, runs migrations and answers health
-checks. There are no guest or admin pages yet.
+**Status: in progress.** The app starts, connects to MySQL, runs migrations and answers health
+checks. The party pages are built, but `/admin` stays off until admin sign-in is connected, and
+guests cannot open a party until invites are built.
 
 ## Deploy with Docker Compose
 
@@ -57,8 +58,9 @@ For tunnel-network mode, set two values in `.env`, then run `docker compose up -
 - `COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel-network.yml`: makes every
   `docker compose` command and the nightly update use both files.
 
-`/healthz` and `/readyz` answer 404 through Cloudflare on purpose. In Phase 0 every public
-address returns a 404 from the app; Cloudflare's own 502 page means the tunnel cannot reach it.
+`/healthz` and `/readyz` answer 404 through Cloudflare on purpose. To check the tunnel, open
+`/ended`, which shows "This event has ended". Until sign-in is connected, most other addresses
+return a 404 from the app; Cloudflare's own 502 page means the tunnel cannot reach it.
 
 ### Health checks and migrations
 

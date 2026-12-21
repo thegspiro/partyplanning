@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title><%= it.title %> · Party admin</title>
+    <link rel="stylesheet" href="/assets/admin.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+<% if (it.admin) { %>
+    <header class="site-header">
+      <nav aria-label="Main">
+<% for (const link of it.nav) { %>
+        <a href="<%= link.path %>"<% if (it.currentPath === link.path || it.currentPath.startsWith(link.path + '/')) { %> aria-current="page"<% } %>><%= link.label %></a>
+<% } %>
+      </nav>
+      <form method="post" action="/admin/logout">
+        <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+        <span class="signed-in"><%= it.admin.displayName %></span>
+        <button class="link-button" type="submit">Sign out</button>
+      </form>
+    </header>
+<% } %>
+    <main id="main">
+      <h1><%= it.title %></h1>
+<%~ it.body %>
+    </main>
+  </body>
+</html>
