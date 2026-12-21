@@ -36,7 +36,7 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
 4. Check it from the host. The answer should be `{"status":"ready"}`:
 
    ```sh
-   curl http://127.0.0.1:8095/readyz
+   curl http://127.0.0.1:1993/readyz
    ```
 
 The image is built by GitHub Actions on every push to `main`. GitHub creates the package as
@@ -47,7 +47,7 @@ private, so after the first build its owner has to set it to public once, under 
 
 |                  | Published ports (default)                 | Tunnel network                                 |
 | ---------------- | ----------------------------------------- | ---------------------------------------------- |
-| Tunnel points at | `http://<host>:8095`                      | `http://party-app:3000`                        |
+| Tunnel points at | `http://<host>:1993`                      | `http://party-app:3000`                        |
 | Reachable on LAN | Yes, unless `HOST_BIND_ADDRESS=127.0.0.1` | No                                             |
 | Needs            | Nothing extra                             | cloudflared as a container on a Docker network |
 
