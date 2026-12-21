@@ -16,7 +16,9 @@ services:
       DB_PASSWORD_FILE: /run/secrets/db_password
       APP_SECRET_KEY_FILE: /run/secrets/app_secret_key
       APP_ENCRYPTION_KEY_FILE: /run/secrets/app_encryption_key
-    secrets: [db_password, app_secret_key, app_encryption_key]
+      MEMTLY_INTERNAL_URL: http://memtly:5000
+      MEMTLY_SERVICE_PASSWORD_FILE: /run/secrets/memtly_service_password
+    secrets: [db_password, app_secret_key, app_encryption_key, memtly_service_password]
     depends_on:
       db: { condition: service_healthy }
     ports:
@@ -49,6 +51,44 @@ services:
     networks: [internal]
     restart: unless-stopped
 
+  memtly:
+    # The app fills in this version's web forms, so change it only in a pull request where the
+    # contract tests pass. The nightly update never touches it.
+    image: memtly/memtly:1.0.7.7
+    container_name: party-memtly
+    # Memtly cannot read secrets from files, so this puts them in its environment.
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        ACCOUNT_ADMIN_PASSWORD=$$(cat /run/secrets/memtly_admin_password)
+        SECURITY_ENCRYPTION_KEY=$$(cat /run/secrets/memtly_encryption_key)
+        export ACCOUNT_ADMIN_PASSWORD SECURITY_ENCRYPTION_KEY
+        exec dotnet Memtly.Community.dll
+    environment:
+      BASE_URL: ${MEMTLY_PUBLIC_URL:?set MEMTLY_PUBLIC_URL in .env}
+      # Guests open galleries with a link and never need an account.
+      ACCOUNT_REGISTRATION_ENABLED: 'false'
+    secrets: [memtly_admin_password, memtly_encryption_key]
+    ports:
+      - '${HOST_BIND_ADDRESS:-0.0.0.0}:${MEMTLY_HOST_PORT:?set MEMTLY_HOST_PORT in .env}:5000'
+    volumes:
+      # scripts/lib.sh backs up these four folders.
+      - memtly-config:/app/config
+      - memtly-uploads:/app/uploads
+      - memtly-thumbnails:/app/thumbnails
+      - memtly-custom:/app/custom_resources
+    healthcheck:
+      # The image has no curl or wget.
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/5000']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    networks: [internal, web]
+    restart: unless-stopped
+
 secrets:
   app_encryption_key:
     file: ./secrets/app_encryption_key
@@ -58,6 +98,12 @@ secrets:
     file: ./secrets/db_password
   db_root_password:
     file: ./secrets/db_root_password
+  memtly_admin_password:
+    file: ./secrets/memtly_admin_password
+  memtly_encryption_key:
+    file: ./secrets/memtly_encryption_key
+  memtly_service_password:
+    file: ./secrets/memtly_service_password
 
 networks:
   internal:
@@ -67,3 +113,7 @@ networks:
 volumes:
   app-data: {}
   db-data: {}
+  memtly-config: {}
+  memtly-custom: {}
+  memtly-thumbnails: {}
+  memtly-uploads: {}

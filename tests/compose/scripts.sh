@@ -65,6 +65,10 @@ sql() {
     'MYSQL_PWD=$(cat /run/secrets/db_root_password) exec mysql -N -uroot "$MYSQL_DATABASE"'
 }
 
+memtly_health() {
+  docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' party-memtly
+}
+
 running_image() {
   docker inspect --format '{{.Image}}' party-app
 }
@@ -104,18 +108,12 @@ sed "s#ghcr.io/thegspiro/partyplanning:main#$image#" "$repo/docker-compose.yml" 
   >"$work/deploy/docker-compose.yml"
 cp "$repo/docker-compose.tunnel-network.yml" "$work/deploy/"
 sed -e 's/^APP_HOST_PORT=.*/APP_HOST_PORT=18096/' \
+  -e 's/^MEMTLY_HOST_PORT=.*/MEMTLY_HOST_PORT=18097/' \
   -e 's/^HOST_BIND_ADDRESS=.*/HOST_BIND_ADDRESS=127.0.0.1/' \
   -e "s#^BACKUP_DIR=.*#BACKUP_DIR=$backups#" -e 's/^BACKUP_KEEP=.*/BACKUP_KEEP=2/' \
+  -e 's/^BACKUP_MEMTLY_KEEP=.*/BACKUP_MEMTLY_KEEP=1/' \
   "$repo/.env.example" >"$work/deploy/.env"
-mkdir -m 700 "$work/deploy/secrets"
-for name in db_password db_root_password; do
-  od -An -N24 -tx1 /dev/urandom | tr -d ' \n' >"$work/deploy/secrets/$name"
-  chmod 644 "$work/deploy/secrets/$name"
-done
-for name in app_secret_key app_encryption_key; do
-  head -c 32 /dev/urandom | base64 >"$work/deploy/secrets/$name"
-  chmod 644 "$work/deploy/secrets/$name"
-done
+"$repo/tests/compose/secrets.sh" "$work/deploy/secrets"
 
 docker run --detach --name party-test-registry --publish 127.0.0.1:15000:5000 \
   registry:3 >/dev/null
@@ -129,19 +127,48 @@ compose up --detach --wait >/dev/null 2>&1
 compose run --rm -T app node dist/cli.js migrate >/dev/null 2>&1
 sql "INSERT INTO app_settings VALUES ('kept', '1', UTC_TIMESTAMP(3))"
 compose exec -T app sh -c 'echo photo > /data/photo.txt'
+compose exec -T memtly sh -c 'echo snap > /app/uploads/snap.txt'
 first=$(running_image)
 
 echo '== Backup =='
 expect 'backup succeeds' 0 "$(run backup.sh)"
 expect 'one database backup' 1 "$(count 'party-*.sql.gz')"
 expect 'one uploads backup' 1 "$(count 'party-*.uploads.tar.gz')"
+expect 'one Memtly backup' 1 "$(count 'party-*.memtly.tar.gz')"
+expect 'with its database and photos' 2 \
+  "$(tar -tzf "$backups"/party-*.memtly.tar.gz | grep -c -e '^config/memtly.db$' -e snap.txt)"
+expect 'Memtly runs again' 'running healthy' "$(memtly_health)"
 expect 'no partial files' 0 "$(count '*.partial')"
 expect 'backups are private' 0 "$(find "$backups" -type f -perm /077 | wc -l | tr -d ' ')"
 touch "$backups/party-20200101-030000.sql.gz" "$backups/party-20200102-030000.sql.gz" \
-  "$backups/party-20200101-030000.uploads.tar.gz" "$backups/party-notes.sql.gz"
+  "$backups/party-20200101-030000.uploads.tar.gz" "$backups/party-notes.sql.gz" \
+  "$backups/party-20200101-030000.memtly.tar.gz"
 expect 'second backup succeeds' 0 "$(run backup.sh)"
 expect 'only the newest BACKUP_KEEP remain' 0 "$(count 'party-2020*')"
 expect 'files with other names are left alone' 1 "$(count 'party-notes.sql.gz')"
+expect 'only the newest BACKUP_MEMTLY_KEEP Memtly backups remain' 1 \
+  "$(count 'party-*.memtly.tar.gz')"
+
+echo '== Memtly backup settings and failures =='
+rm "$backups"/party-2*.memtly.tar.gz
+expect 'a backup without Memtly succeeds' 0 "$(BACKUP_MEMTLY=0 run backup.sh)"
+expect 'and leaves Memtly out' 0 "$(count 'party-*.memtly.tar.gz')"
+expect 'a wrong setting is refused' 1 "$(BACKUP_MEMTLY=yes run backup.sh)"
+expect_log 'and explained' 'BACKUP_MEMTLY must be 0 or 1'
+mkdir "$work/broken"
+# shellcheck disable=SC2016 # written to the stand-in docker script as is
+printf '#!/bin/sh\ncase "$*" in *"--entrypoint tar"*) exit 1 ;; esac\nexec %s "$@"\n' \
+  "$(command -v docker)" >"$work/broken/docker"
+chmod +x "$work/broken/docker"
+expect 'a failing Memtly backup is reported' 1 "$(PATH=$work/broken:$PATH run backup.sh)"
+expect_log 'and explained' 'the Memtly backup failed'
+expect 'Memtly still runs again' 'running healthy' "$(memtly_health)"
+expect 'and nothing partial is left' 0 "$(count '*.partial')"
+compose stop memtly >/dev/null 2>&1
+expect 'a stopped Memtly is backed up too' 0 "$(run backup.sh)"
+expect 'to one file' 1 "$(count 'party-*.memtly.tar.gz')"
+expect 'and stays stopped' exited "$(docker inspect --format '{{.State.Status}}' party-memtly)"
+compose up --detach --wait memtly >/dev/null 2>&1
 
 echo '== Nightly schedule =='
 # shellcheck disable=SC2016 # written to the stand-in date script as is
@@ -244,14 +271,18 @@ expect 'a fresh backup succeeds' 0 "$(run backup.sh)"
 newest=$(find "$backups" -name 'party-2*.sql.gz' | sort | tail -n 1)
 sql 'DELETE FROM app_settings'
 compose exec -T app rm /data/photo.txt
+compose exec -T memtly sh -c 'rm /app/uploads/snap.txt; echo new > /app/uploads/new.txt'
 echo no >"$work/answer"
 expect 'restore stops without confirmation' 1 "$(run restore.sh "$newest" <"$work/answer")"
 expect 'and restores nothing' '' "$(sql "$keys")"
 echo restore >"$work/answer"
 expect 'confirmed restore succeeds' 0 \
-  "$(run restore.sh --with-uploads "$newest" <"$work/answer")"
+  "$(run restore.sh --with-uploads --with-memtly "$newest" <"$work/answer")"
 expect 'the data is back' kept "$(sql "$keys")"
 expect 'the uploads are back' photo "$(compose exec -T app cat /data/photo.txt)"
+expect 'the Memtly photos are back' snap.txt \
+  "$(compose exec -T memtly sh -c 'cd /app/uploads && ls -- *.txt')"
+expect 'Memtly runs' 'running healthy' "$(memtly_health)"
 expect 'the app is ready' 200 "$(ready)"
 echo 'not a backup' | gzip >"$backups/party-20300101-000000.sql.gz"
 expect 'a damaged backup is refused' 1 \
