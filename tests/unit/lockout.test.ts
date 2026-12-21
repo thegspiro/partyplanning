@@ -13,6 +13,19 @@ describe('lockedUntil', () => {
     expect(lockedUntil(at(0, 1, 2, 3, 4))).toEqual(new Date(19 * minute));
   });
 
+  test('does not lock when five failures are spread over more than 15 minutes', () => {
+    expect(lockedUntil(at(0, 1, 2, 3, 15))).toBeNull();
+    expect(lockedUntil(at(0, 10, 20, 30, 40, 50, 60))).toBeNull();
+  });
+
+  test('counts any five failures within 15 minutes, not only the first ones', () => {
+    expect(lockedUntil(at(0, 60, 61, 62, 63, 64))).toEqual(new Date(79 * minute));
+  });
+
+  test('keeps doubling when the next five failures come hours later', () => {
+    expect(lockedUntil(at(0, 0, 0, 0, 0, 300, 300, 300, 300, 300))).toEqual(new Date(330 * minute));
+  });
+
   test('doubles the lock after every further five failures', () => {
     expect(lockedUntil(at(0, 0, 0, 0, 0, 15, 15, 15, 15, 15))).toEqual(new Date(45 * minute));
   });

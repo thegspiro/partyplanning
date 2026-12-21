@@ -19,7 +19,7 @@
 <% if (row.id === it.admin.id) { %>
           <span class="muted">You</span>
 <% } else { %>
-<% if (row.status === 'waiting') { %>
+<% if (row.canGetSetupLink) { %>
           <form method="post" action="/admin/admins/<%= row.id %>/setup-link">
             <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
             <button class="link-button" type="submit" aria-label="New setup link for <%= row.displayName %>">New setup link</button>
