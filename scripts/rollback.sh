@@ -36,8 +36,9 @@ if [ -n "$backup" ]; then
   docker compose stop app </dev/null
   dump_database "$(new_backup party-pre-restore).sql.gz" ||
     die 'could not save the current database; the app is stopped and the data is unchanged'
-  prune 2 "$BACKUP_DIR"/party-pre-restore-*.sql.gz
   load_database "$backup" || die 'the restore failed; the app is stopped'
+  # Only now, because the backup being restored can itself be the oldest of these.
+  prune 2 "$BACKUP_DIR"/party-pre-restore-*.sql.gz
   migrate || die 'the migration failed; the app is stopped'
 fi
 start_app || die 'the previous release did not become ready; check: docker compose logs app'

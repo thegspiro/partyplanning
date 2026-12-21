@@ -8,12 +8,13 @@ export PATH
 # Backups hold guests' personal details.
 umask 077
 
-BACKUP_DIR=''
+# Set once BACKUP_DIR has been checked and exists.
+log_file=''
 
 log() {
   line="$(date '+%Y-%m-%d %H:%M:%S %Z') $*"
   printf '%s\n' "$line"
-  if [ -d "$BACKUP_DIR" ]; then printf '%s\n' "$line" >>"$BACKUP_DIR/update.log"; fi
+  if [ -n "$log_file" ]; then printf '%s\n' "$line" >>"$log_file"; fi
 }
 
 die() {
@@ -24,6 +25,10 @@ die() {
 # Prints one setting: the environment wins, then .env. The file is never executed.
 setting() {
   if printenv "$1"; then return; fi
+  file_setting "$1"
+}
+
+file_setting() {
   if [ -f "$deploy_dir/.env" ]; then
     sed -n "s/^$1=//p" "$deploy_dir/.env" | tail -n 1 | tr -d '\r' |
       sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
@@ -47,10 +52,19 @@ start() {
   esac
   mkdir -p -- "$backup_dir" || die "cannot create BACKUP_DIR $backup_dir"
   BACKUP_DIR=$backup_dir
+  log_file=$BACKUP_DIR/update.log
 
   BACKUP_KEEP=$(setting BACKUP_KEEP)
   BACKUP_KEEP=${BACKUP_KEEP:-14}
-  is_number "$BACKUP_KEEP" && [ "$BACKUP_KEEP" -ge 1 ] || die 'BACKUP_KEEP must be 1 or more'
+  if ! is_number "$BACKUP_KEEP" || [ "$BACKUP_KEEP" -lt 1 ]; then
+    die 'BACKUP_KEEP must be 1 or more'
+  fi
+
+  # The dumps come from the db service, so they would miss a database anywhere else. Compose
+  # gives the app the value in .env, whatever the environment says.
+  db_host=$(file_setting DB_HOST)
+  [ "$db_host" = db ] ||
+    die "these scripts only work with the bundled database, but DB_HOST in .env is '$db_host'"
 
   READY_TIMEOUT=${READY_TIMEOUT:-90}
   is_number "$READY_TIMEOUT" || die 'READY_TIMEOUT must be a number of seconds'
@@ -190,8 +204,10 @@ start_app() {
   docker compose up --detach --no-deps --pull never app </dev/null || return 1
   deadline=$(($(date +%s) + READY_TIMEOUT))
   while [ "$(date +%s)" -lt "$deadline" ]; do
-    if docker compose exec -T app node -e \
-      'fetch(`http://127.0.0.1:${process.env.APP_PORT || 3000}/readyz`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' \
+    # Two limits, because a hung release must not hold up going back to the old one.
+    # shellcheck disable=SC2016 # JavaScript, not shell
+    if timeout 15 docker compose exec -T app node -e \
+      'fetch(`http://127.0.0.1:${process.env.APP_PORT || 3000}/readyz`, { signal: AbortSignal.timeout(5000) }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' \
       </dev/null >/dev/null 2>&1; then
       return 0
     fi

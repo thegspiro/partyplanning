@@ -28,8 +28,9 @@ docker compose stop app </dev/null
 saved=$(new_backup party-pre-restore).sql.gz
 dump_database "$saved" ||
   die 'could not save the current database; the app is stopped and the data is unchanged'
-prune 2 "$BACKUP_DIR"/party-pre-restore-*.sql.gz
 load_database "$backup" || die "the restore failed; the app is stopped. The old data is in $saved"
+# Only now, because the backup being restored can itself be the oldest of these.
+prune 2 "$BACKUP_DIR"/party-pre-restore-*.sql.gz
 if [ -n "$with_uploads" ]; then
   load_uploads "$uploads" || die 'restoring the uploads failed; the app is stopped'
 fi

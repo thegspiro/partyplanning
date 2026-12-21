@@ -210,6 +210,19 @@ expect_log 'because it was not ready' 'was not ready within 10 seconds'
 expect 'the old release runs again' "$second" "$(running_image)"
 expect 'and is ready' 200 "$(ready)"
 
+echo '== Release that accepts requests but never answers =='
+publish <<'DOCKERFILE'
+COPY 9001_good.*.sql ./migrations/
+CMD ["node", "-e", "require('node:http').createServer(() => {}).listen(3000, '0.0.0.0')"]
+DOCKERFILE
+READY_TIMEOUT=5
+export READY_TIMEOUT
+started=$(date +%s)
+expect 'the update reports failure' 1 "$(run update.sh)"
+unset READY_TIMEOUT
+if [ $(($(date +%s) - started)) -gt 60 ]; then fail 'the hung release delayed the rollback'; fi
+expect 'the old release runs again' "$second" "$(running_image)"
+
 echo '== Registry unreachable =='
 docker stop --time 1 party-test-registry >/dev/null
 expect 'the update reports failure' 1 "$(run update.sh)"
@@ -240,6 +253,22 @@ echo 'not a backup' | gzip >"$backups/party-20300101-000000.sql.gz"
 expect 'a damaged backup is refused' 1 \
   "$(run restore.sh "$backups/party-20300101-000000.sql.gz" <"$work/answer")"
 expect 'and the data is untouched' kept "$(sql "$keys")"
+
+expect 'another backup succeeds' 0 "$(run backup.sh)"
+older=$(find "$backups" -name 'party-pre-restore-*.sql.gz' | sort | head -n 1)
+cp "$older" "$backups/party-pre-restore-20200101-000000.sql.gz"
+older=$backups/party-pre-restore-20200101-000000.sql.gz
+expect 'the oldest saved copy can itself be restored' 0 "$(run restore.sh "$older" <"$work/answer")"
+expect 'and its data is used' '' "$(sql "$keys")"
+
+echo '== Settings =='
+moved=$work/elsewhere
+expect 'BACKUP_DIR from the environment wins' 0 "$(BACKUP_DIR=$moved run backup.sh)"
+expect 'and is used' 1 "$(find "$moved" -name 'party-2*.sql.gz' | wc -l | tr -d ' ')"
+sed -i.bak 's/^DB_HOST=.*/DB_HOST=mysql.example.com/' "$work/deploy/.env"
+expect 'a database outside Compose is refused' 1 "$(run backup.sh)"
+expect_log 'and explains why' 'DB_HOST'
+mv "$work/deploy/.env.bak" "$work/deploy/.env"
 
 echo '== Wrong Compose files =='
 sed -i.bak '/^COMPOSE_FILE=/d' "$work/deploy/.env"
