@@ -1,0 +1,14 @@
+<% layout('/admin/layout', it) %>
+<form method="post" action="/admin/tags/<%= it.tag.id %>">
+<%~ include('/admin/tags/fields', it) %>
+  <div class="actions">
+    <button type="submit">Save changes</button>
+    <a href="/admin/tags">Back to tags</a>
+  </div>
+</form>
+<h2>Delete this tag</h2>
+<p>This takes the tag off every contact that has it. The contacts stay.</p>
+<form method="post" action="/admin/tags/<%= it.tag.id %>/delete">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button class="button-danger" type="submit">Delete tag</button>
+</form>

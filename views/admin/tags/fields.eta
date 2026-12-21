@@ -1,0 +1,3 @@
+<input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/field', { name: 'name', label: 'Name', max: 50, required: true, value: it.values.name, error: it.errors.name }) %>
+<%~ include('/admin/field', { name: 'color', label: 'Color', type: 'color', value: it.values.color, error: it.errors.color }) %>

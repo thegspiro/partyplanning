@@ -1,0 +1,11 @@
+<% layout('/admin/layout', it) %>
+<p class="notice" role="status"><strong><%= it.record.filename %></strong>: <%= it.record.created %> added, <%= it.record.updated %> updated, <%= it.record.skipped %> skipped, <%= it.record.errors.length %> not valid.</p>
+<% if (it.record.errors.length > 0) { %>
+<h2>Rows that were not imported</h2>
+<p>Fix these in the file and import it again. Contacts matched by email are not added twice.</p>
+<%~ include('/admin/contacts/import-errors', it.record) %>
+<% } %>
+<div class="actions">
+  <a class="button" href="/admin/contacts">See contacts</a>
+  <a href="/admin/contacts/import">Import another file</a>
+</div>

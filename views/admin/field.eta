@@ -1,0 +1,16 @@
+<div class="field">
+  <label for="<%= it.name %>"><%= it.label %></label>
+<% if (it.hint) { %>
+  <p class="hint" id="<%= it.name %>-hint"><%= it.hint %></p>
+<% } %>
+<% const described = [it.hint && it.name + '-hint', it.error && it.name + '-error'].filter(Boolean).join(' ') %>
+<% if (it.rows) { %>
+  <textarea id="<%= it.name %>" name="<%= it.name %>" rows="<%= it.rows %>" maxlength="<%= it.max %>"<% if (described) { %> aria-describedby="<%= described %>"<% } %><% if (it.error) { %> aria-invalid="true"<% } %>>
+<%= it.value ?? '' %></textarea>
+<% } else { %>
+  <input id="<%= it.name %>" name="<%= it.name %>" type="<%= it.type ?? 'text' %>"<% if (it.max) { %> maxlength="<%= it.max %>"<% } %> value="<%= it.value ?? '' %>"<% if (it.required) { %> required<% } %><% if (described) { %> aria-describedby="<%= described %>"<% } %><% if (it.error) { %> aria-invalid="true"<% } %>>
+<% } %>
+<% if (it.error) { %>
+  <p class="field-error" id="<%= it.name %>-error"><%= it.error %></p>
+<% } %>
+</div>
