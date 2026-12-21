@@ -5,3 +5,5 @@
 !tsconfig.build.json
 !src/
 !migrations/
+!views/
+!public/
