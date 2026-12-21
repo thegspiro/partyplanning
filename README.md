@@ -11,8 +11,8 @@ guests cannot open a party until invites are built.
 Needs Docker Compose 2.24.4 or newer (`docker compose version`). On Unraid, use the Compose
 Manager plugin and a folder such as `/mnt/user/appdata/party`.
 
-1. Copy `docker-compose.yml`, `docker-compose.tunnel-network.yml` and `.env.example` into an
-   empty folder, then rename `.env.example` to `.env` and adjust it.
+1. Copy `docker-compose.yml`, `docker-compose.tunnel-network.yml`, `.env.example` and the
+   `scripts` folder into an empty folder, then rename `.env.example` to `.env` and adjust it.
 
 2. Create the two database passwords in that folder:
 
@@ -52,12 +52,11 @@ private, so after the first build its owner has to set it to public once, under 
 | Reachable on LAN | Yes, unless `HOST_BIND_ADDRESS=127.0.0.1` | No                                             |
 | Needs            | Nothing extra                             | cloudflared as a container on a Docker network |
 
-For tunnel-network mode, set `TUNNEL_NETWORK` in `.env` to the network cloudflared is on
-(`docker network ls`) and start with both files:
+For tunnel-network mode, set two values in `.env`, then run `docker compose up -d --wait`:
 
-```sh
-docker compose -f docker-compose.yml -f docker-compose.tunnel-network.yml up -d --wait
-```
+- `TUNNEL_NETWORK`: the network cloudflared is on (`docker network ls`).
+- `COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel-network.yml`: makes every
+  `docker compose` command and the nightly update use both files.
 
 `/healthz` and `/readyz` answer 404 through Cloudflare on purpose. To check the tunnel, open
 `/ended`, which shows "This event has ended". Until sign-in is connected, most other addresses
@@ -70,6 +69,51 @@ return a 404 from the app; Cloudflare's own 502 page means the tunnel cannot rea
   returns 503 with `database_unavailable` or `migrations_pending`.
 - `node dist/cli.js migrate --status` and `--dry-run` change nothing. See
   [migrations/README.md](migrations/README.md) for how to write a migration.
+
+### Nightly backup and update
+
+At 3 AM US Eastern, `scripts/nightly.sh` backs up the database and uploaded files to
+`BACKUP_DIR`, then installs the newest image if GitHub has published one. GitHub publishes an
+image for a change on `main` only after every test passes. Set `BACKUP_DIR` in `.env` first,
+and try it once by hand:
+
+```sh
+/mnt/user/appdata/party/scripts/nightly.sh --now
+```
+
+To schedule it on Unraid, install the **User Scripts** plugin, add a script with the lines
+below, choose **Custom** and enter `0 3 * * *`:
+
+```sh
+#!/bin/bash
+/mnt/user/appdata/party/scripts/nightly.sh
+```
+
+`0 3 * * *` is right when the server's timezone is US Eastern. For any other timezone use
+`0 * * * *`: the script exits at once unless it is the 3 AM hour in New York, which also takes
+care of daylight saving time. On other Linux hosts, put the same line in root's crontab.
+
+What an update does:
+
+1. Downloads the image. If nothing is new, it stops there and the app is not touched.
+2. Stops the app, saves the database again, and applies the new release's migrations. If they
+   fail, it restores that copy and starts the old release.
+3. Starts the new release. If it is not ready within 90 seconds, it starts the old release.
+   The database keeps the new changes, which the old release can work with.
+
+A release that failed is not tried again; the next one is. Everything is logged to
+`BACKUP_DIR/update.log`. There is no failure email yet, so look there after merging something.
+A failed run also exits with an error, which cron and other schedulers can report.
+
+| To                                        | Do this                                              |
+| ----------------------------------------- | ---------------------------------------------------- |
+| Pause updates, for example around a party | `touch UPDATE_PAUSED` in the deploy folder           |
+| Go back to the previous release           | `scripts/rollback.sh`                                |
+| Restore a backup (asks first)             | `scripts/restore.sh --with-uploads <party-….sql.gz>` |
+
+Only the app image updates itself. When a release changes `docker-compose.yml`, `.env` or the
+scripts, its notes say so and those files need copying by hand. Backups do not include `.env`
+or `secrets/`, so keep a copy of both somewhere safe.
 
 ### Databases outside Compose
 
@@ -92,6 +136,7 @@ npm run test:integration
 
 docker build -t ghcr.io/thegspiro/partyplanning:main .
 tests/compose/smoke.sh
+tests/compose/scripts.sh
 ```
 
 The integration tests create and drop their own databases named `party_test_*`.

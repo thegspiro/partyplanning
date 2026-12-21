@@ -17,6 +17,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 FROM ${NODE_IMAGE} AS runtime
+# scripts/update.sh uses this label to clean up only this project's old images.
+LABEL org.opencontainers.image.source=https://github.com/thegspiro/partyplanning
 ENV NODE_ENV=production
 WORKDIR /app
 # A new named volume copies the owner of this folder, which lets the non-root user write to it.
