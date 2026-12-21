@@ -1,9 +1,10 @@
 # Party Planning Platform — Design
 
-Status: **Draft for approval.** No application code exists yet. Nothing in this
-document is built until it is approved. Items marked **[Open question]** need an
-answer from the owner before the phase that depends on them starts. Library and
+Status: **Approved design, revision 2** (owner's answers to the open questions
+applied). No application code exists yet. Items still marked **[Open question]**
+need an answer before the phase that depends on them starts. Library and
 version choices are proposals; each is listed so it can be accepted or swapped.
+Section 13 records every decision.
 
 ---
 
@@ -43,9 +44,10 @@ version choices are proposals; each is listed so it can be accepted or swapped.
           Cloudflare edge (TLS)
                    │  tunnel
           ┌────────┴─────────┐
-          │   cloudflared    │  (existing Unraid container or compose service)
+          │   cloudflared    │  (existing tunnel on the host, not in compose)
           └───┬──────────┬───┘
-   party.example.com     photos.example.com   ← [Open question Q3]
+   party.example.com     memtly.example.com
+     → HOST:APP_HOST_PORT  → HOST:MEMTLY_HOST_PORT
               │                    │
      ┌────────▼────────┐   ┌───────▼────────┐
      │  app (Node/TS)  │──▶│ memtly (pinned)│   internal network calls
@@ -69,7 +71,7 @@ version choices are proposals; each is listed so it can be accepted or swapped.
 | `app` container | TypeScript on Node.js 24 LTS | Guest pages, admin pages, JSON endpoints for beacons, background job runner (email queue, Memtly provisioning), CLI (migrate, create-admin, reset-passkeys). |
 | `db` container | MySQL 8.4 LTS | All application data. |
 | `memtly` container | Memtly.Community, version pinned by tag **and** digest | Photo galleries. |
-| `cloudflared` | Cloudflare | Tunnel ingress. May already exist on the Unraid host. |
+| `cloudflared` | Cloudflare | Tunnel ingress. Already runs on the Unraid host and routes each public hostname to a host port, as for the owner's other apps. Not part of this compose project. |
 | `scripts/*.sh` | POSIX sh | Nightly backup, update, rollback, restore. Run by host cron (Unraid User Scripts plugin, Linux cron, or a systemd timer). |
 | GitHub Actions | YAML | Test, build, and push the image to GHCR. |
 
@@ -105,8 +107,8 @@ Kept deliberately small. Each one is well maintained and widely used.
 - Small vanilla JavaScript files (no framework, no build step beyond copying)
   are needed for three things only: the theme reveal animation (envelope
   opening, scratch-off canvas), the passkey ceremony (WebAuthn requires JS),
-  and the "invite viewed" beacon. **[Open question Q9]** confirms this is
-  acceptable.
+  and the "invite viewed" beacon. Approved by the owner (Q9), limited to
+  these uses.
 - All scripts are external files served from the same origin, so the Content
   Security Policy can forbid inline script.
 - The reveal respects `prefers-reduced-motion` and always offers a "Skip"
@@ -125,7 +127,7 @@ secret values.
 | Variable | Required | Example | Purpose |
 |---|---|---|---|
 | `APP_BASE_URL` | yes | `https://party.example.com` | The configurable hostname. Used for links, QR codes, WebAuthn RP ID, cookie domain, and Origin checks. Admin lives at `/admin` on the same host. |
-| `APP_PORT` | no (default `3000`) | `3000` | Internal listen port. |
+| `APP_PORT` | no (default `3000`) | `3000` | Listen port inside the container. |
 | `APP_TIMEZONE_DEFAULT` | no (default `America/New_York`) | | Default timezone for new parties. |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | yes | `db`, `3306`, `party`, `party` | MySQL connection. |
 | `DB_PASSWORD` / `DB_PASSWORD_FILE` | yes | | MySQL password. |
@@ -136,9 +138,9 @@ secret values.
 | `SMTP_PASSWORD` / `_FILE` | yes | Gmail app password | |
 | `MAIL_FROM` | yes | `"Our Parties" <user@gmail.com>` | Must match the Gmail account or a verified alias. |
 | `MEMTLY_INTERNAL_URL` | no | `http://memtly:5000` | Where the app calls Memtly. Port confirmed against the pinned image. |
-| `MEMTLY_PUBLIC_URL` | no | `https://photos.example.com` | Base for guest gallery links. |
+| `MEMTLY_PUBLIC_URL` | no | `https://memtly.example.com` | Base for guest gallery links. Memtly gets its own hostname (Q3). |
 | `MEMTLY_SERVICE_USER`, `MEMTLY_SERVICE_PASSWORD` / `_FILE` | no | | Memtly service account. Photo features are disabled if unset. |
-| `TRUSTED_PROXY_CIDRS` | no | `172.18.0.0/16` | Only requests from these addresses may set the client IP via `CF-Connecting-IP` / `X-Forwarded-For`. |
+| `TRUSTED_PROXY_CIDRS` | no | `172.17.0.1/32` | Only requests from these addresses may set the client IP via `CF-Connecting-IP` / `X-Forwarded-For`. Set to the address cloudflared's traffic arrives from (the Docker bridge gateway or the host's LAN IP, depending on how cloudflared runs). |
 | `UPLOAD_DIR` | no (default `/data/uploads`) | | Theme image storage inside the container. |
 | `LOG_LEVEL` | no (default `info`) | | |
 
@@ -150,6 +152,9 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 | `BACKUP_KEEP` | `14` | Nightly backups to keep. |
 | `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Which compose project to operate on. |
 | `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
+| `APP_HOST_PORT` | `8095` | Host port published for the app; the tunnel's `party.` hostname points here. |
+| `MEMTLY_HOST_PORT` | `8096` | Host port published for Memtly; the tunnel's `memtly.` hostname points here. |
+| `HOST_BIND_ADDRESS` | `0.0.0.0` | Address the ports are published on. Set to `127.0.0.1` when cloudflared runs with host networking, so the ports are not reachable from the LAN. |
 
 ---
 
@@ -173,7 +178,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 - `admins` — `id, email (unique), display_name, password_hash, must_enroll_passkey BOOL, disabled_at, created_at, updated_at`.
 - `admin_passkeys` — `id, admin_id, credential_id (unique, VARBINARY), public_key, sign_count, transports JSON, nickname, created_at, last_used_at`.
-- `admin_recovery_codes` — `id, admin_id, code_hash, used_at`. **[Open question Q8]**
+- `admin_recovery_codes` — `id, admin_id, batch_id, code_hash, used_at, created_at`. Approved (Q8). Regenerating creates a new batch and deletes the old batch's unused codes.
 - `admin_sessions` — `id (random 32 bytes, stored as SHA-256), admin_id, stage ENUM('password_ok','full'), csrf_secret, created_at, last_seen_at, expires_at, ip_prefix, user_agent`.
 - `login_attempts` — `id, email, ip_prefix, succeeded BOOL, created_at` (lockout and audit; pruned after 90 days).
 - `audit_log` — `id, admin_id, action, entity_type, entity_id, details JSON, created_at`.
@@ -187,7 +192,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Parties**
 
-- `parties` — `id, slug (unique, for admin URLs only), title, description_md, starts_at, ends_at, timezone, venue_name, address, map_url_override, status ENUM('draft','active','ended'), rsvp_deadline_at NULL, rsvp_locked BOOL, allow_rsvp_edits BOOL, default_plus_ones TINYINT, guest_list_visibility ENUM('hidden','count_only','opted_in_names','all_attending_names'), theme_template VARCHAR, theme_settings JSON, ics_sequence INT, memtly_gallery_id, memtly_gallery_key_enc, memtly_status ENUM('disabled','pending','ready','failed'), memtly_error, created_by, created_at, updated_at, archived_at`.
+- `parties` — `id, slug (unique, for admin URLs only), title, description_md, starts_at, ends_at, timezone, venue_name, address, map_url_override, status ENUM('draft','active','ended'), rsvp_deadline_at NULL, rsvp_locked BOOL, allow_rsvp_edits BOOL, default_plus_ones TINYINT, plus_one_names ENUM('required','optional','count_only'), guest_list_visibility ENUM('hidden','count_only','opted_in_names','all_attending_names'), theme_template VARCHAR, theme_settings JSON, ics_sequence INT, memtly_gallery_id, memtly_gallery_key_enc, memtly_status ENUM('disabled','pending','ready','failed'), memtly_error, created_by, created_at, updated_at, archived_at`.
   - "On/off" is `status`: `active` is on, `ended` is off and every guest URL
     for the party renders the "This event has ended" page. `draft` is not yet
     visible to guests.
@@ -205,14 +210,24 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Invites, RSVPs and tracking**
 
-- `invites` — `id, party_id, contact_id, token_hash (unique, SHA-256), token_enc (AES-GCM, so the link and QR can be shown again), plus_ones_override TINYINT NULL, personal_message, status ENUM('not_sent','sent','opened','responded'), created_at, revoked_at`. Unique `(party_id, contact_id)`.
+- `invites` — `id, party_id, kind ENUM('individual','household'), household_name NULL, token_hash (unique, SHA-256), token_enc (AES-GCM, so the link and QR can be shown again), plus_ones_override TINYINT NULL, personal_message, status ENUM('not_sent','sent','opened','responded'), created_at, revoked_at`.
   - Allowed plus-ones = `plus_ones_override` if set, else
-    `parties.default_plus_ones`.
-  - Household handling depends on **[Open question Q1]**.
+    `parties.default_plus_ones`. Plus-ones are extra people beyond the
+    invite's members.
+- `invite_members` — `invite_id, party_id, contact_id, is_primary BOOL`
+  (PK `invite_id, contact_id`). `party_id` is copied from the invite, with a
+  composite foreign key to `invites (id, party_id)` (backed by a unique key on those two columns in `invites`) so it cannot drift, and a
+  unique key on `(party_id, contact_id)` so a contact is never invited twice
+  to one party.
+  - Households are the admin's choice per invite (Q1). An `individual` invite
+    has exactly one member. A `household` invite has two or more members who
+    share one link and one RSVP, and each member answers the per-attendee
+    questions. Invite emails go to every member who has an email address,
+    each with its own open-tracking pixel.
 - `rsvps` — `id, invite_id (unique), response ENUM('yes','no','maybe'), attendee_count, announce_attendance BOOL, message_to_host, first_submitted_at, updated_at, version INT`.
   - `version` gives optimistic locking so two tabs cannot silently overwrite
     each other.
-- `rsvp_attendees` — `id, rsvp_id, is_primary BOOL, name, sort_order`. The primary attendee is the invited contact; others are plus-ones. **[Open question Q2]** decides if plus-one names are required.
+- `rsvp_attendees` — `id, rsvp_id, contact_id NULL, is_plus_one BOOL, name NULL, attending BOOL, sort_order`. Invite members carry `contact_id` (a household RSVP can say one member comes and one does not); plus-ones have none. Whether plus-one names are required, optional, or not asked (count only) is the admin's choice per party via `parties.plus_one_names` (Q2). With `count_only`, plus-ones still get a row each so per-attendee questions (allergies, accessibility) can be answered as "Guest 2", "Guest 3".
 - `rsvp_answers` — `id, rsvp_id, attendee_id NULL, field_id, value JSON`. `attendee_id` is set for `each_attendee` fields.
 - `rsvp_history` — `id, rsvp_id, snapshot JSON, changed_at, changed_by ENUM('guest','admin'), admin_id NULL`. Every edit keeps the previous version so admins can see what changed.
 - `invite_events` — `id, invite_id, email_message_id NULL, type ENUM('link_opened','invite_viewed','rsvp_submitted','rsvp_updated','email_opened','gallery_link_clicked'), occurred_at, user_agent (truncated to 255)`. No IP addresses are stored.
@@ -304,7 +319,7 @@ The map link is built from the address as
 | Parties | list, create, edit details, `POST /admin/parties/:id/status` (draft / active / ended), duplicate a past party (copies settings, fields, theme, not guests) |
 | Theme | `GET /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/theme/preview` |
 | RSVP form | `GET /admin/parties/:id/fields`, add / edit / reorder / hide fields |
-| Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, per-invite plus-one override, revoke, show link, download QR (SVG/PNG), printable QR sheet |
+| Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, revoke, show link, download QR (SVG/PNG), printable QR sheet |
 | Tracking | `GET /admin/parties/:id/tracking` — per-guest timeline (sent, opened email, opened link, viewed, responded, edited) and funnel totals |
 | Responses | `GET /admin/parties/:id/responses` — answers per attendee, dietary and accessibility summary, CSV export, admin edit of an RSVP (recorded in history) |
 | Email | compose to an audience (all invited / not responded / yes / maybe / attended), preview, send, history and failures, edit templates |
@@ -329,9 +344,15 @@ The map link is built from the address as
    cannot reach anything else until one is registered.
 4. Multiple passkeys per admin are allowed (phone + laptop + security key) and
    encouraged on the account page.
-5. Lost passkey: one-time recovery codes **[Q8]**, plus the CLI command
-   `reset-passkeys --email ...` run via `docker exec`, which only someone with
-   host access can use.
+5. Lost passkey: 10 one-time recovery codes per admin (Q8), shown once at
+   enrolment, stored only as argon2id hashes. Each code works once in place of
+   the passkey step and the admin is then prompted to enrol a new passkey.
+   Admins can regenerate their codes at any time from the account page (this
+   needs a full session and re-entering the password); regenerating voids all
+   unused old codes and is written to the audit log. The dashboard warns when
+   an admin has 3 or fewer codes left. As a last resort the CLI command
+   `reset-passkeys --email ...` run via `docker exec` works for someone with
+   host access.
 6. Bootstrap: `docker exec -it party-app node dist/cli.js create-admin` prompts
    for email, name and password. No default credentials ever exist.
 7. Sessions: cookie `__Host-party_admin`, `HttpOnly; Secure; SameSite=Lax;
@@ -362,8 +383,11 @@ The map link is built from the address as
 
 ### 6.4 RSVP rules
 
-- Allowed attendees = 1 + allowed plus-ones. The form shows that many attendee
-  slots; the server rejects more.
+- Allowed attendees = invite members + allowed plus-ones. The form lists each
+  member with a coming / not coming choice, then up to the allowed number of
+  plus-one slots; the server rejects more.
+- Plus-one names follow the party's `plus_one_names` setting: required,
+  optional, or count only (a number box instead of name fields).
 - Edits allowed until `rsvp_deadline_at` (in party timezone on display, UTC in
   storage) unless `rsvp_locked` is set, which closes RSVPs immediately.
   `allow_rsvp_edits = false` makes the first submission final.
@@ -413,9 +437,11 @@ Only names, never emails or answers, are ever shown to other guests.
 - Sending goes through the `jobs` queue: throttled (default one message every
   2 seconds), retried with backoff on temporary SMTP errors (4xx), marked
   failed on permanent ones (5xx) and shown on the dashboard.
-- Gmail limits: about 500 recipients per day on a personal account, more on
-  Workspace. The UI warns before a batch would exceed a configurable daily cap.
-  **[Open question Q7]**
+- Gmail limits: the sending account is a personal Gmail account (Q7), which
+  allows about 500 recipients per day. The app counts recipients sent in the
+  last 24 hours and warns before a batch would pass a configurable cap
+  (default 400). Messages beyond the cap stay queued and send the next day
+  rather than failing.
 - Open tracking: each message embeds `<img src="APP_BASE_URL/t/o/<token>.gif">`.
   This is best effort: many clients block images, and Apple Mail Privacy
   Protection and Gmail's image proxy preload images, which inflates opens. The
@@ -449,6 +475,7 @@ this. The design contains that risk:
 6. **Service account.** A dedicated Memtly admin account used only by the app.
    Its password is a secret in the environment. Automated login cannot answer
    an MFA prompt, so this account must have MFA off. **[Open question Q4]**
+   (explained to the owner; awaiting a decision).
    To compensate, the app talks to Memtly only over the internal Docker
    network, and Memtly's admin pages are blocked from the internet by a
    Cloudflare Access rule on their path, so the account cannot be used from
@@ -491,7 +518,8 @@ this. The design contains that risk:
 | Deserialization | Only `JSON.parse` on validated input; no YAML, no `eval`, no template compilation from user input. |
 | Shell scripts | `set -eu`, all variables quoted, no `eval`, inputs (paths, tags) validated against allow-list patterns, `umask 077` for backups. |
 | Container | Runs as non-root user, read-only root filesystem with writable `/data` and `/tmp`, no Docker socket mounted into any container. |
-| Admin surface | Optional extra layer: a Cloudflare Access policy on `/admin*`. **[Open question Q5]** |
+| Admin surface | Optional extra layer: a Cloudflare Access policy on `/admin*`, set up in the Cloudflare dashboard, no app change needed. Not required. |
+| Published ports | The app and Memtly ports are published on the host so the existing tunnel can reach them. Anything on the LAN can also reach them, which is no weaker than the public hostname since both enforce the same login, but `HOST_BIND_ADDRESS=127.0.0.1` closes them to the LAN when cloudflared uses host networking. MySQL is never published. |
 | Logging | pino JSON. Logged: logins (success/failure), admin actions (also in `audit_log`), email send results, job failures, migrations, Memtly calls (without cookies or keys). Tokens are redacted to their first 4 characters. |
 | Privacy | No IP addresses stored for guests; user agent truncated; tracking data kept with the party and deleted if the party is deleted. |
 
@@ -506,8 +534,9 @@ this. The design contains that risk:
   digest), non-root user, `HEALTHCHECK` on `/healthz`.
 - Built for `linux/amd64` and `linux/arm64` (AWS Graviton).
 - Published to GHCR as `ghcr.io/thegspiro/partyplanning:main` and
-  `:sha-<short>`. **[Open question Q6]** covers registry auth if the repo is
-  private.
+  `:sha-<short>`. The repository is public (Q6), so the image package is
+  public too and the Unraid host pulls it with no registry token. Pushing still
+  needs CI's built-in `GITHUB_TOKEN`, which only GitHub Actions holds.
 
 ### 8.2 docker-compose (shape, values illustrative)
 
@@ -518,9 +547,11 @@ services:
     env_file: .env
     depends_on:
       db: { condition: service_healthy }
+    ports:
+      - "${HOST_BIND_ADDRESS:-0.0.0.0}:${APP_HOST_PORT}:3000"
     volumes:
       - app-data:/data
-    networks: [internal, tunnel]
+    networks: [internal, web]
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
@@ -541,22 +572,27 @@ services:
 
   memtly:
     image: memtly/memtly:<pinned-tag>@sha256:<digest>
+    ports:
+      - "${HOST_BIND_ADDRESS:-0.0.0.0}:${MEMTLY_HOST_PORT}:<memtly port>"  # confirmed against pinned image
     volumes:
       - memtly-data:/app/data   # path confirmed against pinned image
-    networks: [internal, tunnel]
+    networks: [internal, web]
     restart: unless-stopped
 
-  # cloudflared only if not already running on the host [Q5]
-
 networks:
-  internal: { internal: true }
-  tunnel: {}
+  internal: { internal: true }   # db, plus app ↔ memtly calls
+  web: {}                        # needed for published ports and outbound SMTP
 
 volumes: { app-data: {}, db-data: {}, memtly-data: {} }
 ```
 
-- No ports are published to the host by default. cloudflared reaches `app` and
-  `memtly` over the `tunnel` network. MySQL is only on the `internal` network.
+- cloudflared is not in this compose file. It already runs on the host, and
+  the tunnel routes `party.<domain>` to `http://<host>:APP_HOST_PORT` and
+  `memtly.<domain>` to `http://<host>:MEMTLY_HOST_PORT`, the same way the
+  owner's other apps are exposed. MySQL is only on the `internal` network and
+  is never published.
+- The `web` network gives `app` outbound access for Gmail SMTP. `db` has no
+  outbound access.
 - On Unraid, named volumes can be replaced by bind mounts under
   `/mnt/user/appdata/party/` through an override file; nothing in the app
   assumes Unraid paths.
@@ -650,14 +686,14 @@ The app is deployable after Phase 1.
 
 | Phase | Scope | Depends on answers |
 |---|---|---|
-| 0 | Repo scaffolding: TypeScript config, lint, Vitest, Dockerfile, compose, migration runner, `/healthz` `/readyz`, CI that builds and pushes the image. | Q6 |
-| 1 | Admin auth: create-admin CLI, password login, passkey enrolment and login, recovery, sessions, CSRF, rate limiting, audit log, admin management. Plus `backup.sh`, `update.sh`, `rollback.sh`, `restore.sh`, nightly cron docs for Unraid. | Q5, Q8 |
+| 0 | Repo scaffolding: TypeScript config, lint, Vitest, Dockerfile, compose, migration runner, `/healthz` `/readyz`, CI that builds and pushes the image. | |
+| 1 | Admin auth: create-admin CLI, password login, passkey enrolment and login, recovery codes and regeneration, sessions, CSRF, rate limiting, audit log, admin management. Plus `backup.sh`, `update.sh`, `rollback.sh`, `restore.sh`, nightly cron docs for Unraid. | |
 | 2 | Contacts, tags, CSV import and export, contact notes. | |
 | 3 | Parties: CRUD, draft/active/ended, ended page, party info page, `.ics`, map link, duplicate party, party notes. | |
-| 4 | Invites and RSVP: tokens, links, QR codes and print sheet, RSVP form with custom fields, plus-ones, deadline and lock, edits and history, guest list visibility, tracking of link opened and RSVP. | Q1, Q2 |
-| 5 | Themes: template system, admin theme editor, image uploads, envelope template, `invite_viewed` beacon. | Q9 |
-| 6 | Email: SMTP, templates, queue, batches by audience, open pixel, tracking page, failure notifications. | Q7 |
-| 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link. | Q3, Q4 |
+| 4 | Invites and RSVP: tokens, links, QR codes and print sheet, individual and household invites, RSVP form with custom fields, plus-ones and the per-party name setting, deadline and lock, edits and history, guest list visibility, tracking of link opened and RSVP. | |
+| 5 | Themes: template system, admin theme editor, image uploads, envelope template, `invite_viewed` beacon. | |
+| 6 | Email: SMTP, templates, queue, batches by audience, open pixel, daily cap, tracking page, failure notifications. | |
+| 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link. | Q4 |
 | 8 | Follow-up: attendance and door check-in, thank-you emails, photo emails, cross-party notes page. | |
 
 ---
@@ -686,16 +722,16 @@ The app is deployable after Phase 1.
 
 ---
 
-## 13. Open questions
+## 13. Decisions and open questions
 
-| # | Question | Proposed default if no preference |
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Is an invite for one person or a household (for example a couple sharing one link, each with their own RSVP answers)? | One invite per contact, with an optional "household" grouping so a couple can share one link and one RSVP that names both. |
-| Q2 | Must guests give names for their plus-ones, or just a count? | Names optional, count required; dietary and accessibility asked per attendee either way. |
-| Q3 | Memtly needs its own public hostname through the tunnel (it is unlikely to work under a sub-path of the party hostname). Is a second hostname such as `photos.example.com` acceptable? | Yes, a second hostname set by `MEMTLY_PUBLIC_URL`. |
-| Q4 | Is it acceptable for the Memtly service account to have MFA turned off, protected instead by a long random password and a Cloudflare Access rule on Memtly's admin pages? Should the nightly backup also include Memtly's photos and data? | Yes to both, with the photo backup as a separate tarball. |
-| Q5 | Is cloudflared already running on the Unraid server, or should the compose file include it? Do you want Cloudflare Access in front of `/admin` as an extra layer? | Use the existing tunnel; Access on `/admin` recommended but optional. |
-| Q6 | Is the GitHub repository private? If so, the Unraid host needs a read-only GHCR token to pull the image. | Make the image package private and use a fine-grained read-only token stored on the host. |
-| Q7 | Is the sending Gmail account a personal account or Google Workspace? | Personal; daily cap warning at 400. |
-| Q8 | Are one-time recovery codes acceptable as the backup when a passkey is lost? | Yes, 10 codes per admin, plus the host-only CLI reset. |
-| Q9 | Is a small amount of plain JavaScript (no framework) acceptable for the envelope animation, scratch-off, passkey login and the "viewed" beacon? These cannot be done in HTML and CSS alone. | Yes, limited to those uses. |
+| Q1 | Is an invite for one person or a household? | **Decided:** the admin chooses per invite, individual or household (§4.2 `invites`, `invite_members`). |
+| Q2 | Must guests name their plus-ones? | **Decided:** the admin chooses per party: names required, optional, or count only (`parties.plus_one_names`). |
+| Q3 | Hostname for Memtly. | **Decided:** its own hostname, `memtly.<domain>`, set by `MEMTLY_PUBLIC_URL`. |
+| Q4 | Can the Memtly service account have MFA off, protected by a long random password, internal-network use, and a Cloudflare Access rule on Memtly's admin pages? Should nightly backups include Memtly's photos and data? | **Open.** Proposed: yes to both, with the photo backup as a separate tarball. |
+| Q5 | How does the tunnel reach the app? Cloudflare Access on `/admin`? | **Decided:** the existing cloudflared on the host tunnels to published host ports (`APP_HOST_PORT`, `MEMTLY_HOST_PORT`); compose does not include cloudflared. Cloudflare Access on `/admin` stays an optional extra the owner can add in the dashboard. |
+| Q6 | Is the repository private? | **Decided:** public, so the GHCR image is public and needs no pull token. |
+| Q7 | Personal Gmail or Workspace? | **Decided:** personal; daily cap warning at 400 with overflow held for the next day. |
+| Q8 | Are one-time recovery codes acceptable as the backup when a passkey is lost? | **Decided:** yes, 10 one-time codes per admin, regenerable at any time from the account page, plus the host-only CLI reset. |
+| Q9 | Is a small amount of plain JavaScript acceptable for the reveal, passkeys and the "viewed" beacon? | **Decided:** yes, limited to those uses. |
