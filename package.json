@@ -19,12 +19,16 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.6",
     "@fastify/formbody": "9.0.2",
     "@fastify/multipart": "10.1.10",
     "@fastify/static": "11.0.0",
+    "@node-rs/argon2": "2.2.2",
+    "@simplewebauthn/server": "14.2.1",
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "eta": "4.6.1",
@@ -36,7 +40,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "24.19.5",
     "@types/qrcode": "1.5.6",
     "eslint": "10.17.0",
@@ -44,5 +50,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }

@@ -1,8 +1,13 @@
 import { pino } from 'pino';
+import { signInOptions } from './admin/sign-in.ts';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
+import { contactPages } from './contacts/contact-pages.ts';
+import { tagPages } from './contacts/tag-pages.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
+import { logSerializers } from './http/logging.ts';
+import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 import { databaseReadiness } from './readiness.ts';
 
@@ -11,9 +16,16 @@ async function main(): Promise<void> {
   const migrations = await loadMigrations(MIGRATIONS_DIR);
   const pool = createPool(config.db);
   const app = buildApp({
-    logger: { level: config.logLevel },
+    logger: { level: config.logLevel, serializers: logSerializers },
     checkReadiness: databaseReadiness(pool, migrations, (err) => {
       app.log.error({ err }, 'database readiness check failed');
+    }),
+    ...signInOptions({
+      pool,
+      baseUrl: config.baseUrl,
+      secretKey: config.secretKey,
+      trustedProxies: config.trustedProxies,
+      pages: [partyPages(pool, config.defaultTimezone), contactPages(pool), tagPages(pool)],
     }),
   });
   app.addHook('onClose', () => pool.end());

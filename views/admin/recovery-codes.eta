@@ -1,0 +1,8 @@
+<% layout('/admin/layout', it) %>
+<p>If you lose your passkey, one of these codes gets you in instead. Each works once. Keep them in a password manager or on paper: <strong>they are not shown again.</strong></p>
+<ul class="codes">
+<% for (const code of it.codes) { %>
+  <li><code><%= code %></code></li>
+<% } %>
+</ul>
+<p><a class="button" href="<%= it.next %>">I have saved them</a></p>

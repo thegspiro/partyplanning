@@ -13,7 +13,7 @@
     <header class="site-header">
       <nav aria-label="Main">
 <% for (const link of it.nav) { %>
-        <a href="<%= link.path %>"<% if (it.currentPath === link.path || it.currentPath.startsWith(link.path + '/')) { %> aria-current="page"<% } %>><%= link.label %></a>
+        <a href="<%= link.path %>"<% if (it.currentPath === link.path || (link.path !== '/admin' && it.currentPath.startsWith(link.path + '/'))) { %> aria-current="page"<% } %>><%= link.label %></a>
 <% } %>
       </nav>
       <form method="post" action="/admin/logout">

@@ -1,0 +1,18 @@
+<% layout('/admin/layout', it) %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<p>Confirm it is you with the passkey on this device, your phone or a security key.</p>
+<form method="post" action="/admin/login/passkey/verify" data-passkey="get" data-options="/admin/login/passkey/options">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="credential">
+  <button type="submit">Use passkey</button>
+  <p class="field-error" role="alert" data-passkey-error></p>
+</form>
+<noscript><p>Passkeys need JavaScript. Turn it on for this site and reload the page.</p></noscript>
+<p><a href="/admin/login/recovery">Use a recovery code instead</a></p>
+<form method="post" action="/admin/logout">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button class="link-button" type="submit">Start again with another account</button>
+</form>
+<script src="/assets/passkey.js" defer></script>

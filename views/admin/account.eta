@@ -1,0 +1,99 @@
+<% layout('/admin/layout', it) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<p>You sign in as <strong><%= it.email %></strong>.</p>
+
+<h2>Passkeys</h2>
+<p>Add one for each device you use, so that losing one does not lock you out.</p>
+<% if (it.errors.passkey) { %>
+<p class="notice notice-error" role="alert"><%= it.errors.passkey %></p>
+<% } %>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Name</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col">Remove</th></tr>
+    </thead>
+    <tbody>
+<% for (const passkey of it.passkeys) { %>
+      <tr>
+        <td>
+          <form class="actions" method="post" action="/admin/account/passkeys/<%= passkey.id %>">
+            <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+            <input name="nickname" type="text" maxlength="100" value="<%= passkey.nickname %>" aria-label="Name of <%= passkey.nickname %>">
+            <button class="button-secondary" type="submit">Rename</button>
+          </form>
+        </td>
+        <td><%= passkey.createdAt.toISOString().slice(0, 10) %></td>
+        <td><%= passkey.lastUsedAt ? passkey.lastUsedAt.toISOString().slice(0, 10) : 'Not yet' %></td>
+        <td>
+          <form method="post" action="/admin/account/passkeys/<%= passkey.id %>/delete">
+            <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+            <button class="button-danger" type="submit" aria-label="Remove <%= passkey.nickname %>">Remove</button>
+          </form>
+        </td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<form method="post" action="/admin/account/passkeys" data-passkey="create" data-options="/admin/account/passkeys/options">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="credential">
+  <div class="field">
+    <label for="nickname">Name for a new passkey</label>
+    <input id="nickname" name="nickname" type="text" maxlength="100">
+  </div>
+  <button type="submit">Add a passkey</button>
+  <p class="field-error" role="alert" data-passkey-error></p>
+</form>
+
+<h2>Recovery codes</h2>
+<p>You have <%= it.codesLeft %> of 10 left. Making new ones stops the old ones from working.</p>
+<form method="post" action="/admin/account/recovery-codes">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="password">Your password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required<% if (it.errors.password) { %> aria-invalid="true" aria-describedby="password-error"<% } %>>
+<% if (it.errors.password) { %>
+    <p class="field-error" id="password-error"><%= it.errors.password %></p>
+<% } %>
+  </div>
+  <button type="submit">Make new codes</button>
+</form>
+
+<h2>Change password</h2>
+<p>Use at least 12 characters. This signs out your other devices.</p>
+<form method="post" action="/admin/account/password">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="current_password">Current password</label>
+    <input id="current_password" name="current_password" type="password" autocomplete="current-password" required<% if (it.errors.current_password) { %> aria-invalid="true" aria-describedby="current_password-error"<% } %>>
+<% if (it.errors.current_password) { %>
+    <p class="field-error" id="current_password-error"><%= it.errors.current_password %></p>
+<% } %>
+  </div>
+  <div class="field">
+    <label for="new_password">New password</label>
+    <input id="new_password" name="new_password" type="password" autocomplete="new-password" required<% if (it.errors.new_password) { %> aria-invalid="true" aria-describedby="new_password-error"<% } %>>
+<% if (it.errors.new_password) { %>
+    <p class="field-error" id="new_password-error"><%= it.errors.new_password %></p>
+<% } %>
+  </div>
+  <div class="field">
+    <label for="new_password_again">New password again</label>
+    <input id="new_password_again" name="new_password_again" type="password" autocomplete="new-password" required<% if (it.errors.new_password_again) { %> aria-invalid="true" aria-describedby="new_password_again-error"<% } %>>
+<% if (it.errors.new_password_again) { %>
+    <p class="field-error" id="new_password_again-error"><%= it.errors.new_password_again %></p>
+<% } %>
+  </div>
+  <button type="submit">Change password</button>
+</form>
+
+<h2>Sign out everywhere</h2>
+<p>Use this if you left yourself signed in somewhere. It signs you out here too.</p>
+<form method="post" action="/admin/account/sign-out-everywhere">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button class="button-danger" type="submit">Sign out everywhere</button>
+</form>
+<script src="/assets/passkey.js" defer></script>

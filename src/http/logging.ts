@@ -1,0 +1,16 @@
+import type { FastifyRequest } from 'fastify';
+
+/** Setup and invite links work like passwords, so logs keep only their first characters. */
+export function redactUrl(url: string): string {
+  return url.replace(/^(\/(?:admin\/setup|i)\/[^/?]{4})[^/?]*/, '$1…');
+}
+
+/** The same fields that Fastify logs by default, with the URL redacted. */
+export const logSerializers = {
+  req: (request: FastifyRequest) => ({
+    method: request.method,
+    url: redactUrl(request.url),
+    host: request.host,
+    remoteAddress: request.ip,
+  }),
+};

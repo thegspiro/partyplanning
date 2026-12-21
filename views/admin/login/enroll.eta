@@ -1,0 +1,18 @@
+<% layout('/admin/layout', it) %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<p>You need a passkey as well as your password to sign in. It uses your device's fingerprint, face or PIN, or a security key.</p>
+<form method="post" action="/admin/enroll" data-passkey="create" data-options="/admin/enroll/options">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="credential">
+  <div class="field">
+    <label for="nickname">Name for this passkey</label>
+    <p class="hint" id="nickname-hint">For example "Phone" or "Work laptop".</p>
+    <input id="nickname" name="nickname" type="text" maxlength="100" aria-describedby="nickname-hint">
+  </div>
+  <button type="submit">Create passkey</button>
+  <p class="field-error" role="alert" data-passkey-error></p>
+</form>
+<noscript><p>Passkeys need JavaScript. Turn it on for this site and reload the page.</p></noscript>
+<script src="/assets/passkey.js" defer></script>

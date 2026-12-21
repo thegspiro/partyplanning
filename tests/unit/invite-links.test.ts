@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { qrPng, qrSvg } from '../../src/invites/qr.ts';
-import { hashToken, inviteLinks, isToken, redactTokens } from '../../src/invites/token.ts';
+import { hashToken, inviteLinks, isToken } from '../../src/invites/token.ts';
 
 const links = inviteLinks('https://party.example.com', createSecretBox(randomBytes(32)));
 
@@ -22,12 +22,6 @@ test.each(['', 'short', 'a'.repeat(23), `${'a'.repeat(21)}/`, `${'a'.repeat(22)}
     expect(isToken(value)).toBe(false);
   },
 );
-
-test('logs keep only the first four characters of a token', () => {
-  expect(redactTokens('/i/AbCdEfGhIjKlMnOpQrStUv/rsvp?x=1')).toBe('/i/AbCd…/rsvp?x=1');
-  expect(redactTokens('/i/AbCdEfGhIjKlMnOpQrStUv')).toBe('/i/AbCd…');
-  expect(redactTokens('/admin/parties/i-love-cake')).toBe('/admin/parties/i-love-cake');
-});
 
 test('QR codes come as SVG and PNG', async () => {
   const url = links.url(links.create().sealed);

@@ -34,8 +34,3 @@ export function inviteLinks(baseUrl: string, box: SecretBox): InviteLinks {
     url: (sealed) => new URL(`/i/${box.open(sealed, CONTEXT)}`, baseUrl).href,
   };
 }
-
-/** Shortens the token in a guest address, so logs never hold a working link. */
-export function redactTokens(url: string): string {
-  return url.replace(/(\/i\/[^/?#]{4})[^/?#]*/gi, '$1…');
-}

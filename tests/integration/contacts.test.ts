@@ -1,5 +1,6 @@
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createAdmin } from '../../src/admin/admins.ts';
 import { buildApp } from '../../src/app.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
@@ -7,7 +8,7 @@ import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
-import { CSRF, fakeAdminAuth, SIGNED_IN } from '../support/fake-admin-auth.ts';
+import { CSRF, fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 
 let database: TestDatabase;
@@ -19,6 +20,8 @@ beforeAll(async () => {
   database = await createTestDatabase();
   const connection = await mysql.createConnection(connectionOptions(database.config));
   await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
+  // Imports refer to the admin who made them.
+  await createAdmin(connection, { ...TEST_ADMIN, passwordHash: null });
   await connection.end();
   pool = createPool(database.config);
 });
