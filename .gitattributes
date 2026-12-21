@@ -1,0 +1,2 @@
+# Migration checksums and shell scripts depend on LF line endings.
+* text=auto eol=lf

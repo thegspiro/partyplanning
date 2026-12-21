@@ -1,7 +1,7 @@
 # Party Planning Platform — Design
 
 Status: **Approved design, revision 2** (owner's answers to the open questions
-applied). No application code exists yet. All open questions are answered.
+applied). Phase 0 (§11) is built. All open questions are answered.
 Library and version choices are proposals; each is listed so it can be
 accepted or swapped.
 Section 13 records every decision.
@@ -154,7 +154,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 | `BACKUP_MEMTLY_KEEP` | `2` | Memtly tarballs to keep. Separate from `BACKUP_KEEP` because each one holds the whole photo library. |
 | `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Which compose project to operate on. |
 | `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
-| `APP_HOST_PORT` | `8095` | Host port published for the app; the tunnel's `party.` hostname points here. |
+| `APP_HOST_PORT` | `1993` | Host port published for the app; the tunnel's `party.` hostname points here. |
 | `MEMTLY_HOST_PORT` | `8096` | Host port published for Memtly; the tunnel's `memtly.` hostname points here. |
 | `HOST_BIND_ADDRESS` | `0.0.0.0` | Address the ports are published on (published-ports mode only). Set to `127.0.0.1` when cloudflared runs with host networking, so the ports are not reachable from the LAN. |
 | `TUNNEL_NETWORK` | `cloudflared_net` | Tunnel-network mode only: name of the existing Docker network the cloudflared container is on. |
