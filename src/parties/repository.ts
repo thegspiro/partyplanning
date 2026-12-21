@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
 
@@ -46,7 +47,8 @@ const CALENDAR_FIELDS = [
 ] as const satisfies (keyof PartyDetails)[];
 
 const SELECT_PARTY = `
-  SELECT id, slug, status, ics_sequence AS icsSequence, updated_at AS updatedAt,
+  SELECT id, slug, status, COALESCE(ics_uid, CONCAT(slug, '@partyplanning')) AS icsUid,
+         ics_sequence AS icsSequence, updated_at AS updatedAt,
          archived_at AS archivedAt,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
     FROM parties`;
@@ -95,14 +97,14 @@ export async function createParty(
     try {
       await database.execute(
         `INSERT INTO parties
-           (slug, created_by, created_at, updated_at,
+           (slug, ics_uid, created_by, created_at, updated_at,
             ${DETAIL_FIELDS.map((field) => DETAIL_COLUMNS[field]).join(', ')})
-         VALUES (?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
-        [slug, adminId, ...detailValues(details)],
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
+        [slug, randomUUID(), adminId, ...detailValues(details)],
       );
       return slug;
     } catch (error) {
-      // slug is the table's only unique column besides the generated id.
+      // Only the slug can be taken: the id is generated and ics_uid has no unique key.
       if ((error as { code?: unknown }).code !== 'ER_DUP_ENTRY') throw error;
     }
   }

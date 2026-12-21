@@ -24,7 +24,6 @@ export function buildCalendar(event: CalendarEvent): string {
     'VERSION:2.0',
     'PRODID:-//partyplanning//Party invitations//EN',
     'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
     ...timezoneLines(timezone, event.startsAt, event.endsAt ?? event.startsAt),
     'BEGIN:VEVENT',
     `UID:${event.uid}`,

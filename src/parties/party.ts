@@ -31,9 +31,11 @@ export interface PartyDetails {
 
 export interface Party extends PartyDetails {
   id: number;
-  /** Set once from the title. Names the party in admin URLs and in calendar files. */
+  /** Set once from the title. Names the party in admin URLs. */
   slug: string;
   status: PartyStatus;
+  /** Random, so it is unique across installations too. Never changes. */
+  icsUid: string;
   icsSequence: number;
   updatedAt: Date;
   archivedAt: Date | null;
@@ -65,8 +67,7 @@ export function mapUrl(party: Pick<Party, 'address' | 'mapUrlOverride'>): string
 export function partyCalendar(party: Party): string {
   const { title, startsAt, endsAt, timezone, updatedAt } = party;
   return buildCalendar({
-    // The slug never changes, unlike the public hostname, which is a setting.
-    uid: `${party.slug}@partyplanning`,
+    uid: party.icsUid,
     sequence: party.icsSequence,
     title,
     description: party.descriptionMd,

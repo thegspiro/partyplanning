@@ -34,6 +34,10 @@ describe('buildCalendar', () => {
     expect(lines.slice(-2)).toEqual(['END:VCALENDAR', '']);
   });
 
+  test('is a plain file, not a scheduling message, which would need an organizer', () => {
+    expect(buildCalendar(event)).not.toContain('METHOD');
+  });
+
   test('leaves out what the party does not have', () => {
     const ics = buildCalendar({ ...event, endsAt: null });
     expect(ics).not.toMatch(/DTEND|LOCATION|DESCRIPTION/);

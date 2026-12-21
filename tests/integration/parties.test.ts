@@ -98,6 +98,7 @@ describe('parties', () => {
     await updateParty(pool, unlocked, { ...unlocked, venueName: 'The hall' });
     expect(await get(party.slug)).toMatchObject({
       venueName: 'The hall',
+      icsUid: party.icsUid,
       icsSequence: 1,
       slug: 'sequence',
     });
@@ -152,6 +153,8 @@ describe('parties', () => {
       rsvpLocked: false,
     });
     expect(await listNotes(pool, copy.id)).toEqual([]);
+    // Sharing one would make the copy replace the original in guests' calendars.
+    expect(copy.icsUid).not.toBe(party.icsUid);
   });
 
   test('a copy of a party with the longest title still fits', async () => {
@@ -163,6 +166,27 @@ describe('parties', () => {
     const emojiCopy = await get(await duplicateParty(pool, emoji, ADMIN));
     expect(emojiCopy.title).toBe(`${'x'.repeat(192)} (copy)`);
   });
+});
+
+test('a party saved by the previous release keeps the calendar UID it had', async () => {
+  const older = await createTestDatabase();
+  const connection = await mysql.createConnection(connectionOptions(older.config));
+  try {
+    const migrations = await loadMigrations(MIGRATIONS_DIR);
+    await migrate(
+      connection,
+      migrations.filter(({ version }) => version < 22),
+    );
+    await connection.query(
+      `INSERT INTO parties (slug, title, starts_at, timezone, created_by, created_at, updated_at)
+       VALUES ('older', 'Older', NOW(), 'UTC', 1, NOW(), NOW())`,
+    );
+    await migrate(connection, migrations);
+    expect((await findParty(connection, 'older'))?.icsUid).toBe('older@partyplanning');
+  } finally {
+    await connection.end();
+    await older.drop();
+  }
 });
 
 test('notes can be added, edited and deleted, only through their own party', async () => {
