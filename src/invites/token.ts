@@ -25,7 +25,7 @@ export interface InviteLinks {
   url: (sealed: Buffer) => string;
 }
 
-export function inviteLinks(baseUrl: string, box: SecretBox): InviteLinks {
+export function inviteLinks(baseUrl: URL, box: SecretBox): InviteLinks {
   return {
     create: () => {
       const token = randomBytes(16).toString('base64url');

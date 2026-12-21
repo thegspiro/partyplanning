@@ -13,6 +13,8 @@ export interface AppOptions {
   admin?: AdminOptions;
   /** The signed-out pages under /admin, such as the login form. */
   loginPages?: (app: FastifyInstance) => Promise<void>;
+  /** The pages behind guests' personal links, /i/:token. */
+  inviteGuestPages?: (app: FastifyInstance) => Promise<void>;
 }
 
 export function buildApp({
@@ -20,6 +22,7 @@ export function buildApp({
   checkReadiness,
   admin,
   loginPages,
+  inviteGuestPages,
 }: AppOptions): FastifyInstance {
   const app = Fastify({ logger });
 
@@ -52,6 +55,7 @@ export function buildApp({
 
   void app.register(fastifyStatic, { root: ASSETS_DIR, prefix: '/assets/', index: false });
   void app.register(guestPages);
+  if (inviteGuestPages) void app.register(inviteGuestPages);
   if (admin) void app.register(adminArea, { ...admin, prefix: '/admin' });
   if (loginPages) void app.register(loginPages, { prefix: '/admin' });
 

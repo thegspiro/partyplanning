@@ -259,7 +259,8 @@ export interface RsvpSnapshot {
 
 export interface SnapshotAnswer {
   question: string;
-  answer: AnswerValue;
+  /** As text, for example Yes or a list of choices. */
+  answer: string;
 }
 
 export interface RsvpChange {
@@ -267,7 +268,8 @@ export interface RsvpChange {
   snapshot: RsvpSnapshot;
   changedAt: Date;
   changedBy: 'guest' | 'admin';
-  adminId: number | null;
+  /** Null for a guest's own change. */
+  adminName: string | null;
 }
 
 export async function addHistory(
@@ -287,8 +289,10 @@ export async function addHistory(
 export async function listHistory(database: Database, inviteId: number): Promise<RsvpChange[]> {
   const [rows] = await database.execute<RowDataPacket[]>(
     `SELECT h.id, h.snapshot, h.changed_at AS changedAt, h.changed_by AS changedBy,
-            h.admin_id AS adminId
-       FROM rsvp_history h JOIN rsvps r ON r.id = h.rsvp_id
+            a.display_name AS adminName
+       FROM rsvp_history h
+       JOIN rsvps r ON r.id = h.rsvp_id
+       LEFT JOIN admins a ON a.id = h.admin_id
       WHERE r.invite_id = ? ORDER BY h.id DESC`,
     [inviteId],
   );

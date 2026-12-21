@@ -86,7 +86,7 @@ Kept deliberately small. Each one is well maintained and widely used.
 | Need | Proposed package | Why |
 |---|---|---|
 | HTTP server | `fastify` | Fast, schema-first, good plugin set for the items below. |
-| Cookies, forms, uploads, static, rate limit | `@fastify/cookie`, `@fastify/formbody`, `@fastify/multipart`, `@fastify/static`, `@fastify/rate-limit` | Official plugins. |
+| Cookies, forms, uploads, static | `@fastify/cookie`, `@fastify/formbody`, `@fastify/multipart`, `@fastify/static` | Official plugins. Rate limits use a small in-memory counter, `src/http/rate-limit.ts`, because the invalid-link limit has to be checked without being counted. |
 | HTML templates | `eta` | Small, auto-escapes by default, no client runtime. |
 | MySQL | `mysql2` (promise API, prepared statements) | No ORM; hand-written parameterized SQL in a repository layer. |
 | Input validation | `zod` | One schema per route and per RSVP field type. |
@@ -206,7 +206,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **RSVP form**
 
-- `rsvp_fields` — `id, party_id, field_key, label, help_text, type ENUM('text','textarea','select','multiselect','checkbox','number','yes_no'), options JSON, required BOOL, scope ENUM('invite','each_attendee'), sort_order, is_builtin BOOL, created_at`.
+- `rsvp_fields` — `id, party_id, field_key, label, help_text, type ENUM('text','textarea','select','multiselect','checkbox','number','yes_no'), options JSON, required BOOL, scope ENUM('invite','each_attendee'), sort_order, is_builtin BOOL, is_hidden BOOL, created_at`. Questions are hidden, never deleted, and their type and scope are fixed once created, so saved answers keep their meaning.
   - New parties are seeded with built-in fields: **Food allergies / dietary
     needs** and **Accessibility needs**, both `scope = each_attendee`, so each
     plus-one gets their own answer. Built-ins can be relabelled, reordered, or
@@ -235,7 +235,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
     each other.
 - `rsvp_attendees` — `id, rsvp_id, contact_id NULL, is_plus_one BOOL, name NULL, attending BOOL, sort_order`. Invite members carry `contact_id` (a household RSVP can say one member comes and one does not); plus-ones have none. Whether plus-one names are required, optional, or not asked (count only) is the admin's choice per party via `parties.plus_one_names` (Q2). With `count_only`, plus-ones still get a row each so per-attendee questions (allergies, accessibility) can be answered as "Guest 2", "Guest 3".
 - `rsvp_answers` — `id, rsvp_id, attendee_id NULL, field_id, value JSON`. `attendee_id` is set for `each_attendee` fields.
-- `rsvp_history` — `id, rsvp_id, snapshot JSON, changed_at, changed_by ENUM('guest','admin'), admin_id NULL`. Every edit keeps the previous version so admins can see what changed.
+- `rsvp_history` — `id, rsvp_id, snapshot JSON, changed_at, changed_by ENUM('guest','admin'), admin_id NULL`. Every save adds a row with the whole RSVP as saved, so earlier versions stay and admins can see what changed and who changed it.
 - `invite_events` — `id, invite_id, email_message_id NULL, type ENUM('link_opened','invite_viewed','rsvp_submitted','rsvp_updated','email_opened','gallery_link_clicked'), occurred_at, user_agent (truncated to 255)`. No IP addresses are stored.
 - `attendance` — `invite_id (PK), attended_count, checked_in_at, checked_in_by, notes`. Records who actually came, entered after the party or at the door.
 
@@ -295,7 +295,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 
 | Route | Purpose |
 |---|---|
-| `GET /i/:token` | Entry from email link or QR. Records `link_opened`, sets a guest cookie bound to the invite, redirects to `/i/:token/invite`. Unknown or revoked token → generic 404 (no detail leaked). Party `ended` → "This event has ended". |
+| `GET /i/:token` | Entry from email link or QR. Records `link_opened`, sets a guest cookie, redirects to `/i/:token/invite` (to `/i/:token/party` until Phase 5 adds the reveal). Unknown or revoked token → generic 404 (no detail leaked). Party `draft` → the same 404. Party `ended` → "This event has ended". |
 | `GET /i/:token/invite` | The themed reveal (envelope opening first). Ends on the party info page. |
 | `POST /i/:token/viewed` | Beacon sent when the reveal finishes or is skipped. Records `invite_viewed` once per day per invite. |
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
@@ -394,6 +394,7 @@ The map link is built from the address as
   plus-one slots; the server rejects more.
 - Plus-one names follow the party's `plus_one_names` setting: required,
   optional, or count only (a number box instead of name fields).
+- Dietary and accessibility notes that admins keep on a contact are never shown to the guest. Admins see them next to the guest's answers.
 - Edits allowed until `rsvp_deadline_at` (in party timezone on display, UTC in
   storage) unless `rsvp_locked` is set, which closes RSVPs immediately.
   `allow_rsvp_edits = false` makes the first submission final.
@@ -517,8 +518,8 @@ this. The design contains that risk:
 | Input validation | zod schema on every route body, query, and param. Unknown fields rejected. Lengths bounded. |
 | SQL injection | Prepared statements only (`mysql2` `execute`). No string-built SQL; dynamic `ORDER BY` uses an allow-list. |
 | XSS | Eta auto-escaping; Markdown in descriptions and emails rendered with raw HTML disabled; strict CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`. |
-| CSRF | Synchronizer token (HMAC of session secret) in every form, checked on every `POST`, plus `Origin` header must equal `APP_BASE_URL`. Guest forms bind the token to the invite cookie. `SameSite=Lax` cookies as a further layer. |
-| Rate limiting | Login: 5 / 15 min per email and per IP prefix. Guest token routes: 60 / min per IP. RSVP submit: 10 / min per invite. Pixel and beacon: 120 / min per IP. Invalid-token lookups count toward a stricter limit to slow token guessing (128-bit tokens make guessing impractical anyway). |
+| CSRF | Synchronizer token (HMAC of session secret) in every form, checked on every `POST`, plus `Origin` header must equal `APP_BASE_URL`. Guest forms bind the token to both the guest cookie and the invite. `SameSite=Lax` cookies as a further layer. |
+| Rate limiting | Login: 5 / 15 min per email and per IP prefix. Guest token routes: 60 / min per IP. RSVP submit: 10 / min per invite. Pixel and beacon: 120 / min per IP. Invalid-token lookups count toward a stricter limit of 20 / min per IP to slow token guessing (128-bit tokens make guessing impractical anyway). |
 | Client IP | Taken from `CF-Connecting-IP` only when the TCP peer is in `TRUSTED_PROXY_CIDRS`; otherwise the socket address. |
 | Secrets | Environment variables or `*_FILE`; never in the repo, image, logs or database in plain text. `.env.example` lists names only. |
 | Stored secrets | Invite tokens and Memtly gallery keys AES-256-GCM encrypted with `APP_ENCRYPTION_KEY`. Key rotation via CLI `rotate-encryption-key` that re-encrypts rows. |

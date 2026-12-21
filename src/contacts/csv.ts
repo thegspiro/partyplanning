@@ -209,7 +209,7 @@ export function planFingerprint(plan: ImportPlan): string {
  * A leading quote mark stops spreadsheets from running a cell as a formula. Cells that already
  * start with quote marks get one more, so removing one always gives back the original.
  */
-function escapeFormula(cell: string): string {
+export function escapeFormula(cell: string): string {
   return /^'*[=+\-@\t\r＝＋－＠]/.test(cell) ? `'${cell}` : cell;
 }
 

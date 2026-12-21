@@ -1,0 +1,20 @@
+<% layout('/admin/layout', it) %>
+<%
+const { values, errors, field } = it;
+const path = '/admin/parties/' + it.party.slug + '/fields';
+const input = (name, label, options) => include('/admin/field', { name, label, value: values[name], error: errors[name], ...options });
+%>
+<p class="muted"><%= it.typeNames[field.type] %> · <%= it.scopeNames[field.scope] %></p>
+<% if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert"><%= errors.form ?? 'Nothing was saved yet. Please check the marked fields.' %></p>
+<% } %>
+<form method="post" action="<%= path %>/<%= field.key %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ input('label', 'Question', { max: 200, required: true }) %>
+<%~ input('helpText', 'Explanation (optional)', { max: 500 }) %>
+<%~ include('/admin/fields/settings', { values, errors, type: field.type }) %>
+  <div class="actions">
+    <button type="submit">Save changes</button>
+    <a href="<%= path %>">Cancel</a>
+  </div>
+</form>

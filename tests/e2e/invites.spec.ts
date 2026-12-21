@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test';
+import { addPasskeyDevice, expectUsable, signIn } from './helpers.ts';
+
+/** Fills in the party form with a party in the far future and turns it on. */
+async function createParty(page: Page) {
+  await page.goto('/admin/parties/new');
+  await page.getByLabel('Title').fill('Midsummer dinner');
+  await page.getByLabel('Starts').fill('2099-06-21T18:30');
+  await page.getByLabel('Venue').fill('Our garden');
+  await page.getByLabel('Address').fill('1 Main St, Springfield');
+  await page.getByLabel('Message to guests').fill('Bring a **blanket**.');
+  await page.getByLabel('Plus-ones per invite').fill('2');
+  await page.getByLabel('What guests see').selectOption('opted_in_names');
+  await page.getByRole('button', { name: 'Create party' }).click();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+}
+
+test('from an invite to an RSVP and back to the admin', async ({ page, browser }) => {
+  await addPasskeyDevice(page);
+  await signIn(page);
+  for (const name of ['Ana', 'Ben']) {
+    await page.goto('/admin/contacts/new');
+    await page.getByLabel('First name').fill(name);
+    await page.getByRole('button', { name: 'Add contact' }).click();
+  }
+  await createParty(page);
+  await expectUsable(page);
+
+  await page.getByRole('link', { name: 'RSVP questions' }).click();
+  await page.getByLabel('Question', { exact: true }).fill('Which main course?');
+  await page.getByLabel('Kind of answer').selectOption('select');
+  await page.getByLabel('Choices').fill('Salmon\nMushroom pie');
+  await page.getByLabel('Guests have to answer this').check();
+  await page.getByRole('button', { name: 'Add question' }).click();
+  await expect(page.getByText('Which main course?')).toBeVisible();
+  await expectUsable(page);
+  await page.getByRole('link', { name: 'Edit Which main course?' }).click();
+  await expectUsable(page);
+
+  await page.goBack();
+  await page.getByRole('link', { name: 'Guests' }).click();
+  await page.getByRole('link', { name: 'Invite people' }).click();
+  await expectUsable(page);
+  await page.getByLabel('Ana').check();
+  await page.getByLabel('Ben').check();
+  await page.getByLabel('One invite for all of them').check();
+  await page.getByLabel('Household name').fill('Ana and Ben');
+  await page.getByRole('button', { name: 'Add invites' }).click();
+  await expect(page.getByRole('status')).toContainText('Invites added');
+  await expectUsable(page);
+  await page.getByRole('link', { name: 'Ana and Ben' }).click();
+  await expectUsable(page);
+  const link = await page.getByLabel('Personal link').inputValue();
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole('heading', { name: 'Midsummer dinner' })).toBeVisible();
+  await expect(guest.getByText('Our garden')).toBeVisible();
+  await expectUsable(guest);
+  await guest.getByRole('link', { name: 'Reply now' }).click();
+
+  // Only what applies is on the page.
+  await expect(guest.getByLabel('Which main course?').first()).toBeHidden();
+  await guest.getByLabel('Yes', { exact: true }).check();
+  await guest.getByLabel('Ana', { exact: true }).first().check();
+  await guest.getByRole('group', { name: 'Ana' }).getByLabel('main course').selectOption('Salmon');
+  await guest.getByLabel('Guest 3 is coming').check();
+  await guest.getByLabel('Their name').first().fill('Cleo');
+  await expectUsable(guest);
+  await guest.getByRole('button', { name: 'Send RSVP' }).click();
+  await expect(guest.getByRole('alert')).toContainText('Not sent yet');
+  await expectUsable(guest);
+  await guest
+    .getByRole('group', { name: 'Guest 3' })
+    .getByLabel('main course')
+    .selectOption('Mushroom pie');
+  await guest.getByLabel('Show my name on the guest list').check();
+  await guest.getByRole('button', { name: 'Send RSVP' }).click();
+  await expect(guest.getByRole('status')).toContainText('Your RSVP is saved');
+  await expect(guest.getByText('Yes, 2 people')).toBeVisible();
+  await expect(guest.getByRole('listitem').filter({ hasText: 'Cleo' })).toBeVisible();
+
+  await guest.getByRole('link', { name: 'Change your RSVP' }).click();
+  await guest.getByLabel('No', { exact: true }).check();
+  await expect(guest.getByLabel('Ana', { exact: true }).first()).toBeHidden();
+  await guest.getByLabel('Yes', { exact: true }).check();
+  await expect(guest.getByLabel('Their name').first()).toHaveValue('Cleo');
+
+  await page.reload();
+  await expect(page.getByText('Salmon')).toBeVisible();
+  for (const name of ['Responses', 'Tracking']) {
+    await page.goto('/admin/parties/midsummer-dinner');
+    await page.getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    await expectUsable(page);
+  }
+  await page.goto('/admin/parties/midsummer-dinner/guests/qr-sheet');
+  await expect(page.getByRole('img', { name: 'QR code for Ana and Ben' })).toBeVisible();
+  await expectUsable(page);
+});

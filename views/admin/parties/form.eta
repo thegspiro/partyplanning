@@ -68,7 +68,6 @@ const field = (name, hint) => {
   </div>
 
   <h2>RSVP rules</h2>
-  <p class="hint">These apply once guests can be invited.</p>
 <% input('rsvpDeadlineAt', 'RSVP deadline (optional)', { type: 'datetime-local', hint: 'In the time zone above.' }); %>
 <% checkbox('allowRsvpEdits', 'Guests can change their RSVP until the deadline'); %>
 <% checkbox('rsvpLocked', 'Close RSVPs now'); %>

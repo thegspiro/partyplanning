@@ -7,6 +7,12 @@ import { tagPages } from './contacts/tag-pages.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
+import { invitePages } from './invites/admin-pages.ts';
+import { inviteGuestPages } from './invites/guest-pages.ts';
+import { inviteLinks } from './invites/token.ts';
+import { createSecretBox } from './crypto/secret-box.ts';
+import { fieldPages } from './rsvp/field-pages.ts';
+import { responsePages } from './rsvp/response-pages.ts';
 import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 import { databaseReadiness } from './readiness.ts';
@@ -25,7 +31,20 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
-      pages: [partyPages(pool, config.defaultTimezone), contactPages(pool), tagPages(pool)],
+      pages: [
+        partyPages(pool, config.defaultTimezone),
+        invitePages(pool, inviteLinks(config.baseUrl, createSecretBox(config.encryptionKey))),
+        fieldPages(pool),
+        responsePages(pool),
+        contactPages(pool),
+        tagPages(pool),
+      ],
+    }),
+    inviteGuestPages: inviteGuestPages({
+      pool,
+      baseUrl: config.baseUrl,
+      secretKey: config.secretKey,
+      trustedProxies: config.trustedProxies,
     }),
   });
   app.addHook('onClose', () => pool.end());

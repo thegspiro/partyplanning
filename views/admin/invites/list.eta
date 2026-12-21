@@ -1,0 +1,68 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/guests'; const open = !it.party.archivedAt; %>
+<p class="muted"><%= it.party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<% if (it.party.status === 'draft' && it.invites.length > 0) { %>
+<p class="notice">This party is a draft, so its links do not work yet. Turn it on from the overview before you send them.</p>
+<% } %>
+<div class="actions">
+<% if (open) { %>
+  <a class="button" href="<%= path %>/add">Invite people</a>
+<% } %>
+<% if (it.invites.length > 0) { %>
+  <a href="<%= path %>/qr-sheet">Print QR codes</a>
+<% } %>
+</div>
+<% if (it.invites.length === 0) { %>
+<p>Nobody is invited yet.</p>
+<% } else { %>
+<form method="post" action="<%= path %>/group">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+<% if (open) { %>
+          <th scope="col">Combine</th>
+<% } %>
+          <th scope="col">Invite</th>
+          <th scope="col">Status</th>
+          <th scope="col">Plus-ones allowed</th>
+        </tr>
+      </thead>
+      <tbody>
+<% for (const invite of it.invites) { %>
+        <tr>
+<% if (open) { %>
+          <td><% if (!invite.reply && !invite.revokedAt) { %><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Combine <%= invite.name %>"><% } %></td>
+<% } %>
+          <td>
+            <a href="<%= path %>/<%= invite.id %>"><%= invite.name %></a>
+<% if (invite.householdName) { %>
+            <span class="muted"><%= invite.members.map((member) => member.name).join(', ') %></span>
+<% } %>
+          </td>
+          <td><%= invite.revokedAt ? 'Revoked' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : 'Not opened yet' %></td>
+          <td><%= invite.plusOnes %></td>
+        </tr>
+<% } %>
+      </tbody>
+    </table>
+  </div>
+<% if (open && it.invites.length > 1) { %>
+  <h2>Combine invites</h2>
+  <p class="hint">Tick two or more invites above to give those people one shared link and one RSVP. Only invites without a reply can be combined. The oldest keeps its link; the other links stop working.</p>
+  <div class="field">
+    <label for="household_name">Household name (optional)</label>
+    <input id="household_name" name="household_name" type="text" maxlength="200">
+  </div>
+  <button class="button-secondary" type="submit">Combine into one invite</button>
+<% } %>
+</form>
+<% } %>

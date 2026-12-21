@@ -1,0 +1,263 @@
+import formbody from '@fastify/formbody';
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Pool } from 'mysql2/promise';
+import { renderEndedPage, renderPartyPage } from '../guest/pages.ts';
+import { clientIpResolver } from '../http/client-ip.ts';
+import { RequestError } from '../http/errors.ts';
+import { rateLimit } from '../http/rate-limit.ts';
+import { securityHeaders } from '../http/security-headers.ts';
+import { renderView } from '../http/views.ts';
+import { partyCalendar, type Party } from '../parties/party.ts';
+import { findPartyById } from '../parties/repository.ts';
+import { momentText } from '../party-time.ts';
+import { rsvpClosed, rsvpFormValues, type FormValues } from '../rsvp/form.ts';
+import { rsvpFormView } from '../rsvp/form-view.ts';
+import { findRsvp, listFields, listRsvps } from '../rsvp/repository.ts';
+import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
+import { csrfToken, csrfTokenMatches, randomToken } from '../security/tokens.ts';
+import { guestList } from './guest-list.ts';
+import { qrSvg } from './qr.ts';
+import {
+  findInviteByToken,
+  inviteName,
+  listInvites,
+  recordEvent,
+  type Invite,
+} from './repository.ts';
+import { hashToken, isToken } from './token.ts';
+
+const GUEST_COOKIE = '__Host-party_guest';
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'lax',
+  path: '/',
+  maxAge: 180 * 24 * 60 * 60,
+} as const;
+const MINUTE_MS = 60_000;
+
+export interface InviteGuestOptions {
+  pool: Pool;
+  baseUrl: URL;
+  secretKey: Buffer;
+  trustedProxies: readonly string[];
+}
+
+interface GuestRoute {
+  Params: { token: string };
+}
+
+/** The invite a request's link belongs to, with a party that guests can see. */
+interface Visit {
+  invite: Invite;
+  party: Party;
+  /** The address of this guest's pages. */
+  path: string;
+}
+
+class NoInviteError extends RequestError {
+  constructor() {
+    super(404, 'This invitation link does not work. Ask your host for a new one.');
+  }
+}
+
+/** Every page guests reach through their personal link, /i/:token. */
+export function inviteGuestPages(options: InviteGuestOptions) {
+  const { pool, baseUrl, secretKey } = options;
+  const resolveIp = clientIpResolver(options.trustedProxies);
+  const pageLimit = rateLimit(60, MINUTE_MS);
+  const unknownLinkLimit = rateLimit(20, MINUTE_MS);
+  const submitLimit = rateLimit(10, MINUTE_MS);
+
+  /** Null when the party has ended, after which every address shows the same page. */
+  async function findVisit(request: FastifyRequest<GuestRoute>): Promise<Visit | null> {
+    const { token } = request.params;
+    const { ip } = resolveIp(request.ip, request.headers['cf-connecting-ip']);
+    if (unknownLinkLimit.exceeded(ip) || !pageLimit.use(ip)) {
+      throw new RequestError(429, 'Too many tries. Wait a minute, then open this page again.');
+    }
+    const invite = isToken(token) ? await findInviteByToken(pool, hashToken(token)) : null;
+    const party = invite && (await findPartyById(pool, invite.partyId));
+    if (!invite || !party) {
+      unknownLinkLimit.use(ip);
+      throw new NoInviteError();
+    }
+    if (party.status === 'draft') throw new NoInviteError();
+    return party.status === 'ended' ? null : { invite, party, path: `/i/${token}` };
+  }
+
+  /** Ties a form to both this browser and this invite. */
+  function csrfSeed({ params }: FastifyRequest<GuestRoute>, browser: string): string {
+    return `guest:${browser}:${hashToken(params.token).toString('hex')}`;
+  }
+
+  function guestCookie(request: FastifyRequest, reply: FastifyReply): string {
+    const existing = request.cookies[GUEST_COOKIE];
+    if (existing !== undefined) return existing;
+    const created = randomToken();
+    reply.setCookie(GUEST_COOKIE, created, COOKIE_OPTIONS);
+    return created;
+  }
+
+  function checkCsrf(request: FastifyRequest<GuestRoute>): void {
+    const browser = request.cookies[GUEST_COOKIE];
+    const { _csrf: submitted } = (request.body ?? {}) as Record<string, unknown>;
+    if (
+      request.headers.origin !== baseUrl.origin ||
+      browser === undefined ||
+      !csrfTokenMatches(secretKey, csrfSeed(request, browser), submitted)
+    ) {
+      throw new RequestError(
+        403,
+        'Your answers were not saved because this page was open too long or cookies are off. Open your invitation link again.',
+      );
+    }
+  }
+
+  const html = (reply: FastifyReply, page: string) =>
+    reply.type('text/html; charset=utf-8').send(page);
+
+  async function partyPage({ invite, party, path }: Visit, justSaved: boolean): Promise<string> {
+    const rsvp = await findRsvp(pool, invite.id);
+    const listed =
+      party.guestListVisibility === 'hidden'
+        ? null
+        : guestList(
+            party.guestListVisibility,
+            await listInvites(pool, party.id),
+            await listRsvps(pool, party.id),
+          );
+    return renderPartyPage(party, {
+      calendarUrl: `${path}/calendar.ics`,
+      guest: {
+        path,
+        name: inviteName(invite),
+        personalMessage: invite.personalMessage,
+        justSaved: justSaved && rsvp !== null,
+        reply: rsvp && replyText(rsvp),
+        deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
+        closed: rsvpClosed(party, rsvp !== null, new Date()) !== null,
+        guestList: listed,
+      },
+    });
+  }
+
+  async function rsvpPage(
+    request: FastifyRequest<GuestRoute>,
+    reply: FastifyReply,
+    { invite, party, path }: Visit,
+    submitted?: { values?: FormValues; errors: Record<string, string> },
+  ): Promise<FastifyReply> {
+    const rsvp = await findRsvp(pool, invite.id);
+    const fields = await listFields(pool, party.id);
+    const spec = rsvpFormSpec(party, invite, fields);
+    const saved = rsvp ? rsvpFormValues(spec, rsvp) : {};
+    return html(
+      reply,
+      renderView('guest/rsvp', {
+        title: party.title,
+        path,
+        name: inviteName(invite),
+        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        closed: rsvpClosed(party, rsvp !== null, new Date()),
+        saved: rsvp && readableRsvp(invite, spec.fields, rsvp),
+        deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
+        ...rsvpFormView(spec, {
+          version: rsvp?.version ?? 0,
+          values: submitted?.values ?? saved,
+          errors: submitted?.errors ?? {},
+        }),
+      }),
+    );
+  }
+
+  return async (app: FastifyInstance): Promise<void> => {
+    app.addHook('onRequest', securityHeaders);
+    app.addHook('onRequest', async (_request, reply) => {
+      reply.header('cache-control', 'no-store');
+    });
+    app.setErrorHandler((error: FastifyError, request, reply) => {
+      const status = error.statusCode ?? 500;
+      if (status >= 500) request.log.error({ err: error }, 'guest request failed');
+      return html(
+        reply.code(status),
+        renderView('guest/error', {
+          title: status >= 500 ? 'Something went wrong' : 'That did not work',
+          message:
+            status >= 500 ? 'The server could not finish this. Please try again.' : error.message,
+        }),
+      );
+    });
+    await app.register(formbody);
+
+    app.get<GuestRoute>('/i/:token', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      // Link checkers in mail and chat apps often send HEAD, which is not a guest looking.
+      if (request.method === 'GET') {
+        const userAgent = request.headers['user-agent'];
+        await recordEvent(pool, visit.invite.id, 'link_opened', userAgent);
+      }
+      guestCookie(request, reply);
+      return reply.redirect(`${visit.path}/party`, 303);
+    });
+
+    app.get<GuestRoute & { Querystring: { rsvp?: string } }>(
+      '/i/:token/party',
+      async (request, reply) => {
+        const visit = await findVisit(request);
+        if (!visit) return html(reply, renderEndedPage());
+        return html(reply, await partyPage(visit, request.query.rsvp === 'saved'));
+      },
+    );
+
+    app.get<GuestRoute>('/i/:token/rsvp', async (request, reply) => {
+      const visit = await findVisit(request);
+      return visit ? rsvpPage(request, reply, visit) : html(reply, renderEndedPage());
+    });
+
+    app.post<GuestRoute>('/i/:token/rsvp', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      if (!submitLimit.use(String(visit.invite.id))) {
+        throw new RequestError(429, 'Too many tries. Wait a minute, then send it again.');
+      }
+      checkCsrf(request);
+      const values = request.body as FormValues;
+      const result = await submitRsvp(pool, visit.invite, values, {
+        userAgent: request.headers['user-agent'],
+      });
+      switch (result.outcome) {
+        case 'saved':
+          return reply.redirect(`${visit.path}/party?rsvp=saved`, 303);
+        case 'gone':
+          throw new NoInviteError();
+        case 'closed':
+          return rsvpPage(request, reply.code(409), visit);
+        case 'changed':
+          return rsvpPage(request, reply.code(409), visit, {
+            errors: {
+              form: 'This RSVP or its questions changed while you had the page open, so your answers were not saved. Here is the latest version.',
+            },
+          });
+        case 'invalid':
+          return rsvpPage(request, reply.code(422), visit, { values, errors: result.errors });
+      }
+    });
+
+    app.get<GuestRoute>('/i/:token/calendar.ics', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      return reply
+        .type('text/calendar; charset=utf-8')
+        .header('content-disposition', `attachment; filename="${visit.party.slug}.ics"`)
+        .send(partyCalendar(visit.party));
+    });
+
+    app.get<GuestRoute>('/i/:token/qr.svg', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      return reply.type('image/svg+xml').send(await qrSvg(new URL(visit.path, baseUrl).href));
+    });
+  };
+}

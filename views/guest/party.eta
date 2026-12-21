@@ -1,5 +1,29 @@
 <% layout('/guest/layout', it) %>
+<% const { guest } = it; %>
+<% if (guest?.justSaved) { %>
+<p class="notice" role="status">Your RSVP is saved. Thank you!</p>
+<% } %>
 <h1><%= it.title %></h1>
+<% if (guest) { %>
+<p class="muted">For <%= guest.name %></p>
+<% if (guest.personalMessage) { %>
+<p class="address"><%= guest.personalMessage %></p>
+<% } %>
+<section aria-labelledby="rsvp">
+  <h2 id="rsvp">RSVP</h2>
+<% if (guest.reply) { %>
+  <p>Your reply: <strong><%= guest.reply %></strong></p>
+<% } else if (guest.closed) { %>
+  <p>RSVPs are closed. Please contact your host.</p>
+<% } %>
+<% if (guest.deadline && !guest.closed) { %>
+  <p>Please <%= guest.reply ? 'make any changes' : 'reply' %> by <%= guest.deadline %>.</p>
+<% } %>
+<% if (guest.reply || !guest.closed) { %>
+  <p><a class="button" href="<%= guest.path %>/rsvp"><%= guest.closed ? 'See your answers' : guest.reply ? 'Change your RSVP' : 'Reply now' %></a></p>
+<% } %>
+</section>
+<% } %>
 <section aria-labelledby="when">
   <h2 id="when">When</h2>
   <p>
@@ -26,5 +50,29 @@
 <section class="description" aria-labelledby="about">
   <h2 id="about">About the party</h2>
   <%~ it.descriptionHtml %>
+</section>
+<% } %>
+<% if (guest?.guestList && (guest.guestList.count !== null || guest.guestList.names.length > 0)) { %>
+<section aria-labelledby="guests">
+  <h2 id="guests">Who is coming</h2>
+<% if (guest.guestList.count !== null) { %>
+  <p><%= guest.guestList.count === 0 ? 'Nobody has said yes so far.' : guest.guestList.count === 1 ? '1 person is coming.' : guest.guestList.count + ' people are coming.' %></p>
+<% } %>
+<% if (guest.guestList.names.length > 0) { %>
+  <ul class="guest-list">
+<% for (const name of guest.guestList.names) { %>
+    <li><%= name %></li>
+<% } %>
+  </ul>
+<% } %>
+</section>
+<% } %>
+<% if (guest) { %>
+<section aria-labelledby="code">
+  <h2 id="code">Your invitation code</h2>
+  <details>
+    <summary>Show QR code</summary>
+    <img class="qr" src="<%= guest.path %>/qr.svg" alt="QR code of your personal invitation link" width="220" height="220" loading="lazy">
+  </details>
 </section>
 <% } %>

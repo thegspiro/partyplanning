@@ -7,6 +7,7 @@ import { inTransaction } from '../db/transaction.ts';
 import { renderPartyPage } from '../guest/pages.ts';
 import { RequestError } from '../http/errors.ts';
 import { formatPartyTime, utcToLocal } from '../party-time.ts';
+import { ARCHIVED, requireOpenParty, requireParty } from './lookup.ts';
 import { MAX_PLUS_ONES, parsePartyForm, partyFormValues, type FormErrors } from './party-form.ts';
 import { PARTY_STATUSES, partyCalendar, type Party } from './party.ts';
 import {
@@ -24,7 +25,6 @@ import {
 } from './repository.ts';
 
 const PARTIES = '/admin/parties';
-const ARCHIVED = 'This party is archived. Restore it before changing it.';
 
 const statusForm = z.strictObject({ _csrf: z.unknown(), status: z.enum(PARTY_STATUSES) });
 const noteForm = z.strictObject({
@@ -107,18 +107,6 @@ function registerRoutes(
     });
   }
 
-  async function requireParty(request: FastifyRequest<PartyRoute>): Promise<Party> {
-    const party = await findParty(pool, request.params.slug);
-    if (party === null) throw new RequestError(404, 'This party does not exist.');
-    return party;
-  }
-
-  async function requireOpenParty(request: FastifyRequest<PartyRoute>): Promise<Party> {
-    const party = await requireParty(request);
-    if (party.archivedAt !== null) throw new RequestError(409, ARCHIVED);
-    return party;
-  }
-
   app.get<{ Querystring: { archived?: string } }>('/', async (request, reply) => {
     const archived = request.query.archived === '1';
     const parties = await listParties(pool, { archived });
@@ -177,16 +165,16 @@ function registerRoutes(
   }
 
   app.get<PartyRoute>('/:slug', async (request, reply) =>
-    partyPage(reply, await requireParty(request)),
+    partyPage(reply, await requireParty(pool, request.params.slug)),
   );
 
   app.get<PartyRoute>('/:slug/edit', async (request, reply) => {
-    const party = await requireOpenParty(request);
+    const party = await requireOpenParty(pool, request.params.slug);
     return formPage(reply, { party, values: partyFormValues(party) });
   });
 
   app.post<PartyRoute>('/:slug', async (request, reply) => {
-    const party = await requireOpenParty(request);
+    const party = await requireOpenParty(pool, request.params.slug);
     const { fields, updatedAt } = submittedForm(request);
     const parsed = parsePartyForm(fields);
     if (!parsed.ok) {
@@ -207,7 +195,7 @@ function registerRoutes(
       }));
     if (!saved) {
       return formPage(reply.code(409), {
-        party: await requireOpenParty(request),
+        party: await requireOpenParty(pool, request.params.slug),
         values: fields,
         errors: {
           form: 'This party was changed after you opened this page. Your version is below and is not saved. Save again to replace the other change.',
@@ -218,7 +206,7 @@ function registerRoutes(
   });
 
   app.post<PartyRoute>('/:slug/status', async (request, reply) => {
-    const party = await requireOpenParty(request);
+    const party = await requireOpenParty(pool, request.params.slug);
     const form = statusForm.safeParse(request.body);
     if (!form.success) throw new RequestError(400, 'Choose draft, active or ended.');
     const { status } = form.data;
@@ -241,7 +229,7 @@ function registerRoutes(
     ['restore', false, 'This party is not archived.'],
   ] as const) {
     app.post<PartyRoute>(`/:slug/${action}`, async (request, reply) => {
-      const party = await requireParty(request);
+      const party = await requireParty(pool, request.params.slug);
       await change(request, `party.${action}`, party, async (connection) => {
         if (!(await setPartyArchived(connection, party.id, archived))) {
           throw new RequestError(409, refusal);
@@ -252,7 +240,7 @@ function registerRoutes(
   }
 
   app.post<PartyRoute>('/:slug/duplicate', async (request, reply) => {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     const slug = await create(
       request,
       'party.duplicate',
@@ -263,14 +251,14 @@ function registerRoutes(
   });
 
   app.get<PartyRoute>('/:slug/preview', async (request, reply) => {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     return reply
       .type('text/html; charset=utf-8')
       .send(renderPartyPage(party, { calendarUrl: `${PARTIES}/${party.slug}/calendar.ics` }));
   });
 
   app.get<PartyRoute>('/:slug/calendar.ics', async (request, reply) => {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     return reply
       .type('text/calendar; charset=utf-8')
       .header('content-disposition', `attachment; filename="${party.slug}.ics"`)
@@ -278,7 +266,7 @@ function registerRoutes(
   });
 
   app.post<PartyRoute>('/:slug/notes', async (request, reply) => {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     const form = noteForm.safeParse(request.body);
     if (!form.success) {
       const { body } = (request.body ?? {}) as { body?: unknown };
@@ -299,7 +287,7 @@ function registerRoutes(
     action: string,
     work: (connection: Connection, partyId: number, id: number) => Promise<boolean>,
   ): Promise<FastifyReply> {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     const id = noteId.safeParse(request.params.noteId);
     await change(
       request,

@@ -62,5 +62,6 @@ describe('redactUrl', () => {
   test('shortens setup tokens and drops nothing else', () => {
     expect(redactUrl('/admin/setup/abcdefghijkl?x=1')).toBe('/admin/setup/abcd…?x=1');
     expect(redactUrl('/admin/login')).toBe('/admin/login');
+    expect(redactUrl('/i/AbCdEfGhIjKlMnOpQrStUv/rsvp?x=1')).toBe('/i/AbCd…/rsvp?x=1');
   });
 });

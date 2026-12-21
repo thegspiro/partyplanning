@@ -3,3 +3,10 @@ export const ADMIN = {
   name: 'Gabriel',
   password: 'correct horse battery',
 };
+
+/** A second admin, so that each test file signs in for the first time. */
+export const INVITER = {
+  email: 'inviter@example.com',
+  name: 'Inviter',
+  password: 'another horse battery',
+};

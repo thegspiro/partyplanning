@@ -2,8 +2,9 @@
 
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
-**Status: in progress.** Admins can sign in with a password and a passkey, manage their accounts and
-contacts, and prepare parties. Guests cannot open a party until invites are built.
+**Status: in progress.** Admins can sign in, manage contacts and parties, and invite guests with
+personal links or QR codes. Guests can see the party page and reply. Invites are not emailed yet,
+so copy each link or print its QR code from the party's **Guests** page.
 
 ## Deploy with Docker Compose
 
@@ -27,7 +28,8 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
    The files are readable by the non-root users inside the containers. The `700` folder keeps
    other users on the host out. MySQL reads its two files only on its first start, so changing
    them later does not change the passwords. Keep a copy of `app_encryption_key` outside the
-   server: later phases use it for invite links, which cannot be read back without it.
+   server: invite links cannot be shown or printed again without it, though links already sent
+   keep working.
 
 3. Start it and create the tables:
 
@@ -63,7 +65,9 @@ next sign-in:
 docker compose exec app node dist/cli.js reset-passkeys --email name@example.com
 ```
 
-Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
+Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`. Do this before
+sending invites: without it, all guests count as one visitor and share one limit of 60 pages a
+minute.
 
 ### Connect the Cloudflare tunnel
 

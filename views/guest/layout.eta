@@ -6,6 +6,7 @@
     <meta name="robots" content="noindex">
     <title><%= it.title %></title>
     <link rel="stylesheet" href="/assets/guest.css">
+    <link rel="stylesheet" href="/assets/rsvp.css">
   </head>
   <body>
     <main class="card">

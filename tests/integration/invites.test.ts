@@ -1,0 +1,699 @@
+import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createAdmin } from '../../src/admin/admins.ts';
+import { buildApp } from '../../src/app.ts';
+import { insertContact } from '../../src/contacts/repository.ts';
+import { createSecretBox } from '../../src/crypto/secret-box.ts';
+import { connectionOptions, createPool } from '../../src/db/connection.ts';
+import { loadMigrations } from '../../src/db/migration-files.ts';
+import { migrate } from '../../src/db/migrator.ts';
+import { invitePages } from '../../src/invites/admin-pages.ts';
+import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
+import { listInvites, type Invite } from '../../src/invites/repository.ts';
+import { inviteLinks } from '../../src/invites/token.ts';
+import type { Party, PartyDetails } from '../../src/parties/party.ts';
+import {
+  createParty,
+  duplicateParty,
+  findParty,
+  setPartyStatus,
+  updateParty,
+} from '../../src/parties/repository.ts';
+import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { fieldPages } from '../../src/rsvp/field-pages.ts';
+import { findRsvp, listFields, listHistory } from '../../src/rsvp/repository.ts';
+import { responsePages } from '../../src/rsvp/response-pages.ts';
+import { Browser } from '../support/browser.ts';
+import { CSRF, fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
+import { createTestDatabase, type TestDatabase } from './database.ts';
+
+const ORIGIN = 'https://party.example.com';
+const links = inviteLinks(new URL(ORIGIN), createSecretBox(Buffer.alloc(32, 7)));
+const auth = fakeAdminAuth();
+
+let database: TestDatabase;
+let pool: Pool;
+let app: ReturnType<typeof buildApp>;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  const connection = await mysql.createConnection(connectionOptions(database.config));
+  await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
+  await createAdmin(connection, { ...TEST_ADMIN, passwordHash: null });
+  await connection.end();
+  pool = createPool(database.config);
+});
+
+afterAll(async () => {
+  await pool.end();
+  await database.drop();
+});
+
+// A new app for each test also starts its rate limits afresh.
+beforeEach(() => {
+  app = buildApp({
+    logger: false,
+    checkReadiness: () => Promise.resolve({ ready: true }),
+    admin: { auth, pages: [invitePages(pool, links), fieldPages(pool), responsePages(pool)] },
+    inviteGuestPages: inviteGuestPages({
+      pool,
+      baseUrl: new URL(ORIGIN),
+      secretKey: Buffer.alloc(32, 1),
+      trustedProxies: [],
+    }),
+  });
+  return () => app.close();
+});
+
+const details: PartyDetails = {
+  title: 'Garden party',
+  descriptionMd: 'Bring *snacks*',
+  startsAt: new Date('2099-07-15T23:00:00Z'),
+  endsAt: null,
+  timezone: 'America/New_York',
+  venueName: 'Our garden',
+  address: '1 Main St',
+  mapUrlOverride: null,
+  rsvpDeadlineAt: null,
+  rsvpLocked: false,
+  allowRsvpEdits: true,
+  defaultPlusOnes: 1,
+  plusOneNames: 'optional',
+  guestListVisibility: 'hidden',
+};
+
+async function party(changes: Partial<PartyDetails> = {}): Promise<Party> {
+  const slug = await createParty(pool, { ...details, ...changes }, TEST_ADMIN.id);
+  const created = await reload(slug);
+  await setPartyStatus(pool, created.id, 'active');
+  return reload(slug);
+}
+
+async function reload(slug: string): Promise<Party> {
+  const found = await findParty(pool, slug);
+  if (!found) throw new Error(`no party ${slug}`);
+  return found;
+}
+
+async function change(target: Party, changes: Partial<PartyDetails>): Promise<void> {
+  const current = await reload(target.slug);
+  expect(await updateParty(pool, current, { ...current, ...changes })).toBe(true);
+}
+
+const contact = (first_name: string, dietary: string | null = null) =>
+  insertContact(pool, {
+    first_name,
+    last_name: null,
+    display_name: null,
+    email: null,
+    notes: null,
+    dietary,
+    accessibility: null,
+  });
+
+const admin = (path: string) => app.inject({ url: `/admin/parties/${path}`, headers: SIGNED_IN });
+
+function post(path: string, fields: [string, string][] = [], csrf = CSRF) {
+  return app.inject({
+    method: 'POST',
+    url: `/admin/parties/${path}`,
+    headers: { ...SIGNED_IN, 'content-type': 'application/x-www-form-urlencoded' },
+    payload: new URLSearchParams([['_csrf', csrf], ...fields]).toString(),
+  });
+}
+
+/** Invites contacts through the admin form and returns the party's invites. */
+async function invite(
+  target: Party,
+  contactIds: number[],
+  mode: 'each' | 'together' = 'each',
+): Promise<Invite[]> {
+  const ids = contactIds.map((id): [string, string] => ['contact_ids', String(id)]);
+  const response = await post(`${target.slug}/guests`, [
+    ...ids,
+    ['mode', mode],
+    ['household_name', ''],
+  ]);
+  expect(response.statusCode).toBe(303);
+  return listInvites(pool, target.id);
+}
+
+function first<T>(items: readonly T[]): T {
+  const [item] = items;
+  if (item === undefined) throw new Error('nothing found');
+  return item;
+}
+
+const pathOf = ({ sealedToken }: Invite) => new URL(links.url(sealedToken)).pathname;
+
+/** Reads the form's hidden fields and its question names. */
+function hidden(body: string): Record<string, string> {
+  return Object.fromEntries(
+    ['version', 'form'].map((name) => [
+      name,
+      new RegExp(`name="${name}" value="([^"]*)"`).exec(body)?.[1] ?? '',
+    ]),
+  );
+}
+
+async function reply(browser: Browser, path: string, fields: Record<string, string>) {
+  const form = await browser.get(`${path}/rsvp`);
+  expect(form.statusCode).toBe(200);
+  return browser.submit(`${path}/rsvp`, { ...hidden(form.body), ...fields });
+}
+
+async function events(inviteId: number): Promise<string[]> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT type FROM invite_events WHERE invite_id = ? ORDER BY id',
+    [inviteId],
+  );
+  return rows.map((row) => row['type'] as string);
+}
+
+describe('inviting', () => {
+  test('each person gets a working link of their own, once', async () => {
+    const target = await party();
+    const people = [await contact('Ana'), await contact('Ben')];
+    const invites = await invite(target, people);
+    expect(invites.map(({ kind }) => kind)).toEqual(['individual', 'individual']);
+    expect(new Set(invites.map(pathOf)).size).toBe(2);
+
+    const again = await post(`${target.slug}/guests`, [
+      ['contact_ids', String(people[0])],
+      ['mode', 'each'],
+    ]);
+    expect(again.headers.location).toContain('done=none');
+    expect(await listInvites(pool, target.id)).toHaveLength(2);
+    const list = (await admin(`${target.slug}/guests`)).body;
+    expect(list).toContain('Not opened yet');
+    expect((await admin(`${target.slug}/guests/add`)).body).toContain('2 already invited');
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'invite.create', entityType: 'invite' });
+  });
+
+  test('two admins inviting the same people at once make one invite each', async () => {
+    const target = await party();
+    const ids = [await contact('Ana'), await contact('Ben')].map((id): [string, string] => [
+      'contact_ids',
+      String(id),
+    ]);
+    const responses = await Promise.all(
+      [1, 2, 3].map(() => post(`${target.slug}/guests`, [...ids, ['mode', 'each']])),
+    );
+    expect(responses.map(({ statusCode }) => statusCode)).toEqual([303, 303, 303]);
+    expect(await listInvites(pool, target.id)).toHaveLength(2);
+  });
+
+  test('the database never holds the token', async () => {
+    const target = await party();
+    const [created] = await invite(target, [await contact('Ana')]);
+    const token = pathOf(first([created].flatMap((item) => item ?? []))).slice(3);
+    const [rows] = await pool.query<RowDataPacket[]>(
+      'SELECT COUNT(*) AS found FROM invites WHERE INSTR(token_enc, ?) > 0 OR token_hash = ?',
+      [token, token],
+    );
+    expect(rows[0]?.['found']).toBe(0);
+  });
+
+  test('needs somebody ticked, and two for a shared invite', async () => {
+    const target = await party();
+    const ana = String(await contact('Ana'));
+    expect((await post(`${target.slug}/guests`, [['mode', 'each']])).statusCode).toBe(422);
+    const alone = await post(`${target.slug}/guests`, [
+      ['contact_ids', ana],
+      ['mode', 'together'],
+    ]);
+    expect(alone.statusCode).toBe(422);
+    expect(alone.body).toContain('at least two people');
+    expect(await listInvites(pool, target.id)).toEqual([]);
+  });
+
+  test('invites can be combined into a household and split again', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    await app.inject(pathOf(ben));
+
+    const combined = await post(`${target.slug}/guests/group`, [
+      ['invite_ids', String(ben.id)],
+      ['invite_ids', String(ana.id)],
+      ['household_name', 'The Garcias'],
+    ]);
+    expect(combined.statusCode).toBe(303);
+    const household = first(await listInvites(pool, target.id));
+    expect(household).toMatchObject({
+      id: ana.id,
+      kind: 'household',
+      householdName: 'The Garcias',
+    });
+    expect(household.members.map(({ name }) => name)).toEqual(['Ana', 'Ben']);
+    expect((await app.inject(pathOf(ben))).statusCode).toBe(404);
+    expect(await events(ana.id)).toEqual(['link_opened']);
+
+    expect((await post(`${target.slug}/guests/${ana.id}/split`)).statusCode).toBe(303);
+    const apart = await listInvites(pool, target.id);
+    expect(apart.map(({ kind, members }) => [kind, members.map(({ name }) => name)])).toEqual([
+      ['individual', ['Ana']],
+      ['individual', ['Ben']],
+    ]);
+    expect(pathOf(first(apart))).toBe(pathOf(ana));
+  });
+
+  test('people on an invite stay as they are once it has a reply', async () => {
+    const target = await party();
+    const household = first(
+      await invite(target, [await contact('Ana'), await contact('Ben')], 'together'),
+    );
+    await reply(new Browser(app, ORIGIN), pathOf(household), { response: 'yes', coming_m1: 'on' });
+    const split = await post(`${target.slug}/guests/${household.id}/split`);
+    expect(split.statusCode).toBe(409);
+    expect(split.body).toContain('already replied');
+  });
+
+  test('settings are saved, and a plus-one limit is checked', async () => {
+    const target = await party();
+    const { id } = first(await invite(target, [await contact('Ana')]));
+    const path = `${target.slug}/guests/${id}`;
+    expect((await post(path, [['plus_ones', '21']])).statusCode).toBe(422);
+    await post(path, [
+      ['plus_ones', '0'],
+      ['personal_message', 'See <you>'],
+    ]);
+    const saved = first(await listInvites(pool, target.id));
+    expect(saved).toMatchObject({ plusOnesOverride: 0, personalMessage: 'See <you>' });
+    expect((await app.inject(`${pathOf(saved)}/party`)).body).toContain('See &lt;you&gt;');
+  });
+
+  test('pages of one party do not show invites of another', async () => {
+    const [mine, other] = [await party(), await party()];
+    const { id } = first(await invite(other, [await contact('Ana')]));
+    for (const path of ['', '/qr.svg', '/rsvp']) {
+      expect((await admin(`${mine.slug}/guests/${id}${path}`)).statusCode).toBe(404);
+    }
+    expect((await post(`${mine.slug}/guests/${id}/revoke`)).statusCode).toBe(404);
+    expect((await post(`${other.slug}/guests/${id}/revoke`, [], 'wrong')).statusCode).toBe(403);
+    expect(first(await listInvites(pool, other.id)).revokedAt).toBeNull();
+  });
+
+  test('QR codes come as SVG, PNG and a sheet without revoked invites', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    const path = `${target.slug}/guests/${ana.id}`;
+    expect((await admin(`${path}/qr.svg`)).body).toMatch(/^<svg/);
+    expect((await admin(`${path}/qr.png`)).headers['content-type']).toBe('image/png');
+    await post(`${target.slug}/guests/${ben.id}/revoke`);
+    const sheet = (await admin(`${target.slug}/guests/qr-sheet`)).body;
+    expect(sheet.match(/<figure>/g)).toHaveLength(1);
+    expect(sheet).toContain(links.url(ana.sealedToken));
+    expect((await admin(`${target.slug}/guests/${ben.id}/qr.svg`)).statusCode).toBe(409);
+  });
+});
+
+describe('a guest link', () => {
+  test('is tracked, sets a cookie and leads to the party page', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const opened = await browser.get(pathOf(ana));
+    expect(opened.statusCode).toBe(303);
+    expect(opened.headers.location).toBe(`${pathOf(ana)}/party`);
+    expect(opened.cookies[0]).toMatchObject({
+      name: '__Host-party_guest',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+    });
+    expect(await events(ana.id)).toEqual(['link_opened']);
+    expect(first(await listInvites(pool, target.id)).status).toBe('opened');
+
+    const page = await browser.get(`${pathOf(ana)}/party`);
+    expect(page.body).toContain('For Ana');
+    expect(page.body).toContain('Our garden');
+    expect(page.body).toContain('<em>snacks</em>');
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.headers['referrer-policy']).toBe('same-origin');
+    expect(page.headers['content-security-policy']).toContain("default-src 'self'");
+
+    const calendar = await browser.get(`${pathOf(ana)}/calendar.ics`);
+    expect(calendar.headers['content-type']).toBe('text/calendar; charset=utf-8');
+    expect((await browser.get(`${pathOf(ana)}/qr.svg`)).body).toMatch(/^<svg/);
+    expect((await admin(`${target.slug}/tracking`)).body).toContain('Once');
+  });
+
+  test('checked with HEAD is not counted as opened', async () => {
+    const ana = first(await invite(await party(), [await contact('Ana')]));
+    await app.inject({ method: 'HEAD', url: pathOf(ana) });
+    expect(await events(ana.id)).toEqual([]);
+  });
+
+  test('says nothing about why it does not work', async () => {
+    const draft = await party();
+    const [ana, ben] = await invite(draft, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    await post(`${draft.slug}/guests/${ben.id}/revoke`);
+    await setPartyStatus(pool, draft.id, 'draft');
+    const bodies = new Set<string>();
+    for (const path of [pathOf(ana), pathOf(ben), '/i/AAAAAAAAAAAAAAAAAAAAAA', '/i/x']) {
+      for (const page of ['', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
+        const response = await app.inject(`${path}${page}`);
+        expect(response.statusCode).toBe(404);
+        bodies.add(response.body);
+      }
+    }
+    expect(bodies.size).toBe(1);
+  });
+
+  test('shows the ended page everywhere once the party is over', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    await setPartyStatus(pool, target.id, 'ended');
+    for (const page of ['', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
+      const response = await app.inject(`${pathOf(ana)}${page}`);
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain('This event has ended');
+      expect(response.body).not.toContain('garden');
+    }
+  });
+
+  test('can be replaced, which also brings back a revoked invite', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const path = `${target.slug}/guests/${ana.id}`;
+    await post(`${path}/revoke`);
+    expect((await app.inject(`${pathOf(ana)}/party`)).statusCode).toBe(404);
+    expect((await admin(path)).body).toContain('This invite is revoked');
+    await post(`${path}/new-link`);
+    const renewed = first(await listInvites(pool, target.id));
+    expect((await app.inject(`${pathOf(renewed)}/party`)).statusCode).toBe(200);
+    expect((await app.inject(`${pathOf(ana)}/party`)).statusCode).toBe(404);
+  });
+
+  test('guessing links is slowed down', async () => {
+    const statuses = [];
+    for (let index = 0; index < 22; index += 1) {
+      statuses.push((await app.inject(`/i/${String(index).padStart(22, 'A')}`)).statusCode);
+    }
+    expect(statuses.slice(0, 20).every((status) => status === 404)).toBe(true);
+    expect(statuses.slice(20)).toEqual([429, 429]);
+  });
+});
+
+describe('replying', () => {
+  test('saves people, answers and history, and shows them to the admin', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana', 'Vegan, she told me')]));
+    const path = pathOf(ana);
+    const browser = new Browser(app, ORIGIN);
+    const form = await browser.get(`${path}/rsvp`);
+    expect(form.body).not.toContain('she told me');
+
+    const sent = await reply(browser, path, {
+      response: 'yes',
+      q_dietary_m1: 'No nuts',
+      coming_g1: 'on',
+      name_g1: 'Zed',
+      q_dietary_g1: '',
+      message: 'Can’t wait <3',
+    });
+    expect(sent.statusCode).toBe(303);
+    expect((await browser.get(String(sent.headers.location))).body).toContain('Your RSVP is saved');
+    expect(await findRsvp(pool, ana.id)).toMatchObject({
+      response: 'yes',
+      attendeeCount: 2,
+      version: 1,
+      message: 'Can’t wait <3',
+    });
+
+    const edit = await browser.get(`${path}/rsvp`);
+    expect(edit.body).toContain('value="Zed"');
+    expect(edit.body).toContain('No nuts');
+    await reply(browser, path, { response: 'no' });
+    expect(await events(ana.id)).toEqual(['rsvp_submitted', 'rsvp_updated']);
+    expect(first(await listInvites(pool, target.id)).status).toBe('responded');
+    const history = await listHistory(pool, ana.id);
+    expect(history.map(({ snapshot }) => snapshot.response)).toEqual(['no', 'yes']);
+    expect(history[1]?.snapshot.attendees[0]).toEqual({
+      name: 'Ana',
+      attending: true,
+      answers: [{ question: 'Food allergies or dietary needs', answer: 'No nuts' }],
+    });
+
+    const page = (await admin(`${target.slug}/guests/${ana.id}`)).body;
+    expect(page).toContain('Earlier version');
+    expect(page).toContain('Changed the RSVP');
+  });
+
+  test('responses add up, with needs, notes and a CSV', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [
+      await contact('Ana', 'Vegan, she told me'),
+      await contact('Ben'),
+    ]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    await reply(new Browser(app, ORIGIN), pathOf(ana), {
+      response: 'yes',
+      q_dietary_m1: 'No nuts',
+    });
+    const page = (await admin(`${target.slug}/responses`)).body;
+    expect(page).toContain('No nuts');
+    expect(page).toContain('Vegan, she told me');
+    expect(page).toContain('No reply yet');
+    const csv = await admin(`${target.slug}/responses.csv`);
+    expect(csv.headers['content-disposition']).toContain(`${target.slug}-responses.csv`);
+    expect(csv.body).toContain('Ana,Ana,Yes,Yes,No,No nuts,,');
+  });
+
+  test('a mistake keeps what was typed and saves nothing', async () => {
+    const target = await party({ plusOneNames: 'required' });
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const response = await reply(new Browser(app, ORIGIN), pathOf(ana), {
+      response: 'yes',
+      q_dietary_m1: '<Nuts>',
+      coming_g1: 'on',
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.body).toContain('Enter their name');
+    expect(response.body).toContain('&lt;Nuts&gt;');
+    expect(await findRsvp(pool, ana.id)).toBeNull();
+  });
+
+  test('two open tabs cannot overwrite each other', async () => {
+    const ana = first(await invite(await party(), [await contact('Ana')]));
+    const path = `${pathOf(ana)}/rsvp`;
+    const browser = new Browser(app, ORIGIN);
+    const opened = hidden((await browser.get(path)).body);
+    expect((await browser.submit(path, { ...opened, response: 'yes' })).statusCode).toBe(303);
+    const late = await browser.submit(path, { ...opened, response: 'no' });
+    expect(late.statusCode).toBe(409);
+    expect(late.body).toContain('were not saved');
+    expect((await findRsvp(pool, ana.id))?.response).toBe('yes');
+  });
+
+  test('the same form sent twice at once is saved once', async () => {
+    const ana = first(await invite(await party(), [await contact('Ana')]));
+    const path = `${pathOf(ana)}/rsvp`;
+    const browser = new Browser(app, ORIGIN);
+    const opened = hidden((await browser.get(path)).body);
+    const sent = await Promise.all(
+      [1, 2].map(() => browser.submit(path, { ...opened, response: 'yes' })),
+    );
+    expect(sent.map(({ statusCode }) => statusCode).sort()).toEqual([303, 409]);
+    expect(await listHistory(pool, ana.id)).toHaveLength(1);
+  });
+
+  test('is refused after the deadline, when locked, and when final, but shows the answers', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const path = pathOf(ana);
+    const browser = new Browser(app, ORIGIN);
+    const opened = hidden((await browser.get(`${path}/rsvp`)).body);
+    await browser.submit(`${path}/rsvp`, { ...opened, response: 'yes', q_dietary_m1: 'Nuts' });
+
+    for (const [changes, text] of [
+      [{ rsvpDeadlineAt: new Date('2020-01-01T00:00:00Z') }, 'deadline has passed'],
+      [{ rsvpDeadlineAt: null, rsvpLocked: true }, 'RSVPs are closed'],
+      [{ rsvpLocked: false, allowRsvpEdits: false }, 'Your RSVP is final'],
+    ] as const) {
+      await change(target, changes);
+      const response = await browser.submit(`${path}/rsvp`, {
+        ...opened,
+        version: '1',
+        response: 'no',
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.body).toContain(text);
+      expect(response.body).toContain('Nuts');
+      expect(response.body).not.toContain('<form');
+    }
+    expect((await findRsvp(pool, ana.id))?.response).toBe('yes');
+  });
+
+  test('admins can reply for a guest after the deadline, under their own name', async () => {
+    const target = await party({ rsvpDeadlineAt: new Date('2020-01-01T00:00:00Z') });
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const path = `${target.slug}/guests/${ana.id}`;
+    const opened = hidden((await admin(`${path}/rsvp`)).body);
+    const saved = await post(`${path}/rsvp`, [...Object.entries(opened), ['response', 'yes']]);
+    expect(saved.statusCode).toBe(303);
+    expect((await listHistory(pool, ana.id))[0]).toMatchObject({
+      changedBy: 'admin',
+      adminName: TEST_ADMIN.displayName,
+    });
+    expect(await events(ana.id)).toEqual([]);
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'rsvp.save', entityId: ana.id });
+    expect((await admin(path)).body).toContain('RSVP entered by Test Admin');
+  });
+
+  test('needs the token of this browser and this invite, from this site', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    const browser = new Browser(app, ORIGIN);
+    const opened = hidden((await browser.get(`${pathOf(ana)}/rsvp`)).body);
+    const values = { ...opened, response: 'yes' };
+    const attempts = [
+      browser.submit(`${pathOf(ana)}/rsvp`, { ...values, _csrf: 'forged' }),
+      browser.submit(`${pathOf(ana)}/rsvp`, values, { origin: 'https://evil.example' }),
+      // The page of one invite cannot reply for another.
+      browser.submit(`${pathOf(ben)}/rsvp`, values),
+      // Another browser has its own cookie.
+      browser.submit(`${pathOf(ana)}/rsvp`, values, { cookie: '__Host-party_guest=other' }),
+    ];
+    for (const { statusCode } of await Promise.all(attempts)) expect(statusCode).toBe(403);
+    expect(await findRsvp(pool, ana.id)).toBeNull();
+    expect(await findRsvp(pool, ben.id)).toBeNull();
+  });
+
+  test('is limited to ten tries a minute for one invite', async () => {
+    const ana = first(await invite(await party(), [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const statuses = [];
+    for (let index = 0; index < 11; index += 1) {
+      statuses.push((await browser.submit(`${pathOf(ana)}/rsvp`)).statusCode);
+    }
+    expect(statuses.slice(-2)).toEqual([403, 429]);
+  });
+});
+
+test('other guests see only what the party allows', async () => {
+  const target = await party();
+  const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+  if (!ana || !ben) throw new Error('two invites expected');
+  const page = async () => (await app.inject(`${pathOf(ben)}/party`)).body;
+  await reply(new Browser(app, ORIGIN), pathOf(ana), { response: 'yes' });
+  expect(await page()).not.toMatch(/Who is coming|Ana/);
+  await change(target, { guestListVisibility: 'count_only' });
+  expect(await page()).toContain('1 person is coming');
+  await change(target, { guestListVisibility: 'opted_in_names' });
+  expect(await page()).not.toContain('Ana');
+  await reply(new Browser(app, ORIGIN), pathOf(ana), { response: 'yes', announce: 'on' });
+  expect(await page()).toContain('<li>Ana</li>');
+  await post(`${target.slug}/guests/${ana.id}/revoke`);
+  expect(await page()).not.toContain('Ana');
+});
+
+describe('questions', () => {
+  test('a new party has the two usual ones, and a copy of a party has the same as the original', async () => {
+    const original = await party();
+    expect((await listFields(pool, original.id)).map(({ key }) => key)).toEqual([
+      'dietary',
+      'accessibility',
+    ]);
+    await post(`${original.slug}/fields`, [
+      ['label', 'Song'],
+      ['type', 'text'],
+      ['scope', 'invite'],
+    ]);
+    const copy = await reload(await duplicateParty(pool, original, TEST_ADMIN.id));
+    const shape = async ({ id }: Party) =>
+      (await listFields(pool, id)).map(({ key, label, type, scope }) => [key, label, type, scope]);
+    expect(await shape(copy)).toEqual(await shape(original));
+  });
+
+  test('can be added, edited, moved and hidden, and hiding keeps the answers', async () => {
+    const target = await party();
+    const path = `${target.slug}/fields`;
+    const added = await post(path, [
+      ['label', 'Meal <type>'],
+      ['type', 'select'],
+      ['scope', 'each_attendee'],
+      ['choices', 'Beef\r\nTofu'],
+      ['required', 'on'],
+    ]);
+    expect(added.statusCode).toBe(303);
+    const { key, id } = first((await listFields(pool, target.id)).slice(2));
+    expect((await admin(path)).body).toContain('Meal &lt;type&gt;');
+
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const missing = await reply(browser, pathOf(ana), { response: 'yes' });
+    expect(missing.statusCode).toBe(422);
+    await reply(browser, pathOf(ana), { response: 'yes', [`q_${key}_m1`]: 'Tofu' });
+
+    await post(`${path}/${key}/up`);
+    expect((await listFields(pool, target.id)).map((field) => field.key)).toEqual([
+      'dietary',
+      key,
+      'accessibility',
+    ]);
+    await post(`${path}/${key}/hide`);
+    expect((await browser.get(`${pathOf(ana)}/rsvp`)).body).not.toContain('Tofu');
+    await reply(browser, pathOf(ana), { response: 'yes', message: 'Hi' });
+    expect((await findRsvp(pool, ana.id))?.attendees[0]?.answers).toEqual({ [id]: 'Tofu' });
+
+    expect((await admin(`${path}/${key}`)).body).toContain('Beef\nTofu');
+    const edited = await post(`${path}/${key}`, [
+      ['label', 'Dinner'],
+      ['choices', 'Tofu\nRice'],
+    ]);
+    expect(edited.statusCode).toBe(303);
+    expect((await listFields(pool, target.id))[1]).toMatchObject({
+      label: 'Dinner',
+      type: 'select',
+      required: false,
+      options: { choices: ['Tofu', 'Rice'] },
+    });
+  });
+
+  test('a form opened before a question was added is shown again', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const opened = hidden((await browser.get(`${pathOf(ana)}/rsvp`)).body);
+    await post(`${target.slug}/fields`, [
+      ['label', 'Song'],
+      ['type', 'text'],
+      ['scope', 'invite'],
+    ]);
+    const response = await browser.submit(`${pathOf(ana)}/rsvp`, { ...opened, response: 'yes' });
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toContain('Song');
+  });
+
+  test('parties from before RSVP forms got the usual questions from the migration', async () => {
+    const target = await party();
+    await pool.query('DELETE FROM rsvp_fields WHERE party_id = ?', [target.id]);
+    const seed = (await loadMigrations(MIGRATIONS_DIR)).find(({ version }) => version === 33);
+    for (const statement of seed?.up ?? []) await pool.query(statement);
+    const fields = await listFields(pool, target.id);
+    expect(fields.map(({ key, isBuiltin }) => [key, isBuiltin])).toEqual([
+      ['dietary', true],
+      ['accessibility', true],
+    ]);
+  });
+});
+
+test('an archived party can be read but not changed', async () => {
+  const target = await party();
+  const { id } = first(await invite(target, [await contact('Ana')]));
+  await pool.query('UPDATE parties SET status = "ended", archived_at = NOW(3) WHERE id = ?', [
+    target.id,
+  ]);
+  for (const page of ['guests', `guests/${id}`, 'fields', 'responses', 'tracking']) {
+    const response = await admin(`${target.slug}/${page}`);
+    expect(response.statusCode).toBe(200);
+    expect(response.body.match(/<form/g) ?? []).toHaveLength(page === 'guests' ? 2 : 1);
+  }
+  expect((await post(`${target.slug}/guests/${id}/revoke`)).statusCode).toBe(409);
+  expect((await post(`${target.slug}/fields/dietary/hide`)).statusCode).toBe(409);
+});

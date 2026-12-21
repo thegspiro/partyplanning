@@ -73,3 +73,9 @@ export function formatPartyTime(
     time: plain(`${clock.format(startsAt)} to ${endDate === date ? end : `${endDate}, ${end}`}`),
   };
 }
+
+/** One moment in the zone, for example "Thursday, July 1, 2027 at 12:00 PM EDT". */
+export function momentText(at: Date, zone: string): string {
+  const { date, time } = formatPartyTime(at, null, zone);
+  return `${date} at ${time}`;
+}

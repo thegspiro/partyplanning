@@ -1,0 +1,61 @@
+<% layout('/admin/layout', it) %>
+<%
+const path = '/admin/parties/' + it.party.slug + '/fields';
+const open = !it.party.archivedAt;
+const { values, errors } = it;
+const field = (name, label, options) => include('/admin/field', { name, label, value: values[name], error: errors[name], ...options });
+%>
+<p class="muted"><%= it.party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<p>Guests always choose yes, no or maybe, say who is coming, and can leave you a message. These are the other questions, in the order guests see them.</p>
+<ol class="questions">
+<% it.fields.forEach((question, index) => { const base = path + '/' + question.key; %>
+  <li>
+    <p>
+      <strong><%= question.label %></strong><%= question.isHidden ? ' (hidden)' : '' %>
+      <span class="muted"><%= it.typeNames[question.type] %> · <%= it.scopeNames[question.scope] %> · <%= question.required ? 'Required' : 'Optional' %></span>
+    </p>
+<% if (open) { %>
+    <form class="actions" method="post">
+      <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+      <a href="<%= base %>" aria-label="Edit <%= question.label %>">Edit</a>
+      <button class="link-button" formaction="<%= base %>/<%= question.isHidden ? 'show' : 'hide' %>" aria-label="<%= question.isHidden ? 'Show' : 'Hide' %> <%= question.label %>"><%= question.isHidden ? 'Show' : 'Hide' %></button>
+<% if (index > 0) { %>
+      <button class="link-button" formaction="<%= base %>/up" aria-label="Move up <%= question.label %>">Move up</button>
+<% } %>
+<% if (index < it.fields.length - 1) { %>
+      <button class="link-button" formaction="<%= base %>/down" aria-label="Move down <%= question.label %>">Move down</button>
+<% } %>
+    </form>
+<% } %>
+  </li>
+<% }); %>
+</ol>
+<p class="hint">Hiding a question takes it off the form and keeps the answers already given.</p>
+<% if (open) { %>
+<h2>Add a question</h2>
+<% if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert"><%= errors.form ?? 'Nothing was added yet. Please check the marked fields.' %></p>
+<% } %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ field('label', 'Question', { max: 200, required: true }) %>
+<%~ field('helpText', 'Explanation (optional)', { max: 500 }) %>
+<% for (const [name, label, options] of [['type', 'Kind of answer', it.typeNames], ['scope', 'Who answers', it.scopeNames]]) { %>
+  <div class="field">
+    <label for="<%= name %>"><%= label %></label>
+    <select id="<%= name %>" name="<%= name %>">
+<% for (const [value, title] of Object.entries(options)) { %>
+      <option value="<%= value %>"<%= values[name] === value ? ' selected' : '' %>><%= title %></option>
+<% } %>
+    </select>
+<% if (errors[name]) { %>
+    <p class="field-error"><%= errors[name] %></p>
+<% } %>
+  </div>
+<% } %>
+<%~ include('/admin/fields/settings', { values, errors, type: null }) %>
+  <p class="hint">The kind of answer and who answers cannot be changed later.</p>
+  <button type="submit">Add question</button>
+</form>
+<% } %>

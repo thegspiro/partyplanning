@@ -16,6 +16,7 @@ const visibilities = {
 const plusOneNames = { required: 'names required', optional: 'names optional', count_only: 'number only' };
 %>
 <p><a href="/admin/parties">All parties</a></p>
+<%~ include('/admin/parties/nav', it) %>
 <% if (party.archivedAt) { %>
 <p class="notice">This party is archived. Restore it to make changes.</p>
 <form class="actions" method="post" action="<%= path %>/restore">

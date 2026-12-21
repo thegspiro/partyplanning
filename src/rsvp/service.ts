@@ -1,0 +1,155 @@
+import type { Pool, PoolConnection } from 'mysql2/promise';
+import { inTransaction } from '../db/transaction.ts';
+import {
+  inviteName,
+  lockInvite,
+  markResponded,
+  recordEvent,
+  type Invite,
+} from '../invites/repository.ts';
+import { findPartyById } from '../parties/repository.ts';
+import type { Party } from '../parties/party.ts';
+import { formatAnswer, type RsvpField } from './fields.ts';
+import {
+  formFingerprint,
+  parseRsvpForm,
+  plusOneTitle,
+  rsvpClosed,
+  type Answers,
+  type ClosedReason,
+  type FormValues,
+  type RsvpContent,
+  type RsvpFormSpec,
+} from './form.ts';
+import {
+  addHistory,
+  findRsvp,
+  listFields,
+  saveRsvp,
+  type Rsvp,
+  type RsvpSnapshot,
+  type SnapshotAnswer,
+} from './repository.ts';
+
+export function rsvpFormSpec(party: Party, invite: Invite, fields: RsvpField[]): RsvpFormSpec {
+  return {
+    members: invite.members,
+    plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
+    plusOneNames: party.plusOneNames,
+    guestListVisibility: party.guestListVisibility,
+    fields: fields.filter((field) => !field.isHidden),
+  };
+}
+
+export type RsvpAuthor =
+  | { userAgent: string | undefined }
+  | {
+      adminId: number;
+      /** Runs in the same transaction as the save. */
+      audit: (connection: PoolConnection) => Promise<void>;
+    };
+
+export type SubmitResult =
+  | { outcome: 'saved' }
+  | { outcome: 'closed'; reason: ClosedReason }
+  /** The invite or party was taken away while the form was open. */
+  | { outcome: 'gone' }
+  /** The RSVP or the form's questions changed while the form was open. */
+  | { outcome: 'changed' }
+  | { outcome: 'invalid'; errors: Record<string, string> };
+
+/** Checks and saves a submitted RSVP form. Admins can save after the deadline. */
+export function submitRsvp(
+  pool: Pool,
+  { id, partyId }: Pick<Invite, 'id' | 'partyId'>,
+  body: FormValues,
+  author: RsvpAuthor,
+): Promise<SubmitResult> {
+  const { version, form, ...submitted } = body;
+  delete submitted['_csrf'];
+  const byGuest = 'userAgent' in author;
+  return inTransaction(pool, async (connection): Promise<SubmitResult> => {
+    const invite = await lockInvite(connection, partyId, id);
+    const party = await findPartyById(connection, partyId);
+    if (!invite || !party || invite.revokedAt !== null) return { outcome: 'gone' };
+    if (byGuest && party.status !== 'active') return { outcome: 'gone' };
+
+    const fields = await listFields(connection, partyId);
+    const previous = await findRsvp(connection, id);
+    const closed = byGuest ? rsvpClosed(party, previous !== null, new Date()) : null;
+    if (closed !== null) return { outcome: 'closed', reason: closed };
+
+    const spec = rsvpFormSpec(party, invite, fields);
+    if (version !== String(previous?.version ?? 0) || form !== formFingerprint(spec)) {
+      return { outcome: 'changed' };
+    }
+    const parsed = parseRsvpForm(spec, submitted, previous);
+    if (!parsed.ok) return { outcome: 'invalid', errors: parsed.errors };
+
+    const rsvpId = await saveRsvp(connection, id, previous, parsed.content);
+    await addHistory(
+      connection,
+      rsvpId,
+      readableRsvp(invite, fields, parsed.content),
+      byGuest ? null : author.adminId,
+    );
+    await markResponded(connection, id);
+    if (byGuest) {
+      const type = previous === null ? 'rsvp_submitted' : 'rsvp_updated';
+      await recordEvent(connection, id, type, author.userAgent);
+    } else {
+      await author.audit(connection);
+    }
+    return { outcome: 'saved' };
+  });
+}
+
+/** Names for everyone an RSVP covers, in its order. */
+export function attendeeNames(
+  invite: Invite,
+  attendees: readonly RsvpContent['attendees'][number][],
+): string[] {
+  const contacts = new Map(invite.members.map(({ contactId, name }) => [contactId, name]));
+  const members = attendees.filter(({ contactId }) => contactId !== null).length;
+  let guests = 0;
+  return attendees.map(({ contactId, name }) => {
+    if (contactId !== null) return contacts.get(contactId) ?? inviteName(invite);
+    const title = plusOneTitle(members, guests++);
+    return name ?? title;
+  });
+}
+
+/** The answers in form order, with the text of their questions. */
+function readableAnswers(fields: readonly RsvpField[], answers: Answers): SnapshotAnswer[] {
+  return fields.flatMap(({ id, label }) => {
+    const answer = answers[id];
+    return answer === undefined ? [] : [{ question: label, answer: formatAnswer(answer) }];
+  });
+}
+
+/** An RSVP as text to show, or to keep in its history. Only the given questions are included. */
+export function readableRsvp(
+  invite: Invite,
+  fields: readonly RsvpField[],
+  content: RsvpContent,
+): RsvpSnapshot {
+  const names = attendeeNames(invite, content.attendees);
+  return {
+    response: content.response,
+    announce: content.announce,
+    message: content.message,
+    answers: readableAnswers(fields, content.answers),
+    attendees: content.attendees.map(({ attending, answers }, index) => ({
+      name: names[index] ?? '',
+      attending,
+      answers: readableAnswers(fields, answers),
+    })),
+  };
+}
+
+/** For example "Yes, 2 people" or "No". */
+export function replyText({ response, attendeeCount }: Rsvp): string {
+  if (response === 'no') return 'No';
+  const people = `${attendeeCount} ${attendeeCount === 1 ? 'person' : 'people'}`;
+  return `${response === 'yes' ? 'Yes' : 'Maybe'}, ${people}`;
+}

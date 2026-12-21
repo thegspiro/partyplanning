@@ -4,7 +4,7 @@ import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { qrPng, qrSvg } from '../../src/invites/qr.ts';
 import { hashToken, inviteLinks, isToken } from '../../src/invites/token.ts';
 
-const links = inviteLinks('https://party.example.com', createSecretBox(randomBytes(32)));
+const links = inviteLinks(new URL('https://party.example.com'), createSecretBox(randomBytes(32)));
 
 test('a new link has 128 random bits and can be shown again', () => {
   const link = links.create();

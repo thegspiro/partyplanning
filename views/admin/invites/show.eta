@@ -1,0 +1,84 @@
+<% layout('/admin/layout', it) %>
+<%
+const { invite, party } = it;
+const guests = '/admin/parties/' + party.slug + '/guests';
+const path = guests + '/' + invite.id;
+const open = !party.archivedAt;
+const field = (name, label, options) => include('/admin/field', { name, label, value: it.values[name], error: it.errors[name], ...options });
+%>
+<p><a href="<%= guests %>">Back to guests of <%= party.title %></a></p>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<p>
+<% invite.members.forEach((member, index) => { %>
+  <%= index > 0 ? '· ' : '' %><a href="/admin/contacts/<%= member.contactId %>"><%= member.name %></a>
+<% }); %>
+</p>
+
+<h2>Invite link</h2>
+<% if (it.url) { %>
+<div class="field">
+  <label for="link">Personal link</label>
+  <p class="hint" id="link-hint">Anyone with this link can see the party and reply for this guest.<%= party.status === 'draft' ? ' It works once the party is turned on.' : '' %></p>
+  <input id="link" type="text" readonly value="<%= it.url %>" aria-describedby="link-hint">
+</div>
+<img class="qr" src="<%= path %>/qr.svg" alt="QR code of this link" width="200" height="200">
+<p><a href="<%= path %>/qr.png" download>Download as PNG</a> · <a href="<%= path %>/qr.svg" download>Download as SVG</a></p>
+<% } else { %>
+<p class="notice"><%= invite.revokedAt ? 'This invite is revoked. Its link does not work.' : 'This link cannot be read, because the encryption key has changed. Make a new link to replace it.' %></p>
+<% } %>
+<% if (open) { %>
+<div class="actions">
+  <form method="post" action="<%= path %>/new-link">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <button class="button-secondary" type="submit"><%= invite.revokedAt ? 'Invite again with a new link' : 'Replace with a new link' %></button>
+  </form>
+<% if (!invite.revokedAt) { %>
+  <form method="post" action="<%= path %>/revoke">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <button class="button-danger" type="submit">Revoke invite</button>
+  </form>
+<% } %>
+<% if (invite.members.length > 1 && !it.rsvp && !invite.revokedAt) { %>
+  <form method="post" action="<%= path %>/split">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <button class="button-secondary" type="submit">Split into one invite each</button>
+  </form>
+<% } %>
+</div>
+
+<h2>Settings</h2>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% if (invite.kind === 'household') { %>
+<%~ field('household_name', 'Household name (optional)', { max: 200 }) %>
+<% } %>
+<%~ field('plus_ones', 'Plus-ones allowed', { type: 'number', hint: 'Leave blank to use the party’s number, ' + party.defaultPlusOnes + '. At most ' + it.maxPlusOnes + '.' }) %>
+<%~ field('personal_message', 'Personal message (optional)', { rows: 3, max: 2000, hint: 'Only this guest sees it, at the top of the party page.' }) %>
+  <button type="submit">Save settings</button>
+</form>
+<% } %>
+
+<h2>RSVP</h2>
+<% if (it.rsvp) { %>
+<%~ include('/rsvp/summary', { rsvp: it.rsvp }) %>
+<% } else { %>
+<p>No reply yet.</p>
+<% } %>
+<% if (open && !invite.revokedAt) { %>
+<p><a class="button button-secondary" href="<%= path %>/rsvp"><%= it.rsvp ? 'Change RSVP' : 'Reply for them' %></a></p>
+<% } %>
+<% for (const version of it.earlier) { %>
+<details class="note">
+  <summary>Earlier version, saved <%= version.when %> by <%= version.by %></summary>
+<%~ include('/rsvp/summary', { rsvp: version.snapshot }) %>
+</details>
+<% } %>
+
+<h2>Timeline</h2>
+<ul>
+<% for (const event of it.timeline) { %>
+  <li><%= event.text %> <span class="muted"><%= event.when %></span></li>
+<% } %>
+</ul>

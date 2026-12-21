@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
 import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
 
 type Database = Pool | Connection;
@@ -85,24 +86,40 @@ export async function findParty(database: Database, slug: string): Promise<Party
   return rows[0] ? toParty(rows[0]) : null;
 }
 
-/** Saves a draft and returns its slug. */
+/** For guests, whose invite says which party it is for. */
+export async function findPartyById(database: Database, id: number): Promise<Party | null> {
+  const [rows] = await database.execute<RowDataPacket[]>(`${SELECT_PARTY} WHERE id = ?`, [id]);
+  return rows[0] ? toParty(rows[0]) : null;
+}
+
+/** Saves a draft with the usual RSVP questions and returns its slug. */
 export async function createParty(
   database: Database,
   details: PartyDetails,
   adminId: number,
 ): Promise<string> {
+  const { id, slug } = await insertParty(database, details, adminId);
+  await addBuiltinFields(database, id);
+  return slug;
+}
+
+async function insertParty(
+  database: Database,
+  details: PartyDetails,
+  adminId: number,
+): Promise<{ id: number; slug: string }> {
   const base = slugify(details.title);
   for (let number = 1; ; number += 1) {
     const slug = number === 1 ? base : `${base}-${number}`;
     try {
-      await database.execute(
+      const [result] = await database.execute<ResultSetHeader>(
         `INSERT INTO parties
            (slug, ics_uid, created_by, created_at, updated_at,
             ${DETAIL_FIELDS.map((field) => DETAIL_COLUMNS[field]).join(', ')})
          VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
         [slug, randomUUID(), adminId, ...detailValues(details)],
       );
-      return slug;
+      return { id: result.insertId, slug };
     } catch (error) {
       // Only the slug can be taken: the id is generated and ics_uid has no unique key.
       if ((error as { code?: unknown }).code !== 'ER_DUP_ENTRY') throw error;
@@ -166,13 +183,16 @@ function copyTitle(title: string): string {
   return `${start.replace(/[\uD800-\uDBFF]$/, '')}${COPY_SUFFIX}`;
 }
 
-/** Copies a party's settings into a new draft and returns its slug. RSVPs start open. */
+/**
+ * Copies a party's settings and RSVP questions into a new draft and returns its slug. RSVPs
+ * start open.
+ */
 export async function duplicateParty(
   database: Database,
   party: Party,
   adminId: number,
 ): Promise<string> {
-  return createParty(
+  const copy = await insertParty(
     database,
     {
       ...party,
@@ -182,6 +202,8 @@ export async function duplicateParty(
     },
     adminId,
   );
+  await copyFields(database, party.id, copy.id);
+  return copy.slug;
 }
 
 /** Newest first. */
