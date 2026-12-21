@@ -1,0 +1,232 @@
+import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
+
+type Database = Pool | Connection;
+
+export interface PartyNote {
+  id: number;
+  adminId: number;
+  body: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const MAX_TITLE_LENGTH = 200;
+const COPY_SUFFIX = ' (copy)';
+
+/** Column for each field an admin fills in, in one place so reads and writes agree. */
+const DETAIL_COLUMNS = {
+  title: 'title',
+  descriptionMd: 'description_md',
+  startsAt: 'starts_at',
+  endsAt: 'ends_at',
+  timezone: 'timezone',
+  venueName: 'venue_name',
+  address: 'address',
+  mapUrlOverride: 'map_url_override',
+  rsvpDeadlineAt: 'rsvp_deadline_at',
+  rsvpLocked: 'rsvp_locked',
+  allowRsvpEdits: 'allow_rsvp_edits',
+  defaultPlusOnes: 'default_plus_ones',
+  plusOneNames: 'plus_one_names',
+  guestListVisibility: 'guest_list_visibility',
+} as const satisfies Record<keyof PartyDetails, string>;
+
+const DETAIL_FIELDS = Object.keys(DETAIL_COLUMNS) as (keyof PartyDetails)[];
+
+/** A change to any of these must reach calendars that already hold the event. */
+const CALENDAR_FIELDS = [
+  'title',
+  'descriptionMd',
+  'startsAt',
+  'endsAt',
+  'timezone',
+  'venueName',
+  'address',
+] as const satisfies (keyof PartyDetails)[];
+
+const SELECT_PARTY = `
+  SELECT id, slug, status, ics_sequence AS icsSequence, updated_at AS updatedAt,
+         archived_at AS archivedAt,
+         ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
+    FROM parties`;
+
+/** Later than the stored time even within one millisecond, because edits compare it. */
+const NEXT_UPDATED_AT = 'GREATEST(UTC_TIMESTAMP(3), updated_at + INTERVAL 1000 MICROSECOND)';
+
+function toParty(row: RowDataPacket): Party {
+  return {
+    ...(row as unknown as Party),
+    rsvpLocked: Boolean(row['rsvpLocked']),
+    allowRsvpEdits: Boolean(row['allowRsvpEdits']),
+  };
+}
+
+function detailValues(details: PartyDetails) {
+  return DETAIL_FIELDS.map((field) => details[field]);
+}
+
+/** Newest event first. */
+export async function listParties(
+  database: Database,
+  { archived }: { archived: boolean },
+): Promise<Party[]> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `${SELECT_PARTY} WHERE (archived_at IS NOT NULL) = ? ORDER BY starts_at DESC, id DESC`,
+    [archived],
+  );
+  return rows.map(toParty);
+}
+
+export async function findParty(database: Database, slug: string): Promise<Party | null> {
+  const [rows] = await database.execute<RowDataPacket[]>(`${SELECT_PARTY} WHERE slug = ?`, [slug]);
+  return rows[0] ? toParty(rows[0]) : null;
+}
+
+/** Saves a draft and returns its slug. */
+export async function createParty(
+  database: Database,
+  details: PartyDetails,
+  adminId: number,
+): Promise<string> {
+  const base = slugify(details.title);
+  for (let number = 1; ; number += 1) {
+    const slug = number === 1 ? base : `${base}-${number}`;
+    try {
+      await database.execute(
+        `INSERT INTO parties
+           (slug, created_by, created_at, updated_at,
+            ${DETAIL_FIELDS.map((field) => DETAIL_COLUMNS[field]).join(', ')})
+         VALUES (?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
+        [slug, adminId, ...detailValues(details)],
+      );
+      return slug;
+    } catch (error) {
+      // slug is the table's only unique column besides the generated id.
+      if ((error as { code?: unknown }).code !== 'ER_DUP_ENTRY') throw error;
+    }
+  }
+}
+
+/** Returns false, changing nothing, if the party was changed since `party` was read. */
+export async function updateParty(
+  database: Database,
+  party: Party,
+  details: PartyDetails,
+): Promise<boolean> {
+  const calendarChanged = CALENDAR_FIELDS.some(
+    (field) => details[field]?.valueOf() !== party[field]?.valueOf(),
+  );
+  const [result] = await database.execute<ResultSetHeader>(
+    `UPDATE parties
+        SET ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} = ?`).join(', ')},
+            ics_sequence = ics_sequence + ?, updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
+    [...detailValues(details), calendarChanged ? 1 : 0, party.id, party.updatedAt],
+  );
+  return result.affectedRows === 1;
+}
+
+/** Returns false for an archived party. */
+export async function setPartyStatus(
+  database: Database,
+  id: number,
+  status: PartyStatus,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    `UPDATE parties SET status = ?, updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND archived_at IS NULL`,
+    [status, id],
+  );
+  return result.affectedRows === 1;
+}
+
+/** Returns false if nothing changed. An active party cannot be archived: guests can see it. */
+export async function setPartyArchived(
+  database: Database,
+  id: number,
+  archived: boolean,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    archived
+      ? `UPDATE parties SET archived_at = UTC_TIMESTAMP(3), updated_at = ${NEXT_UPDATED_AT}
+          WHERE id = ? AND archived_at IS NULL AND status <> 'active'`
+      : `UPDATE parties SET archived_at = NULL, updated_at = ${NEXT_UPDATED_AT}
+          WHERE id = ? AND archived_at IS NOT NULL`,
+    [id],
+  );
+  return result.affectedRows === 1;
+}
+
+function copyTitle(title: string): string {
+  // Cutting can leave half of an emoji behind, which MySQL would refuse or garble.
+  const start = title.slice(0, MAX_TITLE_LENGTH - COPY_SUFFIX.length);
+  return `${start.replace(/[\uD800-\uDBFF]$/, '')}${COPY_SUFFIX}`;
+}
+
+/** Copies a party's settings into a new draft and returns its slug. RSVPs start open. */
+export async function duplicateParty(
+  database: Database,
+  party: Party,
+  adminId: number,
+): Promise<string> {
+  return createParty(
+    database,
+    {
+      ...party,
+      title: copyTitle(party.title),
+      rsvpDeadlineAt: null,
+      rsvpLocked: false,
+    },
+    adminId,
+  );
+}
+
+/** Newest first. */
+export async function listNotes(database: Database, partyId: number): Promise<PartyNote[]> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT id, admin_id AS adminId, body, created_at AS createdAt, updated_at AS updatedAt
+       FROM party_admin_notes WHERE party_id = ? ORDER BY id DESC`,
+    [partyId],
+  );
+  return rows as unknown as PartyNote[];
+}
+
+export async function addNote(
+  database: Database,
+  partyId: number,
+  adminId: number,
+  body: string,
+): Promise<void> {
+  await database.execute(
+    `INSERT INTO party_admin_notes (party_id, admin_id, body, created_at, updated_at)
+     VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+    [partyId, adminId, body],
+  );
+}
+
+export async function updateNote(
+  database: Database,
+  partyId: number,
+  noteId: number,
+  body: string,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    `UPDATE party_admin_notes SET body = ?, updated_at = UTC_TIMESTAMP(3)
+      WHERE id = ? AND party_id = ?`,
+    [body, noteId, partyId],
+  );
+  return result.affectedRows === 1;
+}
+
+export async function deleteNote(
+  database: Database,
+  partyId: number,
+  noteId: number,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    'DELETE FROM party_admin_notes WHERE id = ? AND party_id = ?',
+    [noteId, partyId],
+  );
+  return result.affectedRows === 1;
+}

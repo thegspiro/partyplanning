@@ -1,0 +1,30 @@
+<% layout('/guest/layout', it) %>
+<h1><%= it.title %></h1>
+<section aria-labelledby="when">
+  <h2 id="when">When</h2>
+  <p>
+    <strong><%= it.when.date %></strong><br>
+    <%= it.when.time %>
+  </p>
+  <p><a class="button" href="<%= it.calendarUrl %>">Add to calendar</a></p>
+</section>
+<% if (it.venueName || it.address || it.mapUrl) { %>
+<section aria-labelledby="where">
+  <h2 id="where">Where</h2>
+<% if (it.venueName) { %>
+  <p><strong><%= it.venueName %></strong></p>
+<% } %>
+<% if (it.address) { %>
+  <p class="address"><%= it.address %></p>
+<% } %>
+<% if (it.mapUrl) { %>
+  <p><a class="button" href="<%= it.mapUrl %>">Open map</a></p>
+<% } %>
+</section>
+<% } %>
+<% if (it.descriptionHtml) { %>
+<section class="description" aria-labelledby="about">
+  <h2 id="about">About the party</h2>
+  <%~ it.descriptionHtml %>
+</section>
+<% } %>

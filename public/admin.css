@@ -233,3 +233,37 @@ td {
 .muted {
   color: var(--muted);
 }
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) 1fr;
+  gap: 0.4rem 1.5rem;
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.field > .checkbox {
+  font-weight: 400;
+}
+
+.note {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.note p {
+  margin: 0 0 0.35rem;
+}
+
+.note-body {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

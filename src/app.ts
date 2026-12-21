@@ -1,6 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { adminArea, type AdminOptions } from './admin/area.ts';
+import { guestPages } from './guest/pages.ts';
 import { ASSETS_DIR } from './paths.ts';
 import type { ReadinessCheck } from './readiness.ts';
 
@@ -40,6 +41,7 @@ export function buildApp({ logger, checkReadiness, admin }: AppOptions): Fastify
   });
 
   void app.register(fastifyStatic, { root: ASSETS_DIR, prefix: '/assets/', index: false });
+  void app.register(guestPages);
   if (admin) void app.register(adminArea, { ...admin, prefix: '/admin' });
 
   return app;

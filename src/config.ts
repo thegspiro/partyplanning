@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { isTimeZone } from './party-time.ts';
 
 export interface DatabaseConfig {
   host: string;
@@ -12,6 +13,8 @@ export interface DatabaseConfig {
 export interface Config {
   port: number;
   logLevel: LogLevel;
+  /** Time zone a new party starts with. */
+  defaultTimezone: string;
   db: DatabaseConfig;
 }
 
@@ -37,6 +40,10 @@ const schema = z.object({
   LOG_LEVEL: z
     .enum(LOG_LEVELS, { error: `must be one of ${LOG_LEVELS.join(', ')}` })
     .default('info'),
+  APP_TIMEZONE_DEFAULT: z
+    .string()
+    .refine(isTimeZone, 'must be an IANA time zone such as America/New_York')
+    .default('America/New_York'),
   DB_HOST: required,
   DB_PORT: port,
   DB_NAME: required,
@@ -84,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     port: parsed.APP_PORT,
     logLevel: parsed.LOG_LEVEL,
+    defaultTimezone: parsed.APP_TIMEZONE_DEFAULT,
     db: {
       host: parsed.DB_HOST,
       port: parsed.DB_PORT,
