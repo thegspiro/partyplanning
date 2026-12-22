@@ -16,19 +16,21 @@ import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
+import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
+import { createOutbox } from '../../src/email/outbox.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { photoPages } from '../../src/photos/admin-pages.ts';
 import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createTestDatabase } from '../integration/database.ts';
-import { ADMIN, INVITER } from './admin.ts';
+import { ADMIN, INVITER, THANKER } from './admin.ts';
 
 // Serves the real app on a new database, which is dropped when Playwright stops it.
 const port = Number(process.argv[2]);
 const database = await createTestDatabase();
 const connection = await mysql.createConnection(connectionOptions(database.config));
 await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
-for (const { email, name, password } of [ADMIN, INVITER]) {
+for (const { email, name, password } of [ADMIN, INVITER, THANKER]) {
   await createAdmin(connection, {
     email,
     displayName: name,
@@ -64,6 +66,7 @@ const app = buildApp({
       foodPages(pool),
       responsePages(pool),
       attendancePages(pool),
+      thankYouPages(pool, createOutbox({ secrets, enabled: true })),
       contactPages(pool),
       tagPages(pool),
     ],

@@ -14,7 +14,7 @@ import { listNotes } from './notes.ts';
 type Database = Pool | Connection;
 
 /** Whether an invite's guests were there, as far as anyone recorded. */
-export type Presence = 'came' | 'said_yes' | 'absent';
+export type Presence = 'came' | 'said_yes' | 'unmarked' | 'absent';
 
 export interface ThankYou extends Guest {
   presence: Presence;
@@ -39,7 +39,7 @@ function counts({ status }: EmailMessage): boolean {
 }
 
 function presence(guest: Guest): Presence {
-  if (guest.came === null) return expected(guest) > 0 ? 'said_yes' : 'absent';
+  if (guest.came === null) return expected(guest) > 0 ? 'said_yes' : 'unmarked';
   return guest.came > 0 ? 'came' : 'absent';
 }
 

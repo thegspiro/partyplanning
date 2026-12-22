@@ -3,7 +3,7 @@
 const { party, guests } = it;
 const path = '/admin/parties/' + party.slug;
 const open = !party.archivedAt;
-const presences = { came: 'Came', said_yes: 'Said yes, attendance not marked', absent: 'Did not come' };
+const presences = { came: 'Came', said_yes: 'Said yes, attendance not marked', unmarked: 'Attendance not marked', absent: 'Did not come' };
 const field = (name, label, options) => include('/admin/field', { name, label, value: it.values[name], error: it.errors[name], ...options });
 %>
 <p class="muted"><%= party.title %></p>

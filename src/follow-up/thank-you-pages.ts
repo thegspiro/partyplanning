@@ -28,6 +28,7 @@ import {
   listThankYous,
   reviewFingerprint,
   sendThankYous,
+  type Presence,
   type ThankYou,
   type ThankYous,
 } from './thank-you.ts';
@@ -42,6 +43,9 @@ const templateForm = z.strictObject({
   body: z.string().transform(cleanText),
 });
 const noteForm = z.strictObject({ body: z.string().transform(cleanText) });
+
+/** Who comes first in the list of guests. */
+const ORDER: readonly Presence[] = ['came', 'said_yes', 'unmarked', 'absent'];
 
 const NOTICES = {
   template: 'The message for everyone is saved.',
@@ -155,7 +159,7 @@ function registerRoutes(
             submitted.checked?.includes(guest.invite.id) ??
             (guest.presence === 'came' || (!marked && guest.presence === 'said_yes')),
         }))
-        .sort((a, b) => Number(a.presence === 'absent') - Number(b.presence === 'absent')),
+        .sort((a, b) => ORDER.indexOf(a.presence) - ORDER.indexOf(b.presence)),
     });
   }
 
