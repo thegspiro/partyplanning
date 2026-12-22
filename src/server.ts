@@ -48,6 +48,7 @@ async function main(): Promise<void> {
     outbox,
     from: config.email?.from ?? null,
     dailyLimit: config.email?.dailyLimit ?? 0,
+    photos,
   };
   const app = buildApp({
     logger: { level: config.logLevel, serializers: logSerializers },
@@ -63,7 +64,7 @@ async function main(): Promise<void> {
         partyPages(pool, config.defaultTimezone, photos ?? undefined),
         ...(photos ? [photoPages(pool, photos)] : []),
         invitePages(pool, links),
-        linkPages(pool, links),
+        linkPages(pool, links, photos),
         fieldPages(pool),
         foodPages(pool),
         responsePages(pool),
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
       outbox,
+      photos,
     }),
     emailTracking: emailTracking(pool, config.trustedProxies),
   });
@@ -91,6 +93,7 @@ async function main(): Promise<void> {
       pool,
       mailer,
       links,
+      photos,
       secrets,
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,

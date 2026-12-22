@@ -100,6 +100,7 @@ const EVENT_TEXTS = {
   rsvp_submitted: 'Sent an RSVP',
   rsvp_updated: 'Changed the RSVP',
   email_opened: 'Probably opened an email',
+  gallery_link_clicked: 'Opened the photos',
 } as const;
 
 interface PartyRoute {

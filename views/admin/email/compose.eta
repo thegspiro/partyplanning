@@ -82,8 +82,10 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <% if (preview.email && !it.automatic) { %>
 <% if (!it.enabled) { %>
 <p class="notice">Email is not set up yet, so this cannot be sent. <a href="/admin/email">See what is needed</a>.</p>
-<% } else if (party.status !== 'active') { %>
-<p class="notice">The party has to be on before you can send this.</p>
+<% } else if (it.needsGallery) { %>
+<p class="notice">This party has no photo gallery yet, so this cannot be sent. <a href="/admin/parties/<%= party.slug %>/photos">See its photos page</a>.</p>
+<% } else if (!it.sendable) { %>
+<p class="notice"><%= it.draft.kind === 'photos' ? 'Turn the party on or end it before you send this.' : 'The party has to be on before you can send this.' %></p>
 <% } else { %>
 <form class="actions" method="post" action="<%= path %>/send">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">

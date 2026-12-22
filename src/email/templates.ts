@@ -1,5 +1,5 @@
 import type { Connection, Pool, RowDataPacket } from 'mysql2/promise';
-import { VARIABLES, unknownVariables, usesVariable, type EmailTemplate } from './render.ts';
+import { LINKS, VARIABLES, unknownVariables, usesVariable, type EmailTemplate } from './render.ts';
 
 type Database = Pool | Connection;
 
@@ -89,12 +89,19 @@ Thank you for coming to {{party_title}}. It was lovely to have you there.`,
       subject: 'Photos from {{party_title}}',
       bodyMd: `Hi {{guest_first_name}},
 
-The photos from {{party_title}} are ready.`,
+The photos from **{{party_title}}** are ready. You can add your own too.
+
+[See the photos]({{photos_link}})
+
+This link is just for you, so please don’t forward it.`,
     },
   },
 } as const satisfies Record<string, { label: string; template: EmailTemplate }>;
 
 export type GuestEmailKind = keyof typeof GUEST_EMAILS;
+
+/** Everything else is about a party that is still to come. */
+export const AFTER_THE_PARTY: ReadonlySet<GuestEmailKind> = new Set(['thank_you', 'photos']);
 
 /** Messages that admins send from their own phone. Keep in step with migration 0065. */
 export const GUEST_TEXTS = {
@@ -159,8 +166,8 @@ export function templateErrors({
   };
   check('subject', subject, MAX_SUBJECT_LENGTH);
   check('bodyMd', bodyMd, MAX_BODY_LENGTH);
-  // Subjects are stored and shown readable, and the link works like a password.
-  if (usesVariable(subject, 'invite_link')) {
+  // Subjects are stored and shown readable.
+  if ([...LINKS].some((name) => usesVariable(subject, name))) {
     errors.subject ??= 'The personal link cannot go in the subject.';
   }
   return errors;

@@ -67,7 +67,35 @@ test('an admin previews an invitation, sends it, and copies a link to send elsew
   await page.getByRole('button', { name: 'Mark as sent' }).click();
   await expect(page.getByRole('button', { name: 'Mark as not sent' })).toBeVisible();
 
-  await page.goto('/admin/email');
-  await expect(page.getByText('1 of at most 400')).toBeVisible();
+  // Once the party is over, the photos are what is left to tell guests about.
+  const link = await page.evaluate<string>('navigator.clipboard.readText()');
+  const inviteUrl = /http\S+$/.exec(link)?.[0] ?? '';
+  await page.getByLabel('Party').getByRole('link', { name: 'Overview' }).click();
+  await page.getByRole('link', { name: 'Manage photos' }).click();
+  await page.getByLabel('Identifier').fill('a'.repeat(32));
+  await page.getByLabel('Secret key').fill('gallery-key');
+  await page.getByRole('button', { name: 'Use this gallery' }).click();
+  await page.getByRole('link', { name: 'Back to the party' }).click();
+  await page.getByRole('button', { name: 'End party' }).click();
+  await page.getByLabel('Party').getByRole('link', { name: 'Email' }).click();
+  await page.getByRole('link', { name: 'Photos' }).click();
+  await page.getByLabel('Every guest').check();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByRole('link', { name: 'See the photos' })).toBeVisible();
+  await expectUsable(page);
+  await page.getByRole('button', { name: 'Send to 1 person' }).click();
+  await expect(page.getByText('Your emails are on their way')).toBeVisible();
+  await page.goto(inviteUrl);
+  await expect(page.getByRole('heading', { name: 'This event has ended' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'See the photos' })).toHaveAttribute(
+    'href',
+    `${new URL(inviteUrl).pathname}/photos`,
+  );
+  await expectUsable(page);
+
+  await expect(async () => {
+    await page.goto('/admin/email');
+    await expect(page.getByText('2 of at most 400')).toBeVisible();
+  }).toPass();
   await expectUsable(page);
 });

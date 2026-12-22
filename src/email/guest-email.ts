@@ -20,6 +20,8 @@ export interface GuestEmailRecipient {
   member: Pick<InviteMember, 'name' | 'firstName'>;
   /** Whether the invite's reply so far is yes, which can reveal the address. */
   saidYes: boolean;
+  /** Whether the party has a photo gallery. */
+  hasPhotos: boolean;
   rsvp?: Pick<Rsvp, 'response' | 'attendeeCount'> | null;
 }
 
@@ -34,7 +36,7 @@ export function renderGuestEmail(
 
 /** What the {{variables}} stand for in a message to one guest. */
 export function guestValues(
-  { party, invite, member, saidYes, rsvp }: GuestEmailRecipient,
+  { party, invite, member, saidYes, hasPhotos, rsvp }: GuestEmailRecipient,
   link: string,
 ): VariableValues {
   const when = formatPartyTime(party.startsAt, party.endsAt, party.timezone);
@@ -47,6 +49,7 @@ export function guestValues(
     venue: party.venueName,
     address: partyForGuest(party, saidYes).address,
     invite_link: link,
+    photos_link: hasPhotos ? `${link}/photos` : null,
     rsvp_deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
     rsvp_reply: rsvp ? replyText(rsvp, replyLabels(party)) : null,
     personal_message: invite.personalMessage,

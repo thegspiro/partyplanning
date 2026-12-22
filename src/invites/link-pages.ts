@@ -20,6 +20,7 @@ import { cleanText, idText, parseForm, parseQuery } from '../http/forms.ts';
 import { requireOpenParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
+import type { PhotoGalleries } from '../photos/galleries.ts';
 import { listRsvps } from '../rsvp/repository.ts';
 import { inviteName, isHeld, listInvites, type Invite } from './repository.ts';
 import { inviteService } from './service.ts';
@@ -50,12 +51,16 @@ interface InviteRoute {
 }
 
 /** Messages with each guest's link, for admins to send from their own phone or chat app. */
-export function linkPages(pool: Pool, links: InviteLinks): AdminPages {
+export function linkPages(
+  pool: Pool,
+  links: InviteLinks,
+  photos: PhotoGalleries | null,
+): AdminPages {
   return {
     path: '/parties',
     navLabel: null,
     register: (app, auth) => {
-      registerRoutes(app, auth, pool, links);
+      registerRoutes(app, auth, pool, links, photos);
     },
   };
 }
@@ -65,6 +70,7 @@ function registerRoutes(
   auth: AdminAuth,
   pool: Pool,
   links: InviteLinks,
+  photos: PhotoGalleries | null,
 ): void {
   const service = inviteService(pool, links, auth.recordAudit);
   type View = z.output<typeof backForm>;
@@ -107,6 +113,7 @@ function registerRoutes(
     if (only !== '' && shown.length === 0) {
       throw new RequestError(404, 'This invite does not exist, or its link does not work.');
     }
+    const hasPhotos = (await photos?.isReady(pool, party.id)) ?? false;
     const kind: GuestTextKind = show === 'waiting' ? 'text_reminder' : 'text_invite';
     const { bodyMd: saved } = await findTemplate(pool, party.id, kind);
 
@@ -146,6 +153,7 @@ function registerRoutes(
                       invite.members.map(({ firstName }) => firstName),
                     ),
                   },
+                  hasPhotos,
                   saidYes: replies.get(invite.id)?.response === 'yes',
                   rsvp: replies.get(invite.id) ?? null,
                 },
