@@ -20,6 +20,7 @@ function field(id: number, key: string, changes: Partial<RsvpField> = {}): RsvpF
     options: {},
     required: false,
     scope: 'each_attendee',
+    purpose: 'question',
     isBuiltin: false,
     isHidden: false,
     ...changes,

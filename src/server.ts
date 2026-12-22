@@ -12,6 +12,7 @@ import { inviteGuestPages } from './invites/guest-pages.ts';
 import { inviteLinks } from './invites/token.ts';
 import { createSecretBox } from './crypto/secret-box.ts';
 import { fieldPages } from './rsvp/field-pages.ts';
+import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
 import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
         partyPages(pool, config.defaultTimezone),
         invitePages(pool, inviteLinks(config.baseUrl, createSecretBox(config.encryptionKey))),
         fieldPages(pool),
+        foodPages(pool),
         responsePages(pool),
         contactPages(pool),
         tagPages(pool),

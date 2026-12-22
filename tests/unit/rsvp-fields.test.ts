@@ -19,6 +19,7 @@ function ask(type: FieldType, submitted: unknown, options: FieldOptions = {}, re
     options,
     required,
     scope: 'invite',
+    purpose: 'question',
     isBuiltin: false,
     isHidden: false,
   };

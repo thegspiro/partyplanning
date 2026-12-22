@@ -21,6 +21,7 @@ import {
 } from '../../src/parties/repository.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { fieldPages } from '../../src/rsvp/field-pages.ts';
+import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { findRsvp, listFields, listHistory } from '../../src/rsvp/repository.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { Browser } from '../support/browser.ts';
@@ -54,7 +55,10 @@ beforeEach(() => {
   app = buildApp({
     logger: false,
     checkReadiness: () => Promise.resolve({ ready: true }),
-    admin: { auth, pages: [invitePages(pool, links), fieldPages(pool), responsePages(pool)] },
+    admin: {
+      auth,
+      pages: [invitePages(pool, links), fieldPages(pool), foodPages(pool), responsePages(pool)],
+    },
     inviteGuestPages: inviteGuestPages({
       pool,
       baseUrl: new URL(ORIGIN),
@@ -650,6 +654,139 @@ describe('the replies a party offers', () => {
   });
 });
 
+describe('food', () => {
+  const addCourse = (target: Party, name: string, choices: string, ask = true) =>
+    post(`${target.slug}/food/courses`, [
+      ['name', name],
+      ['choices', choices],
+      ['kids', ''],
+      ...(ask ? [['ask', 'on'] as [string, string]] : []),
+      ['required', 'on'],
+    ]);
+  const setFood = (target: Party, ...fields: [string, string][]) =>
+    post(`${target.slug}/food`, fields);
+
+  test('guests choose where there is a choice, and read the rest of the menu', async () => {
+    const target = await party();
+    await setFood(target, ['servingStyle', 'plated']);
+    await addCourse(target, 'Main', 'Salmon');
+    await addCourse(target, 'Dessert', 'Cake\nSorbet');
+    await addCourse(target, 'Drinks', 'Wine\nWater', false);
+    await addCourse(target, 'Starter', '');
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const page = (await browser.get(`${pathOf(ana)}/party`)).body;
+    for (const text of ['A plated meal.', 'Salmon', 'Sorbet', 'Wine']) expect(page).toContain(text);
+    expect(page).not.toContain('Starter');
+
+    const form = (await browser.get(`${pathOf(ana)}/rsvp`)).body;
+    expect(form).toContain('Dessert');
+    expect(form).not.toMatch(/Main|Drinks|Starter/);
+    // Food comes before the other questions.
+    expect(form.indexOf('Dessert')).toBeLessThan(form.indexOf('Food allergies'));
+
+    const fields = await listFields(pool, target.id);
+    const dessert = fields.find(({ label }) => label === 'Dessert');
+    if (!dessert) throw new Error('no course');
+    expect((await reply(browser, pathOf(ana), { response: 'yes' })).statusCode).toBe(422);
+    await reply(browser, pathOf(ana), { response: 'yes', [`q_${dessert.key}_m1`]: 'Sorbet' });
+    expect((await admin(`${target.slug}/responses`)).body).toContain('<strong>Sorbet</strong>: 1');
+    const csv = (await admin(`${target.slug}/responses.csv`)).body;
+    expect(csv).toContain('Dessert');
+    expect(csv).not.toMatch(/Main|Drinks/);
+
+    // Once chosen from, a course cannot be removed; others can.
+    const courses = `${target.slug}/food/courses`;
+    expect((await post(`${courses}/${dessert.key}/remove`)).statusCode).toBe(409);
+    const drinks = fields.find(({ label }) => label === 'Drinks');
+    expect((await post(`${courses}/${drinks?.key ?? ''}/remove`)).statusCode).toBe(303);
+    expect((await admin(`${target.slug}/food`)).body).not.toContain('Drinks</strong>');
+
+    // Taking an option away keeps the guest's choice in the totals.
+    await post(`${courses}/${dessert.key}`, [
+      ['name', 'Dessert'],
+      ['choices', 'Cake\nFruit'],
+      ['kids', ''],
+      ['ask', 'on'],
+    ]);
+    expect((await admin(`${target.slug}/responses`)).body).toMatch(
+      /Sorbet<\/strong>: 1 \(no longer offered\)/,
+    );
+  });
+
+  test('courses and questions are ordered and edited apart', async () => {
+    const target = await party();
+    await addCourse(target, 'Main', 'A\nB');
+    await addCourse(target, 'Dessert', 'C\nD');
+    const labels = async () => (await listFields(pool, target.id)).map(({ label }) => label);
+    const [, dessert, dietary] = await listFields(pool, target.id);
+    await post(`${target.slug}/food/courses/${dessert?.key ?? ''}/up`);
+    await post(`${target.slug}/fields/${dietary?.key ?? ''}/down`);
+    expect(await labels()).toEqual([
+      'Dessert',
+      'Main',
+      'Accessibility needs',
+      'Food allergies or dietary needs',
+    ]);
+    expect((await admin(`${target.slug}/fields`)).body).not.toContain('Dessert');
+    expect((await admin(`${target.slug}/fields/${dessert?.key ?? ''}`)).statusCode).toBe(404);
+    expect((await admin(`${target.slug}/food/courses/dietary`)).statusCode).toBe(404);
+  });
+
+  test('the potluck list is shown only when allowed, with names only where guests agreed', async () => {
+    const target = await party({ guestListVisibility: 'opted_in_names' });
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('no invites');
+    const browser = new Browser(app, ORIGIN);
+    expect((await browser.get(`${pathOf(ana)}/rsvp`)).body).not.toContain('What are you bringing?');
+
+    await setFood(target, ['servingStyle', 'potluck'], ['askPotluck', 'on']);
+    expect((await browser.get(`${pathOf(ana)}/rsvp`)).body).not.toContain('Other guests can see');
+    await reply(browser, pathOf(ana), {
+      response: 'yes',
+      q_bringing: 'Lemon <tart>',
+      announce: 'on',
+    });
+    await reply(browser, pathOf(ben), { response: 'yes', q_bringing: 'Secret salad' });
+    const page = async () => (await browser.get(`${pathOf(ben)}/party`)).body;
+    expect(await page()).not.toContain('Lemon');
+
+    await setFood(target, ['servingStyle', 'potluck'], ['askPotluck', 'on'], ['showPotluck', 'on']);
+    expect((await browser.get(`${pathOf(ana)}/rsvp`)).body).toContain('Other guests can see');
+    expect(await page()).toMatch(/Lemon &lt;tart&gt; <span class="muted">\(Ana\)/);
+    expect(await page()).toMatch(/<li>Secret salad<\/li>/);
+
+    await reply(browser, pathOf(ana), { response: 'no' });
+    expect(await page()).not.toContain('Lemon');
+    await setFood(target, ['servingStyle', ''], ['showPotluck', 'on']);
+    expect(await page()).not.toContain('Secret salad');
+  });
+
+  test('a copied party has the same menu and settings', async () => {
+    const target = await party();
+    await setFood(target, ['servingStyle', 'mixed'], ['askPotluck', 'on'], ['showPotluck', 'on']);
+    await addCourse(target, 'Main', 'A\nB');
+    const copy = await reload(await duplicateParty(pool, await reload(target.slug), TEST_ADMIN.id));
+    expect(copy).toMatchObject({ servingStyle: 'mixed', showPotluck: true });
+    const shape = async ({ id }: Party) =>
+      (await listFields(pool, id)).map(({ label, purpose, options, isHidden }) => ({
+        label,
+        purpose,
+        options,
+        isHidden,
+      }));
+    expect(await shape(copy)).toEqual(await shape(target));
+  });
+
+  test('a wrong serving style or course is refused', async () => {
+    const target = await party();
+    expect((await setFood(target, ['servingStyle', 'thrown'])).statusCode).toBe(422);
+    const response = await addCourse(target, '', 'Keep me');
+    expect(response.statusCode).toBe(422);
+    expect(response.body).toContain('Keep me');
+  });
+});
+
 test('other guests see only what the party allows', async () => {
   const target = await party();
   const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
@@ -764,7 +901,7 @@ test('an archived party can be read but not changed', async () => {
   await pool.query('UPDATE parties SET status = "ended", archived_at = NOW(3) WHERE id = ?', [
     target.id,
   ]);
-  for (const page of ['guests', `guests/${id}`, 'fields', 'responses', 'tracking']) {
+  for (const page of ['food', 'guests', `guests/${id}`, 'fields', 'responses', 'tracking']) {
     const response = await admin(`${target.slug}/${page}`);
     expect(response.statusCode).toBe(200);
     expect(response.body.match(/<form/g) ?? []).toHaveLength(page === 'guests' ? 2 : 1);

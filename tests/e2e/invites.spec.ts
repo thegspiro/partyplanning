@@ -34,14 +34,26 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await page.getByRole('button', { name: 'Save details' }).click();
 
   await page.getByRole('link', { name: 'RSVP questions' }).click();
-  await page.getByLabel('Question', { exact: true }).fill('Which main course?');
-  await page.getByLabel('Kind of answer').selectOption('select');
-  await page.getByLabel('Choices').fill('Salmon\nMushroom pie');
-  await page.getByLabel('Guests have to answer this').check();
+  await page.getByLabel('Question', { exact: true }).fill('Any song requests?');
   await page.getByRole('button', { name: 'Add question' }).click();
-  await expect(page.getByText('Which main course?')).toBeVisible();
+  await expect(page.getByText('Any song requests?')).toBeVisible();
   await expectUsable(page);
-  await page.getByRole('link', { name: 'Edit Which main course?' }).click();
+  await page.getByRole('link', { name: 'Edit Any song requests?' }).click();
+  await expectUsable(page);
+
+  await page.goBack();
+  await page.getByRole('link', { name: 'Food', exact: true }).first().click();
+  await page.getByLabel('How food is served').selectOption('plated');
+  await page.getByLabel('Ask guests what they are bringing').check();
+  await page.getByLabel('Show guests what others are bringing').check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByLabel('Course', { exact: true }).fill('Main course');
+  await page.getByLabel('Options', { exact: false }).first().fill('Salmon\nMushroom pie');
+  await expect(page.getByLabel('Ask each guest to choose')).toBeChecked();
+  await page.getByRole('button', { name: 'Add course' }).click();
+  await expect(page.getByText('Salmon · Mushroom pie')).toBeVisible();
+  await expectUsable(page);
+  await page.getByRole('link', { name: 'Edit Main course' }).click();
   await expectUsable(page);
 
   await page.goBack();
@@ -69,10 +81,10 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await guest.getByRole('link', { name: 'Reply now' }).click();
 
   // Only what applies is on the page.
-  await expect(guest.getByLabel('Which main course?').first()).toBeHidden();
+  await expect(guest.getByLabel('Main course').first()).toBeHidden();
   await guest.getByLabel('Yes', { exact: true }).check();
   await guest.getByLabel('Ana', { exact: true }).first().check();
-  await guest.getByRole('group', { name: 'Ana' }).getByLabel('main course').selectOption('Salmon');
+  await guest.getByRole('group', { name: 'Ana' }).getByLabel('Main course').selectOption('Salmon');
   await guest.getByLabel('Guest 3 is coming').check();
   await guest.getByLabel('Their name').first().fill('Cleo');
   await expectUsable(guest);
@@ -81,8 +93,9 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await expectUsable(guest);
   await guest
     .getByRole('group', { name: 'Guest 3' })
-    .getByLabel('main course')
+    .getByLabel('Main course')
     .selectOption('Mushroom pie');
+  await guest.getByLabel('What are you bringing?').fill('Elderflower cordial');
   await guest.getByLabel('Show my name on the guest list').check();
   await guest.getByRole('button', { name: 'Send RSVP' }).click();
   await expect(guest.getByRole('status')).toContainText('Your RSVP is saved');
@@ -90,7 +103,8 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await expect(guest.getByText('1 Main St, Springfield')).toBeVisible();
   await expect(guest.getByText('Use gate 4')).toBeVisible();
   await expectUsable(guest);
-  await expect(guest.getByRole('listitem').filter({ hasText: 'Cleo' })).toBeVisible();
+  await expect(guest.getByRole('listitem').filter({ hasText: /^Cleo$/ })).toBeVisible();
+  await expect(guest.getByText('Elderflower cordial (Ana, Cleo)')).toBeVisible();
 
   await guest.getByRole('link', { name: 'Change your RSVP' }).click();
   await guest.getByLabel('No', { exact: true }).check();

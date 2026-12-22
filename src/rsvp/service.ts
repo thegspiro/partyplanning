@@ -2,6 +2,7 @@ import type { Pool, PoolConnection } from 'mysql2/promise';
 import { inTransaction } from '../db/transaction.ts';
 import {
   inviteName,
+  lockGuestList,
   lockInvite,
   markResponded,
   recordEvent,
@@ -40,7 +41,13 @@ export function rsvpFormSpec(party: Party, invite: Invite, fields: RsvpField[]):
     plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
     plusOneNames: party.plusOneNames,
     guestListVisibility: party.guestListVisibility,
-    fields: fields.filter((field) => !field.isHidden),
+    fields: fields
+      .filter((field) => !field.isHidden)
+      .map((field) =>
+        field.purpose === 'potluck' && party.showPotluck
+          ? { ...field, helpText: 'Other guests can see this.' }
+          : field,
+      ),
   };
 }
 
@@ -72,6 +79,8 @@ export function submitRsvp(
   delete submitted['_csrf'];
   const byGuest = 'userAgent' in author;
   return inTransaction(pool, async (connection): Promise<SubmitResult> => {
+    // First, as in every change to a guest list or form, so none of them can block each other.
+    await lockGuestList(connection, partyId);
     const invite = await lockInvite(connection, partyId, id);
     const party = await findPartyById(connection, partyId);
     if (!invite || !party || invite.revokedAt !== null) return { outcome: 'gone' };

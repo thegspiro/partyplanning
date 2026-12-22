@@ -7,7 +7,7 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 %>
 <p class="muted"><%= it.party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
-<p>Guests always choose yes, no or maybe, say who is coming, and can leave you a message. These are the other questions, in the order guests see them.</p>
+<p>Guests always say whether and who is coming, and can leave you a message. These are the other questions, in the order guests see them. Meal choices are on the <a href="/admin/parties/<%= it.party.slug %>/food">Food</a> page.</p>
 <ol class="questions">
 <% it.fields.forEach((question, index) => { const base = path + '/' + question.key; %>
   <li>

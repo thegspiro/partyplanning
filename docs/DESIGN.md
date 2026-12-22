@@ -206,16 +206,24 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
     calendar file, until a guest says yes. `offer_maybe` and `yes_label`,
     `maybe_label`, `no_label` (NULL = usual word) set the replies guests can
     give. Yes and no are always offered.
+  - `serving_style ENUM('plated','buffet','potluck','mixed') NULL` and
+    `show_potluck BOOL` are set on the Food page.
 - `party_details` — `party_id, kind ENUM('dress_code','schedule','parking','hotels','kids','gift_registry','rain_plan','host_contact'), body_md TEXT, after_yes BOOL` (PK `party_id, kind`). Optional information on the party page; `after_yes` shows it only to guests who said yes.
 - `party_admin_notes` — `id, party_id, admin_id, body TEXT, created_at, updated_at`. Notes to keep for future parties ("ran out of ice", "start music earlier"). Listed on a cross-party "Notes" page as well as on each party.
 
 **RSVP form**
 
-- `rsvp_fields` — `id, party_id, field_key, label, help_text, type ENUM('text','textarea','select','multiselect','checkbox','number','yes_no'), options JSON, required BOOL, scope ENUM('invite','each_attendee'), sort_order, is_builtin BOOL, is_hidden BOOL, created_at`. Questions are hidden, never deleted, and their type and scope are fixed once created, so saved answers keep their meaning.
+- `rsvp_fields` — `id, party_id, purpose ENUM('course','potluck','question'), field_key, label, help_text, type ENUM('text','textarea','select','multiselect','checkbox','number','yes_no'), options JSON, required BOOL, scope ENUM('invite','each_attendee'), sort_order, is_builtin BOOL, is_hidden BOOL, created_at`. Questions are hidden, never deleted, and their type and scope are fixed once created, so saved answers keep their meaning.
   - New parties are seeded with built-in fields: **Food allergies / dietary
     needs** and **Accessibility needs**, both `scope = each_attendee`, so each
     plus-one gets their own answer. Built-ins can be relabelled, reordered, or
     hidden but not given a different meaning.
+  - Menu courses are `select` questions with `purpose = 'course'`. Their
+    `options.ask` says whether guests choose; a course is asked only with two
+    or more options, and is otherwise `is_hidden` and only shown on the party
+    page. The potluck sign-up is one question with `purpose = 'potluck'`. Both
+    are managed on the Food page and left out of the RSVP questions page. A
+    course can be removed only while nobody has chosen from it.
   - `scope = invite` is for one-answer-per-invite questions ("Will you need
     parking?").
 
@@ -331,6 +339,7 @@ The map link is built from the address as
 | Extra details | `GET/POST /admin/parties/:id/details` — dress code, parking and other optional information, each for everyone or only for guests who said yes |
 | Theme | `GET /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/theme/preview` |
 | RSVP form | `GET /admin/parties/:id/fields`, add / edit / reorder / hide fields |
+| Food | `GET/POST /admin/parties/:id/food` — serving style, potluck sign-up and whether guests see it; `.../food/courses` — add, edit, reorder, remove courses |
 | Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, revoke, show link, download QR (SVG/PNG), printable QR sheet |
 | Tracking | `GET /admin/parties/:id/tracking` — per-guest timeline (sent, opened email, opened link, viewed, responded, edited) and funnel totals |
 | Responses | `GET /admin/parties/:id/responses` — answers per attendee, dietary and accessibility summary, CSV export, admin edit of an RSVP (recorded in history) |
@@ -412,6 +421,10 @@ The map link is built from the address as
 - A guest who changes a yes to anything else no longer sees what only a yes
   shows. Later features that send party details, such as emails, must apply
   the same rule (`partyForGuest` in `src/parties/party.ts`).
+- Guests see what others bring to a potluck only if the host allows it, from
+  yes replies only, and named only where the guest list would name them.
+- Saving an RSVP locks the party row first, then the invite, the same order as
+  admin changes to the guest list, form and menu.
 - When maybe is turned off, earlier maybe replies stay until the guest changes
   them.
 

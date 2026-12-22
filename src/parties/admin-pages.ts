@@ -8,6 +8,8 @@ import { renderPartyPage } from '../guest/pages.ts';
 import { RequestError } from '../http/errors.ts';
 import { formatPartyTime, utcToLocal } from '../party-time.ts';
 import type { FieldErrors } from '../http/forms.ts';
+import { foodView } from '../rsvp/courses.ts';
+import { listFields } from '../rsvp/repository.ts';
 import { offeredReplies } from '../rsvp/form.ts';
 import {
   afterYesName,
@@ -330,6 +332,7 @@ function registerRoutes(
         calendarUrl: `${PARTIES}/${party.slug}/calendar.ics${saidYes ? '?reply=yes' : ''}`,
         extraDetails: await listExtraDetails(pool, party.id),
         saidYes,
+        food: foodView(party, await listFields(pool, party.id)),
       }),
     );
   });

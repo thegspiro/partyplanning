@@ -1,15 +1,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { Pool, PoolConnection } from 'mysql2/promise';
+import type { Pool } from 'mysql2/promise';
 import type { AdminPages } from '../admin/area.ts';
-import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
-import { inTransaction } from '../db/transaction.ts';
+import type { AdminAuth } from '../admin/auth.ts';
 import { RequestError } from '../http/errors.ts';
 import type { FieldErrors } from '../http/forms.ts';
-import { lockGuestList } from '../invites/repository.ts';
+import { partyChanges } from '../parties/change.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { parseFieldSettings, parseNewField, type RsvpField } from './fields.ts';
-import { insertField, listFields, orderFields, setFieldHidden, updateField } from './repository.ts';
+import { insertField, listFields, moveField, setFieldHidden, updateField } from './repository.ts';
 
 const TYPE_NAMES: Record<RsvpField['type'], string> = {
   text: 'Short text',
@@ -46,28 +45,15 @@ export function fieldPages(pool: Pool): AdminPages {
 function registerRoutes(app: FastifyInstance, auth: AdminAuth, pool: Pool): void {
   const fieldsPath = (party: Party) => `/admin/parties/${party.slug}/fields`;
 
-  /** Runs one change with its audit entry while no other admin can change the questions. */
-  function change(
-    request: FastifyRequest,
-    party: Party,
-    action: string,
-    work: (connection: PoolConnection) => Promise<Record<string, unknown>>,
-  ): Promise<void> {
-    return inTransaction(pool, async (connection) => {
-      await lockGuestList(connection, party.id);
-      const details = await work(connection);
-      await auth.recordAudit(connection, {
-        adminId: currentAdmin(request).id,
-        action,
-        entityType: 'party',
-        entityId: party.id,
-        details: { slug: party.slug, ...details },
-      });
-    });
+  const change = partyChanges(pool, auth);
+
+  /** The questions this page looks after. The Food page has the others. */
+  async function listQuestions(party: Party): Promise<RsvpField[]> {
+    return (await listFields(pool, party.id)).filter(({ purpose }) => purpose === 'question');
   }
 
   async function requireField(party: Party, key: string): Promise<RsvpField> {
-    const field = (await listFields(pool, party.id)).find((candidate) => candidate.key === key);
+    const field = (await listQuestions(party)).find((candidate) => candidate.key === key);
     if (!field) throw new RequestError(404, 'This question does not exist.');
     return field;
   }
@@ -81,7 +67,7 @@ function registerRoutes(app: FastifyInstance, auth: AdminAuth, pool: Pool): void
     return reply.adminView('admin/fields/list', {
       title: 'RSVP questions',
       party,
-      fields: await listFields(pool, party.id),
+      fields: await listQuestions(party),
       typeNames: TYPE_NAMES,
       scopeNames: SCOPE_NAMES,
       values: { type: 'text', scope: 'each_attendee', ...values },
@@ -170,14 +156,10 @@ function registerRoutes(app: FastifyInstance, auth: AdminAuth, pool: Pool): void
     app.post<FieldRoute>(`/:slug/fields/:key/${path}`, async (request, reply) => {
       const party = await requireOpenParty(pool, request.params.slug);
       const field = await requireField(party, request.params.key);
-      await change(request, party, 'party.field_move', async (connection) => {
-        const ids = (await listFields(connection, party.id)).map(({ id }) => id);
-        const from = ids.indexOf(field.id);
-        const to = Math.min(Math.max(from + step, 0), ids.length - 1);
-        ids.splice(to, 0, ...ids.splice(from, 1));
-        await orderFields(connection, ids);
-        return { fieldId: field.id, to: to + 1 };
-      });
+      await change(request, party, 'party.field_move', async (connection) => ({
+        fieldId: field.id,
+        to: await moveField(connection, party.id, field, step),
+      }));
       return reply.redirect(fieldsPath(party), 303);
     });
   }

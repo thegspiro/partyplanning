@@ -11,7 +11,17 @@ export const GUEST_LIST_VISIBILITIES = [
   'all_attending_names',
 ] as const;
 
-/** What an admin fills in. Every Date is UTC. */
+export const SERVING_STYLES = ['plated', 'buffet', 'potluck', 'mixed'] as const;
+
+/** What the Food page sets, apart from the menu itself. */
+export interface FoodSettings {
+  /** Null when the party page does not mention it. */
+  servingStyle: (typeof SERVING_STYLES)[number] | null;
+  /** Whether guests see what others are bringing. */
+  showPotluck: boolean;
+}
+
+/** What an admin fills in on the party form. Every Date is UTC. */
 export interface PartyDetails {
   title: string;
   descriptionMd: string | null;
@@ -36,7 +46,7 @@ export interface PartyDetails {
   guestListVisibility: (typeof GUEST_LIST_VISIBILITIES)[number];
 }
 
-export interface Party extends PartyDetails {
+export interface Party extends PartyDetails, FoodSettings {
   id: number;
   /** Set once from the title. Names the party in admin URLs. */
   slug: string;

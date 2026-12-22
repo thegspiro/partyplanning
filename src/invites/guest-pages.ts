@@ -11,12 +11,13 @@ import { listExtraDetails } from '../parties/extra-details.ts';
 import { partyCalendar, type Party } from '../parties/party.ts';
 import { findPartyById } from '../parties/repository.ts';
 import { momentText } from '../party-time.ts';
+import { foodView } from '../rsvp/courses.ts';
 import { replyLabels, rsvpClosed, rsvpFormValues, type FormValues } from '../rsvp/form.ts';
 import { rsvpFormView } from '../rsvp/form-view.ts';
 import { findRsvp, listFields, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
 import { csrfToken, csrfTokenMatches, randomToken } from '../security/tokens.ts';
-import { guestList } from './guest-list.ts';
+import { guestList, potluckDishes } from './guest-list.ts';
 import { qrSvg } from './qr.ts';
 import {
   findInviteByToken,
@@ -121,17 +122,14 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   async function partyPage({ invite, party, path }: Visit, justSaved: boolean): Promise<string> {
     const rsvp = await findRsvp(pool, invite.id);
     const saidYes = rsvp?.response === 'yes';
-    const listed =
-      party.guestListVisibility === 'hidden'
-        ? null
-        : guestList(
-            party.guestListVisibility,
-            await listInvites(pool, party.id),
-            await listRsvps(pool, party.id),
-          );
+    const fields = await listFields(pool, party.id);
+    const showsOthers = party.guestListVisibility !== 'hidden' || party.showPotluck;
+    const invites = showsOthers ? await listInvites(pool, party.id) : [];
+    const rsvps = showsOthers ? await listRsvps(pool, party.id) : [];
     return renderPartyPage(party, {
       extraDetails: await listExtraDetails(pool, party.id),
       saidYes,
+      food: foodView(party, fields, potluckDishes(party, fields, invites, rsvps)),
       calendarUrl: `${path}/calendar.ics`,
       guest: {
         path,
@@ -141,7 +139,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         reply: rsvp && replyText(rsvp, replyLabels(party)),
         deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
         closed: rsvpClosed(party, rsvp !== null, new Date()) !== null,
-        guestList: listed,
+        guestList: guestList(party.guestListVisibility, invites, rsvps),
       },
     });
   }

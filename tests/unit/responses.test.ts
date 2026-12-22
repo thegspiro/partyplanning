@@ -87,6 +87,7 @@ const dietary: RsvpField = {
   options: {},
   required: false,
   scope: 'each_attendee',
+  purpose: 'question',
   isBuiltin: true,
   isHidden: false,
 };

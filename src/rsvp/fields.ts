@@ -20,6 +20,8 @@ export interface FieldOptions {
   /** For number. */
   min?: number;
   max?: number;
+  /** For menu courses: whether guests choose, once there are two choices. */
+  ask?: boolean;
 }
 
 /** What an admin can change about a question later. Its type and scope are fixed. */
@@ -39,6 +41,8 @@ export interface RsvpField extends NewField {
   id: number;
   /** Names the question's inputs on the form. Never changes. */
   key: string;
+  /** Courses and the potluck question are set up on the Food page. */
+  purpose: 'course' | 'potluck' | 'question';
   isBuiltin: boolean;
   isHidden: boolean;
 }
@@ -114,8 +118,8 @@ function readNumber({ min, max }: FieldOptions, text: string): ParsedAnswer {
   return { value };
 }
 
-const MAX_CHOICES = 50;
-const MAX_CHOICE_LENGTH = 200;
+export const MAX_CHOICES = 50;
+export const MAX_CHOICE_LENGTH = 200;
 
 const optionalNumber = z
   .string()

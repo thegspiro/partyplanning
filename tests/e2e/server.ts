@@ -13,6 +13,7 @@ import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { fieldPages } from '../../src/rsvp/field-pages.ts';
+import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
@@ -50,6 +51,7 @@ const app = buildApp({
       partyPages(pool, 'America/New_York'),
       invitePages(pool, links),
       fieldPages(pool),
+      foodPages(pool),
       responsePages(pool),
       contactPages(pool),
       tagPages(pool),

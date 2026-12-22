@@ -5,6 +5,7 @@ import { renderView } from '../http/views.ts';
 import type { GuestList } from '../invites/guest-list.ts';
 import { EXTRA_DETAILS, type ExtraDetail } from '../parties/extra-details.ts';
 import { mapUrl, partyForGuest, type Party } from '../parties/party.ts';
+import type { FoodView } from '../rsvp/courses.ts';
 import { formatPartyTime } from '../party-time.ts';
 
 /** What guests see at any address of a party that is over. */
@@ -32,13 +33,14 @@ export interface PartyPageOptions {
   /** Everything the party has. What this guest may not see yet is left out here. */
   extraDetails: readonly ExtraDetail[];
   saidYes: boolean;
+  food: FoodView | null;
   guest?: GuestView | null;
 }
 
 /** The party info page. An ended party gives the ended page instead. */
 export function renderPartyPage(
   party: Party,
-  { calendarUrl, extraDetails, saidYes, guest = null }: PartyPageOptions,
+  { calendarUrl, extraDetails, saidYes, food, guest = null }: PartyPageOptions,
 ): string {
   if (party.status === 'ended') return renderEndedPage();
   const { address, mapUrlOverride } = partyForGuest(party, saidYes);
@@ -54,6 +56,7 @@ export function renderPartyPage(
     addressRevealed: party.addressAfterYes && map !== null,
     calendarUrl,
     descriptionHtml: party.descriptionMd === null ? null : renderMarkdown(party.descriptionMd),
+    food,
     extras: shown.map(({ kind, bodyMd }) => ({
       kind,
       title: EXTRA_DETAILS.find((detail) => detail.kind === kind)?.title,

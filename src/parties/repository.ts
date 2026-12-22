@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
 import { copyExtraDetails } from './extra-details.ts';
-import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
+import {
+  slugify,
+  type FoodSettings,
+  type Party,
+  type PartyDetails,
+  type PartyStatus,
+} from './party.ts';
 
 type Database = Pool | Connection;
 
@@ -57,7 +63,7 @@ const CALENDAR_FIELDS = [
 const SELECT_PARTY = `
   SELECT id, slug, status, COALESCE(ics_uid, CONCAT(slug, '@partyplanning')) AS icsUid,
          ics_sequence AS icsSequence, updated_at AS updatedAt,
-         archived_at AS archivedAt,
+         archived_at AS archivedAt, serving_style AS servingStyle, show_potluck AS showPotluck,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
     FROM parties`;
 
@@ -71,6 +77,7 @@ function toParty(row: RowDataPacket): Party {
     allowRsvpEdits: Boolean(row['allowRsvpEdits']),
     addressAfterYes: Boolean(row['addressAfterYes']),
     offerMaybe: Boolean(row['offerMaybe']),
+    showPotluck: Boolean(row['showPotluck']),
   };
 }
 
@@ -168,6 +175,18 @@ export async function touchParty(connection: Connection, party: Party): Promise<
   return result.affectedRows === 1;
 }
 
+export async function saveFoodSettings(
+  database: Database,
+  partyId: number,
+  { servingStyle, showPotluck }: FoodSettings,
+): Promise<void> {
+  await database.execute('UPDATE parties SET serving_style = ?, show_potluck = ? WHERE id = ?', [
+    servingStyle,
+    showPotluck,
+    partyId,
+  ]);
+}
+
 /** Returns false for an archived party. */
 export async function setPartyStatus(
   database: Database,
@@ -206,7 +225,7 @@ function copyTitle(title: string): string {
 }
 
 /**
- * Copies a party's settings, extra details and RSVP questions into a new draft and returns its
+ * Copies a party's settings, extra details, menu and RSVP questions into a new draft and returns its
  * slug. RSVPs start open.
  */
 export async function duplicateParty(
@@ -226,6 +245,7 @@ export async function duplicateParty(
   );
   await copyFields(database, party.id, copy.id);
   await copyExtraDetails(database, party.id, copy.id);
+  await saveFoodSettings(database, copy.id, party);
   return copy.slug;
 }
 

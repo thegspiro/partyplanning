@@ -5,6 +5,7 @@ import { escapeFormula } from '../contacts/csv.ts';
 import { inviteName, listInvites, type Invite } from '../invites/repository.ts';
 import { requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
+import { courseTotals } from './courses.ts';
 import { BUILTIN_FIELDS, formatAnswer, type RsvpField } from './fields.ts';
 import type { RsvpResponse } from './form.ts';
 import { listFields, listRsvps, type Rsvp } from './repository.ts';
@@ -58,6 +59,10 @@ export function responsePages(pool: Pool): AdminPages {
             no: replies.filter(({ rsvp }) => rsvp.response === 'no').length,
             waiting: waiting.length,
           },
+          courses: courseTotals(
+            fields,
+            replies.map(({ rsvp }) => rsvp),
+          ),
           needs: needsSummary(fields, replies),
           replies: replies.map(({ invite, rsvp }) => ({
             id: invite.id,
@@ -113,7 +118,14 @@ export function needsSummary(fields: readonly RsvpField[], replies: readonly Rep
 }
 
 /** One row for each person. Answers given once per invite repeat on every row of that invite. */
-export function responsesCsv(fields: readonly RsvpField[], replies: readonly Reply[]): string {
+export function responsesCsv(allFields: readonly RsvpField[], replies: readonly Reply[]): string {
+  // A course nobody chooses from has nothing to say about any guest.
+  const fields = allFields.filter(
+    ({ id, purpose, isHidden }) =>
+      purpose !== 'course' ||
+      !isHidden ||
+      replies.some(({ rsvp }) => rsvp.attendees.some(({ answers }) => id in answers)),
+  );
   const header = ['Invite', 'Name', 'Reply', 'Coming', 'Plus-one'];
   const rows = replies.flatMap(({ invite, rsvp }) => {
     const names = attendeeNames(invite, rsvp.attendees);
