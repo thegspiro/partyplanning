@@ -142,9 +142,9 @@ export function inviteGuestPages(options: InviteGuestOptions) {
 
   const hasEnded = ({ party }: Visit) => party.status === 'ended';
 
-  /** Where this guest finds the photos, or null while there is no gallery. */
+  /** Where this guest finds the photos, or null before they open. */
   async function photosPath({ party, path }: Visit): Promise<string | null> {
-    return (await photos?.isReady(pool, party.id)) ? `${path}/photos` : null;
+    return (await photos?.isOpenToGuests(pool, party)) ? `${path}/photos` : null;
   }
 
   /** What every address except the photos shows once the party has ended. */
@@ -297,7 +297,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     // Also after the party has ended, which is when most photos are there.
     app.get<GuestRoute>('/i/:token/photos', async (request, reply) => {
       const visit = await findVisit(request);
-      const gallery = await photos?.guestUrl(pool, visit.party.id);
+      const isOpen = await photos?.isOpenToGuests(pool, visit.party);
+      const gallery = isOpen ? await photos?.guestUrl(pool, visit.party.id) : null;
       if (!gallery) throw new RequestError(404, 'There are no photos to see yet.');
       await recordLook(request, visit, 'gallery_link_clicked');
       return reply.redirect(gallery, 303);

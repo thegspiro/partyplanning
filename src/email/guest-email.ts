@@ -20,7 +20,7 @@ export interface GuestEmailRecipient {
   member: Pick<InviteMember, 'name' | 'firstName'>;
   /** Whether the invite's reply so far is yes, which can reveal the address. */
   saidYes: boolean;
-  /** Whether the party has a photo gallery. */
+  /** Whether to give the link to the photos. */
   hasPhotos: boolean;
   rsvp?: Pick<Rsvp, 'response' | 'attendeeCount'> | null;
 }

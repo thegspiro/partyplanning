@@ -9,7 +9,7 @@ import { RequestError } from '../http/errors.ts';
 import { cleanLine, cleanText, idText, parseForm, parseQuery } from '../http/forms.ts';
 import { findInvite, inviteName } from '../invites/repository.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
-import type { Party } from '../parties/party.ts';
+import { hasStarted, type Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import type { Rsvp } from '../rsvp/repository.ts';
@@ -125,7 +125,12 @@ function registerPartyRoutes(
   { pool, outbox, dailyLimit, photos }: EmailPagesOptions,
 ): void {
   const kinds = (Object.keys(KINDS) as Kind[]).filter((kind) => kind !== 'photos' || photos);
-  const hasPhotos = async (party: Party) => (await photos?.isReady(pool, party.id)) ?? false;
+
+  /** Why a party's guests cannot be sent to its photos, or null when they can. */
+  async function photosProblem(party: Party): Promise<'no_gallery' | 'not_started' | null> {
+    if (!(await photos?.isReady(pool, party.id))) return 'no_gallery';
+    return hasStarted(party) ? null : 'not_started';
+  }
 
   const emailPath = (party: Party) => `/admin/parties/${party.slug}/email`;
 
@@ -202,7 +207,7 @@ function registerPartyRoutes(
       enabled: outbox.enabled,
       automatic: draft.kind === AUTOMATIC,
       sendable: canSend(draft.kind, party.status),
-      needsGallery: draft.kind === 'photos' && !(await hasPhotos(party)),
+      photosProblem: draft.kind === 'photos' ? await photosProblem(party) : null,
       inviteName: invite && inviteName(invite),
       audiences: (invite ? ['one'] : KINDS[draft.kind]).map((who) => ({
         who,
@@ -218,6 +223,7 @@ function registerPartyRoutes(
   async function previewOf(party: Party, draft: Draft) {
     const { people, withoutAddress } = await findRecipients(pool, party.id, audienceOf(draft));
     const [first] = people;
+    const problem = await photosProblem(party);
     const room = Math.max(dailyLimit - (await countSentToday(pool)), 0);
     return {
       sendKey: randomUUID(),
@@ -233,7 +239,8 @@ function registerPartyRoutes(
             {
               party,
               ...first,
-              hasPhotos: await hasPhotos(party),
+              // The photos email can be written before the party, and is sent once it has started.
+              hasPhotos: problem === null || (draft.kind === 'photos' && problem === 'not_started'),
               ...(draft.kind === AUTOMATIC && exampleReply(first)),
             },
           )
@@ -315,8 +322,14 @@ function registerPartyRoutes(
     if (data.kind === AUTOMATIC) {
       throw new RequestError(409, 'This email is sent on its own when a guest replies.');
     }
-    if (data.kind === 'photos' && !(await hasPhotos(party))) {
-      throw new RequestError(409, 'This party has no photo gallery yet.');
+    const problem = data.kind === 'photos' ? await photosProblem(party) : null;
+    if (problem !== null) {
+      throw new RequestError(
+        409,
+        problem === 'no_gallery'
+          ? 'This party has no photo gallery yet.'
+          : 'Guests can see the photos once the party has started. Send this after that.',
+      );
     }
     const result = await sendBatch(
       pool,

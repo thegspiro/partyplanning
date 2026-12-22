@@ -147,6 +147,8 @@ function worker(options: { mailer?: Mailer; dailyLimit?: number; spacingMs?: num
   return createJobRunner({ pool, handlers, logger });
 }
 
+const started = { startsAt: new Date('2025-07-15T23:00:00Z') };
+
 const makeDue = () => pool.query('UPDATE jobs SET run_at = UTC_TIMESTAMP(3)');
 
 const details: PartyDetails = {
@@ -361,11 +363,12 @@ describe('sending', () => {
   test.each([
     ['has no gallery', 'The party has no photo gallery.'],
     ['is a draft again', 'The party was not turned on.'],
+    ['was moved to later', 'The party has not started, so its photos are not open yet.'],
   ])('a photos email is cancelled when the party %s', async (reason, lastError) => {
-    const party = await newParty();
+    const party = await newParty(reason === 'was moved to later' ? {} : started);
     const ana = await invite(party, 'Ana');
+    if (reason !== 'has no gallery') await addGallery(party);
     if (reason === 'is a draft again') {
-      await addGallery(party);
       await setPartyStatus(pool, party.id, 'draft');
     }
     const id = await queue(party, ana, { kind: 'photos' });
@@ -887,7 +890,7 @@ describe('the email pages', () => {
   });
 
   test('the photos email takes guests to the gallery, also after the party', async () => {
-    const party = await newParty();
+    const party = await newParty(started);
     const ana = await invite(party, 'Ana');
     await reply(ana.id, 'yes');
     await addGallery(party);
@@ -914,7 +917,7 @@ describe('the email pages', () => {
   });
 
   test('the photos email waits for a gallery, and other emails for an active party', async () => {
-    const party = await newParty();
+    const party = await newParty(started);
     await reply((await invite(party, 'Ana')).id, 'yes');
     const early = await preview(party, { kind: 'photos', who: 'yes' });
     expect(early.body).toContain('This party has no photo gallery yet');
@@ -932,6 +935,19 @@ describe('the email pages', () => {
     const forcedUpdate = { ...update.send, send_key: crypto.randomUUID(), expected: '1' };
     expect((await admin.submit(page(party, '/send'), forcedUpdate)).statusCode).toBe(409);
     expect(await listEmails(pool, { partyId: party.id })).toHaveLength(0);
+  });
+
+  test('the photos email can be written before the party, but not sent', async () => {
+    const party = await newParty();
+    await reply((await invite(party, 'Ana')).id, 'yes');
+    await addGallery(party);
+    const { bodyMd: body } = await findTemplate(pool, party.id, 'photos');
+    const early = await preview(party, { kind: 'photos', who: 'yes', body });
+    expect(early.body).toContain('their-personal-link/photos');
+    expect(early.body).toContain('Guests can see the photos once the party has started');
+    expect(early.body).not.toContain('Send to 1 person');
+    const forced = { ...early.send, send_key: crypto.randomUUID(), expected: '1' };
+    expect((await admin.submit(page(party, '/send'), forced)).statusCode).toBe(409);
   });
 
   test('photos are not mentioned where galleries are not set up', async () => {
@@ -1046,7 +1062,7 @@ describe('sending links yourself', () => {
   });
 
   test('a message can include the link to the photos', async () => {
-    const party = await newParty();
+    const party = await newParty(started);
     const ana = await invite(party, 'Ana');
     await saveTemplate(pool, party.id, 'text_invite', {
       subject: '',

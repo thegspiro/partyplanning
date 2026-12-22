@@ -28,7 +28,7 @@ export interface GuestView {
   reply: string | null;
   deadline: string | null;
   closed: boolean;
-  /** Null while there is no photo gallery. */
+  /** Null before the party starts and while there is no photo gallery. */
   photosPath: string | null;
   guestList: GuestList | null;
 }
