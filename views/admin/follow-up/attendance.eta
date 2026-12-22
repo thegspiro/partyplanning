@@ -1,0 +1,60 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug; const open = !it.party.archivedAt; %>
+<p class="muted"><%= it.party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (it.saved) { %>
+<p class="notice" role="status">Attendance saved. <a href="<%= path %>/thank-you">Write thank-you notes</a></p>
+<% } %>
+<% if (it.hasErrors) { %>
+<p class="notice notice-error" role="alert">Nothing was saved. Enter whole numbers from 0 to <%= it.maxCame %>.</p>
+<% } %>
+<% if (it.guests.length === 0) { %>
+<p>Nobody is invited yet.</p>
+<% } else { %>
+<dl class="totals">
+  <div><dt>People who said yes</dt><dd><%= it.totals.expected %></dd></div>
+  <div><dt>People who came</dt><dd><%= it.totals.came %></dd></div>
+  <div><dt>Invites not marked yet</dt><dd><%= it.totals.unmarked %></dd></div>
+</dl>
+<% if (open) { %>
+<form method="post" action="<%= path %>/attendance">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <p class="hint" id="came-hint">Enter how many people of each invite came, or 0 if nobody did. Blank means not marked yet.</p>
+<% } %>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Invite</th>
+          <th scope="col">Reply</th>
+          <th scope="col">People who came</th>
+        </tr>
+      </thead>
+      <tbody>
+<% for (const guest of it.guests) { %>
+        <tr>
+          <td><a href="<%= path %>/guests/<%= guest.id %>"><%= guest.name %></a></td>
+          <td><%= guest.reply %></td>
+<% if (open) { %>
+          <td>
+            <input type="hidden" name="was_<%= guest.id %>" value="<%= guest.was %>">
+            <input class="short" type="text" inputmode="numeric" maxlength="2" name="came_<%= guest.id %>" value="<%= guest.value %>" aria-label="People who came from <%= guest.name %>" aria-describedby="came-hint"<% if (guest.error) { %> aria-invalid="true"<% } %>>
+          </td>
+<% } else { %>
+          <td><%= guest.value === '' ? 'Not marked' : guest.value %></td>
+<% } %>
+        </tr>
+<% } %>
+      </tbody>
+    </table>
+  </div>
+<% if (open) { %>
+  <div class="actions">
+    <button type="submit">Save</button>
+<% if (it.unmarkedYes > 0) { %>
+    <button class="button-secondary" type="submit" name="fill" value="yes">Save, and mark everyone else who said yes as here</button>
+<% } %>
+  </div>
+</form>
+<% } %>
+<% } %>

@@ -1,6 +1,7 @@
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import type { AdminAuth } from '../admin/auth.ts';
 import { inTransaction } from '../db/transaction.ts';
+import { hasFollowUp } from '../follow-up/notes.ts';
 import { RequestError } from '../http/errors.ts';
 import type { Party } from '../parties/party.ts';
 import { findRsvp } from '../rsvp/repository.ts';
@@ -51,12 +52,18 @@ export function inviteService(
     return invite;
   }
 
-  /** The people on an invite cannot change once someone has replied for them. */
-  async function refuseIfReplied(connection: PoolConnection, invite: Invite): Promise<void> {
+  /** The people on an invite cannot change once someone replied for them or it was followed up. */
+  async function refuseIfUsed(connection: PoolConnection, invite: Invite): Promise<void> {
     if (await findRsvp(connection, invite.id)) {
       throw new RequestError(
         409,
         `${repository.inviteName(invite)} already replied, so who is on that invite can no longer change.`,
+      );
+    }
+    if (await hasFollowUp(connection, invite.id)) {
+      throw new RequestError(
+        409,
+        `${repository.inviteName(invite)} already has attendance or a thank-you note, so who is on that invite can no longer change.`,
       );
     }
   }
@@ -131,7 +138,7 @@ export function inviteService(
               'A revoked invite cannot be combined. Give it a new link first.',
             );
           }
-          await refuseIfReplied(connection, invite);
+          await refuseIfUsed(connection, invite);
           held.add(repository.isHeld(invite));
         }
         if (held.size > 1) {
@@ -154,7 +161,7 @@ export function inviteService(
         if (invite.revokedAt !== null) {
           throw new RequestError(409, 'Give this invite a new link before splitting it.');
         }
-        await refuseIfReplied(connection, invite);
+        await refuseIfUsed(connection, invite);
         await repository.keepPrimaryMember(connection, inviteId);
         for (const { contactId } of others) {
           await repository.insertInvite(connection, party.id, links.create(), {

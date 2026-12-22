@@ -168,6 +168,10 @@ textarea {
   border-radius: 0.4rem;
 }
 
+input.short {
+  width: 5rem;
+}
+
 [aria-invalid='true']:not(fieldset) {
   border-color: var(--danger) !important;
 }

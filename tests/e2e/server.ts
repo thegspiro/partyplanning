@@ -15,6 +15,7 @@ import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
+import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { createTestDatabase } from '../integration/database.ts';
@@ -53,6 +54,7 @@ const app = buildApp({
       fieldPages(pool),
       foodPages(pool),
       responsePages(pool),
+      attendancePages(pool),
       contactPages(pool),
       tagPages(pool),
     ],

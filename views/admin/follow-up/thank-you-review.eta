@@ -1,0 +1,23 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/thank-you'; const label = it.people === 1 ? '1 email' : it.people + ' emails'; %>
+<p><a href="<%= path %>">Back to thank-you notes of <%= it.party.title %></a></p>
+<% if (it.changed) { %>
+<p class="notice notice-error" role="alert">Nothing was sent, because a note, a guest or an address changed since you checked. Here is the latest version.</p>
+<% } %>
+<p>This sends <%= label %>. Emails cannot be taken back.</p>
+<form class="actions" method="post" action="<%= path %>/send">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="review" value="<%= it.review %>">
+<% for (const note of it.notes) { %>
+  <input type="hidden" name="invite_ids" value="<%= note.id %>">
+<% } %>
+  <button type="submit">Send <%= label %></button>
+</form>
+<% for (const note of it.notes) { %>
+<article class="note">
+  <h2><%= note.name %></h2>
+  <p class="muted">To <%= note.to.join(', ') %>. <a href="<%= path %>/<%= note.id %>"><%= note.personal ? 'Edit their note' : 'Write their own note' %><span class="visually-hidden"> for <%= note.name %></span></a></p>
+  <p><strong><%= note.preview.subject %></strong></p>
+<%~ note.preview.html %>
+</article>
+<% } %>

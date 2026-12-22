@@ -14,6 +14,7 @@ import { createSecretBox } from './crypto/secret-box.ts';
 import { fieldPages } from './rsvp/field-pages.ts';
 import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
+import { attendancePages } from './follow-up/attendance-pages.ts';
 import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 import { databaseReadiness } from './readiness.ts';
@@ -38,6 +39,7 @@ async function main(): Promise<void> {
         fieldPages(pool),
         foodPages(pool),
         responsePages(pool),
+        attendancePages(pool),
         contactPages(pool),
         tagPages(pool),
       ],
