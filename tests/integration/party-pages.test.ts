@@ -209,6 +209,59 @@ test('notes can be added, edited and deleted from the party page', async () => {
   expect((await post(`${path}/notes/999999`, { body: 'x' })).statusCode).toBe(404);
 });
 
+describe('extra details', () => {
+  test('are saved, shown to the right guests, and removed when blank', async () => {
+    const path = await create('Extras');
+    const saved = await post(`${path}/details`, {
+      dress_code: 'Garden **casual** <b>',
+      parking: 'Use gate 4',
+      parking_after_yes: 'on',
+      hotels: '  ',
+      updatedAt: await updatedAt(path),
+    });
+    expect(saved.statusCode).toBe(303);
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'party.update_details' });
+    expect((await get(`${path}/details`)).body).toContain('Use gate 4');
+
+    const before = (await get(`${path}/preview`)).body;
+    expect(before).toContain('Garden <strong>casual</strong> &lt;b&gt;');
+    expect(before).not.toMatch(/gate 4|Where to stay/);
+    expect(before).toContain('More details appear here once you say yes.');
+    const after = (await get(`${path}/preview?reply=yes`)).body;
+    expect(after).toContain('Use gate 4');
+    expect(after).not.toContain('More details appear');
+
+    await post(`${path}/details`, { updatedAt: await updatedAt(path) });
+    expect((await get(`${path}/preview?reply=yes`)).body).not.toContain('Dress code');
+  });
+
+  test('a save over someone else’s change asks first, and mistakes keep the text', async () => {
+    const path = await create('Extras twice');
+    const opened = await updatedAt(path);
+    await post(`${path}/details`, { kids: 'Welcome', updatedAt: opened });
+    const conflict = await post(`${path}/details`, { kids: 'Adults only', updatedAt: opened });
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.body).toContain('Adults only');
+    expect((await get(`${path}/details`)).body).toContain('Welcome');
+
+    const tooLong = await post(`${path}/details`, {
+      kids: 'x'.repeat(5001),
+      updatedAt: await updatedAt(path),
+    });
+    expect(tooLong.statusCode).toBe(422);
+    expect(tooLong.body).toContain('Use at most 5,000 characters');
+  });
+
+  test('an archived party shows them without a way to save', async () => {
+    const path = await create('Extras archived');
+    await post(`${path}/archive`);
+    const page = await get(`${path}/details`);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).not.toContain('Save details');
+    expect((await post(`${path}/details`, { kids: 'x' })).statusCode).toBe(409);
+  });
+});
+
 describe('guest info page', () => {
   test('shows the details, map, calendar link and safe description', async () => {
     const path = await create('Info page');

@@ -7,7 +7,8 @@ async function createParty(page: Page) {
   await page.getByLabel('Title').fill('Midsummer dinner');
   await page.getByLabel('Starts').fill('2099-06-21T18:30');
   await page.getByLabel('Venue').fill('Our garden');
-  await page.getByLabel('Address').fill('1 Main St, Springfield');
+  await page.getByLabel('Address (optional)').fill('1 Main St, Springfield');
+  await page.getByLabel('Show the address and map link only').check();
   await page.getByLabel('Message to guests').fill('Bring a **blanket**.');
   await page.getByLabel('Plus-ones per invite').fill('2');
   await page.getByLabel('What guests see').selectOption('opted_in_names');
@@ -25,6 +26,12 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   }
   await createParty(page);
   await expectUsable(page);
+
+  await page.getByRole('link', { name: 'Extra details' }).click();
+  await page.getByLabel('Parking', { exact: true }).last().fill('Use gate 4');
+  await page.getByRole('group', { name: 'Parking' }).getByLabel('Only for guests').check();
+  await expectUsable(page);
+  await page.getByRole('button', { name: 'Save details' }).click();
 
   await page.getByRole('link', { name: 'RSVP questions' }).click();
   await page.getByLabel('Question', { exact: true }).fill('Which main course?');
@@ -56,6 +63,8 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await guest.goto(link);
   await expect(guest.getByRole('heading', { name: 'Midsummer dinner' })).toBeVisible();
   await expect(guest.getByText('Our garden')).toBeVisible();
+  await expect(guest.getByText('You will see the address once you say yes.')).toBeVisible();
+  await expect(guest.getByText('Use gate 4')).toBeHidden();
   await expectUsable(guest);
   await guest.getByRole('link', { name: 'Reply now' }).click();
 
@@ -78,6 +87,9 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await guest.getByRole('button', { name: 'Send RSVP' }).click();
   await expect(guest.getByRole('status')).toContainText('Your RSVP is saved');
   await expect(guest.getByText('Yes, 2 people')).toBeVisible();
+  await expect(guest.getByText('1 Main St, Springfield')).toBeVisible();
+  await expect(guest.getByText('Use gate 4')).toBeVisible();
+  await expectUsable(guest);
   await expect(guest.getByRole('listitem').filter({ hasText: 'Cleo' })).toBeVisible();
 
   await guest.getByRole('link', { name: 'Change your RSVP' }).click();

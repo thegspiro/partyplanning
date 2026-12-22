@@ -1,7 +1,7 @@
 <% layout('/guest/layout', it) %>
 <% const { guest } = it; %>
 <% if (guest?.justSaved) { %>
-<p class="notice" role="status">Your RSVP is saved. Thank you!</p>
+<p class="notice" role="status">Your RSVP is saved. Thank you!<% if (it.addressRevealed) { %> The address is below. If you already saved the party to your calendar, add it again to include the address.<% } %></p>
 <% } %>
 <h1><%= it.title %></h1>
 <% if (guest) { %>
@@ -32,7 +32,7 @@
   </p>
   <p><a class="button" href="<%= it.calendarUrl %>">Add to calendar</a></p>
 </section>
-<% if (it.venueName || it.address || it.mapUrl) { %>
+<% if (it.venueName || it.address || it.mapUrl || it.addressHidden) { %>
 <section aria-labelledby="where">
   <h2 id="where">Where</h2>
 <% if (it.venueName) { %>
@@ -40,6 +40,9 @@
 <% } %>
 <% if (it.address) { %>
   <p class="address"><%= it.address %></p>
+<% } %>
+<% if (it.addressHidden) { %>
+  <p>You will see the address once you say yes.</p>
 <% } %>
 <% if (it.mapUrl) { %>
   <p><a class="button" href="<%= it.mapUrl %>">Open map</a></p>
@@ -51,6 +54,15 @@
   <h2 id="about">About the party</h2>
   <%~ it.descriptionHtml %>
 </section>
+<% } %>
+<% for (const { kind, title, html } of it.extras) { %>
+<section class="description" aria-labelledby="<%= kind %>">
+  <h2 id="<%= kind %>"><%= title %></h2>
+  <%~ html %>
+</section>
+<% } %>
+<% if (it.moreAfterYes) { %>
+<p class="muted">More details appear here once you say yes.</p>
 <% } %>
 <% if (guest?.guestList && (guest.guestList.count !== null || guest.guestList.names.length > 0)) { %>
 <section aria-labelledby="guests">

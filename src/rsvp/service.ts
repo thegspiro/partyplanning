@@ -12,6 +12,7 @@ import type { Party } from '../parties/party.ts';
 import { formatAnswer, type RsvpField } from './fields.ts';
 import {
   formFingerprint,
+  offeredReplies,
   parseRsvpForm,
   plusOneTitle,
   rsvpClosed,
@@ -20,6 +21,7 @@ import {
   type FormValues,
   type RsvpContent,
   type RsvpFormSpec,
+  type RsvpResponse,
 } from './form.ts';
 import {
   addHistory,
@@ -34,6 +36,7 @@ import {
 export function rsvpFormSpec(party: Party, invite: Invite, fields: RsvpField[]): RsvpFormSpec {
   return {
     members: invite.members,
+    replies: offeredReplies(party),
     plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
     plusOneNames: party.plusOneNames,
     guestListVisibility: party.guestListVisibility,
@@ -147,9 +150,11 @@ export function readableRsvp(
   };
 }
 
-/** For example "Yes, 2 people" or "No". */
-export function replyText({ response, attendeeCount }: Rsvp): string {
-  if (response === 'no') return 'No';
+const USUAL_LABELS: Record<RsvpResponse, string> = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
+
+/** For example "Yes, 2 people" or "No". Guests get the party's own labels. */
+export function replyText({ response, attendeeCount }: Rsvp, labels = USUAL_LABELS): string {
+  if (response === 'no') return labels.no;
   const people = `${attendeeCount} ${attendeeCount === 1 ? 'person' : 'people'}`;
-  return `${response === 'yes' ? 'Yes' : 'Maybe'}, ${people}`;
+  return `${labels[response]}, ${people}`;
 }

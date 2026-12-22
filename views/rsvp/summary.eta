@@ -1,11 +1,11 @@
-<% /* A saved RSVP, read-only: it.rsvp is a RsvpSnapshot. */ const { rsvp } = it; %>
+<% /* A saved RSVP, read-only: it.rsvp is a RsvpSnapshot. Guests get the party's own it.labels. */ const { rsvp } = it; %>
 <% const answers = (list) => { for (const { question, answer } of list) { %>
   <dt><%= question %></dt>
   <dd><%= answer %></dd>
 <% } }; %>
 <dl class="details">
   <dt>Reply</dt>
-  <dd><strong><%= { yes: 'Yes', no: 'No', maybe: 'Maybe' }[rsvp.response] %></strong></dd>
+  <dd><strong><%= (it.labels ?? { yes: 'Yes', no: 'No', maybe: 'Maybe' })[rsvp.response] %></strong></dd>
 <% for (const person of rsvp.attendees) { %>
   <dt><%= person.name %></dt>
   <dd><%= !person.attending ? 'Not coming' : rsvp.response === 'maybe' ? 'Maybe coming' : 'Coming' %></dd>

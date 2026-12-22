@@ -6,6 +6,24 @@ import { parseAnswer, type AnswerValue, type RsvpField } from './fields.ts';
 export const RESPONSES = ['yes', 'no', 'maybe'] as const;
 export type RsvpResponse = (typeof RESPONSES)[number];
 
+type ReplySettings = Pick<Party, 'offerMaybe' | 'yesLabel' | 'maybeLabel' | 'noLabel'>;
+
+/** What this party's guests read for each reply. */
+export function replyLabels(party: ReplySettings): Record<RsvpResponse, string> {
+  return {
+    yes: party.yesLabel ?? 'Yes',
+    maybe: party.maybeLabel ?? 'Maybe',
+    no: party.noLabel ?? 'No',
+  };
+}
+
+/** The replies a guest can choose from, in the order the form shows them. */
+export function offeredReplies(party: ReplySettings): RsvpFormSpec['replies'] {
+  const labels = replyLabels(party);
+  const values: RsvpResponse[] = party.offerMaybe ? ['yes', 'maybe', 'no'] : ['yes', 'no'];
+  return values.map((value) => ({ value, label: labels[value] }));
+}
+
 const MAX_NAME_LENGTH = 200;
 export const MAX_MESSAGE_LENGTH = 2000;
 
@@ -35,6 +53,7 @@ export interface RsvpContent {
 /** Everything that decides what one invite's form asks. */
 export interface RsvpFormSpec {
   members: { contactId: number; name: string }[];
+  replies: { value: RsvpResponse; label: string }[];
   plusOnes: number;
   plusOneNames: Party['plusOneNames'];
   guestListVisibility: Party['guestListVisibility'];
@@ -77,6 +96,7 @@ export function plusOneTitle(members: number, index: number): string {
 export function formFingerprint(spec: RsvpFormSpec): string {
   const content = JSON.stringify([
     spec.members.map(({ contactId }) => contactId),
+    spec.replies,
     spec.plusOnes,
     spec.plusOneNames,
     spec.guestListVisibility === 'opted_in_names',
@@ -109,8 +129,8 @@ export function parseRsvpForm(
   };
   const ticked = (name: string) => read(name) === 'on';
 
-  const response = RESPONSES.find((value) => value === submitted['response']);
-  if (response === undefined) errors['response'] = 'Choose yes, no or maybe';
+  const response = spec.replies.find(({ value }) => value === submitted['response'])?.value;
+  if (response === undefined) errors['response'] = 'Choose a reply';
   const coming = response === 'yes' || response === 'maybe';
 
   const asked = new Set(spec.fields.map((field) => String(field.id)));

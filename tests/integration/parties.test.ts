@@ -3,6 +3,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
+import { inTransaction } from '../../src/db/transaction.ts';
+import {
+  listExtraDetails,
+  saveExtraDetails,
+  type ExtraDetail,
+} from '../../src/parties/extra-details.ts';
 import type { Party, PartyDetails } from '../../src/parties/party.ts';
 import {
   addNote,
@@ -32,6 +38,11 @@ const details: PartyDetails = {
   mapUrlOverride: null,
   rsvpDeadlineAt: new Date('2027-07-01T16:00:00Z'),
   rsvpLocked: true,
+  addressAfterYes: true,
+  offerMaybe: false,
+  yesLabel: 'Joyfully accept',
+  maybeLabel: null,
+  noLabel: 'Sadly decline',
   allowRsvpEdits: false,
   defaultPlusOnes: 2,
   plusOneNames: 'required',
@@ -141,6 +152,8 @@ describe('parties', () => {
     const party = await create({ title: 'Original' });
     await setPartyStatus(pool, party.id, 'ended');
     await addNote(pool, party.id, ADMIN, 'Ran out of ice');
+    const extras: ExtraDetail[] = [{ kind: 'parking', bodyMd: 'On the street', afterYes: true }];
+    await inTransaction(pool, (connection) => saveExtraDetails(connection, party.id, extras));
 
     const copy = await get(await duplicateParty(pool, party, ADMIN));
     expect(copy).toMatchObject({
@@ -152,6 +165,7 @@ describe('parties', () => {
       rsvpDeadlineAt: null,
       rsvpLocked: false,
     });
+    expect(await listExtraDetails(pool, copy.id)).toEqual(extras);
     expect(await listNotes(pool, copy.id)).toEqual([]);
     // Sharing one would make the copy replace the original in guests' calendars.
     expect(copy.icsUid).not.toBe(party.icsUid);

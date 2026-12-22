@@ -76,6 +76,11 @@ const details: PartyDetails = {
   mapUrlOverride: null,
   rsvpDeadlineAt: null,
   rsvpLocked: false,
+  addressAfterYes: false,
+  offerMaybe: true,
+  yesLabel: null,
+  maybeLabel: null,
+  noLabel: null,
   allowRsvpEdits: true,
   defaultPlusOnes: 1,
   plusOneNames: 'optional',
@@ -572,6 +577,76 @@ describe('replying', () => {
       statuses.push((await browser.submit(`${pathOf(ana)}/rsvp`)).statusCode);
     }
     expect(statuses.slice(-2)).toEqual([403, 429]);
+  });
+});
+
+describe('what a yes reveals', () => {
+  test('the address, map and calendar location wait for a yes, and go again', async () => {
+    const target = await party({
+      addressAfterYes: true,
+      mapUrlOverride: 'https://maps.example/secret',
+    });
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const path = pathOf(ana);
+    const browser = new Browser(app, ORIGIN);
+    const page = async () => (await browser.get(`${path}/party`)).body;
+    const calendar = async () => (await browser.get(`${path}/calendar.ics`)).body;
+
+    for (const response of [null, 'maybe', 'no'] as const) {
+      if (response) await reply(browser, path, { response });
+      expect(await page()).not.toMatch(/1 Main St|maps\.example/);
+      expect(await page()).toContain('You will see the address once you say yes.');
+      expect(await calendar()).not.toContain('1 Main St');
+      expect(await calendar()).toMatch(/^SEQUENCE:0\r$/m);
+    }
+
+    await reply(browser, path, { response: 'yes' });
+    const revealed = (await browser.get(`${path}/party?rsvp=saved`)).body;
+    expect(revealed).toContain('1 Main St');
+    expect(revealed).toContain('https://maps.example/secret');
+    expect(revealed).toContain('add it again');
+    expect(await calendar()).toContain('LOCATION:Our garden\\, 1 Main St');
+    expect(await calendar()).toMatch(/^SEQUENCE:1\r$/m);
+
+    await reply(browser, path, { response: 'no' });
+    expect(await page()).not.toContain('1 Main St');
+  });
+
+  test('a party that hides nothing shows its address before any reply', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const { body } = await new Browser(app, ORIGIN).get(`${pathOf(ana)}/party`);
+    expect(body).toContain('1 Main St');
+    expect(body).not.toContain('once you say yes');
+  });
+});
+
+describe('the replies a party offers', () => {
+  test('guests read the party’s own words, admins the usual ones', async () => {
+    const target = await party({ yesLabel: 'Joyfully accept', noLabel: 'Sadly <decline>' });
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const form = (await browser.get(`${pathOf(ana)}/rsvp`)).body;
+    expect(form).toContain('Joyfully accept');
+    expect(form).toContain('Sadly &lt;decline&gt;');
+    await reply(browser, pathOf(ana), { response: 'yes' });
+    expect((await browser.get(`${pathOf(ana)}/party`)).body).toContain('Joyfully accept, 1 person');
+    expect((await admin(`${target.slug}/responses`)).body).toContain('Yes, 1 person');
+  });
+
+  test('without maybe, it is refused, and earlier maybes stay until changed', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('no invites');
+    const browser = new Browser(app, ORIGIN);
+    await reply(browser, pathOf(ana), { response: 'maybe' });
+    await change(target, { offerMaybe: false });
+
+    expect((await browser.get(`${pathOf(ben)}/rsvp`)).body).not.toContain('value="maybe"');
+    expect((await reply(browser, pathOf(ben), { response: 'maybe' })).statusCode).toBe(422);
+    expect(await findRsvp(pool, ben.id)).toBeNull();
+    expect((await browser.get(`${pathOf(ana)}/party`)).body).toContain('Maybe, 1 person');
+    expect((await reply(browser, pathOf(ana), { response: 'yes' })).statusCode).toBe(303);
   });
 });
 

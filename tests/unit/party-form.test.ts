@@ -34,11 +34,23 @@ describe('parsePartyForm', () => {
       mapUrlOverride: null,
       rsvpDeadlineAt: null,
       rsvpLocked: false,
+      addressAfterYes: false,
+      offerMaybe: false,
+      yesLabel: null,
+      maybeLabel: null,
+      noLabel: null,
       allowRsvpEdits: false,
       defaultPlusOnes: 0,
       plusOneNames: 'optional',
       guestListVisibility: 'hidden',
     });
+  });
+
+  test('reads the reply options and trims their wording', () => {
+    const details = detailsFor({ offerMaybe: 'on', yesLabel: ' Count   me in ', noLabel: ' ' });
+    expect(details).toMatchObject({ offerMaybe: true, yesLabel: 'Count me in', noLabel: null });
+    expect(partyFormValues(details)).toMatchObject({ offerMaybe: 'on', yesLabel: 'Count me in' });
+    expect(errorsFor({ maybeLabel: 'x'.repeat(61) })).toHaveProperty('maybeLabel');
   });
 
   test('reads every time in the party time zone', () => {

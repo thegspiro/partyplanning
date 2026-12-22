@@ -21,9 +21,16 @@ export interface PartyDetails {
   venueName: string | null;
   address: string | null;
   mapUrlOverride: string | null;
+  /** Hides the address and map link until a guest says yes. */
+  addressAfterYes: boolean;
   rsvpDeadlineAt: Date | null;
   rsvpLocked: boolean;
   allowRsvpEdits: boolean;
+  offerMaybe: boolean;
+  /** What guests read instead of Yes, Maybe and No. Null means the usual word. */
+  yesLabel: string | null;
+  maybeLabel: string | null;
+  noLabel: string | null;
   defaultPlusOnes: number;
   plusOneNames: (typeof PLUS_ONE_NAMES)[number];
   guestListVisibility: (typeof GUEST_LIST_VISIBILITIES)[number];
@@ -64,14 +71,27 @@ export function mapUrl(party: Pick<Party, 'address' | 'mapUrlOverride'>): string
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(party.address)}`;
 }
 
-export function partyCalendar(party: Party): string {
+/** The party as one guest may see it: without its address until they say yes, if it is hidden. */
+export function partyForGuest(party: Party, saidYes: boolean): Party {
+  if (!party.addressAfterYes || saidYes) return party;
+  return { ...party, address: null, mapUrlOverride: null };
+}
+
+/**
+ * A guest who said yes gets a higher sequence number, so calendars that hold the event without
+ * its hidden address take the new version. Doubling keeps every later change higher still.
+ */
+export function partyCalendar(party: Party, saidYes = false): string {
   const { title, startsAt, endsAt, timezone, updatedAt } = party;
   return buildCalendar({
     uid: party.icsUid,
-    sequence: party.icsSequence,
+    sequence: party.icsSequence * 2 + (saidYes ? 1 : 0),
     title,
     description: party.descriptionMd,
-    location: [party.venueName, party.address].filter((part) => part !== null).join(', ') || null,
+    location:
+      [party.venueName, partyForGuest(party, saidYes).address]
+        .filter((part) => part !== null)
+        .join(', ') || null,
     startsAt,
     endsAt,
     timezone,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cleanLine } from '../http/forms.ts';
 import { isTimeZone, localToUtc, utcToLocal } from '../party-time.ts';
 import { GUEST_LIST_VISIBILITIES, PLUS_ONE_NAMES, type PartyDetails } from './party.ts';
 
@@ -17,6 +18,13 @@ const optionalText = (max: number) =>
     .trim()
     .max(max, `Use at most ${max.toLocaleString('en-US')} characters`)
     .default('')
+    .transform((value) => (value === '' ? null : value));
+const optionalLine = (max: number) =>
+  z
+    .string(singleValue)
+    .default('')
+    .transform(cleanLine)
+    .pipe(z.string().max(max, `Use at most ${max} characters`))
     .transform((value) => (value === '' ? null : value));
 const checkbox = z
   .literal('on', { error: 'Tick or untick the box' })
@@ -38,9 +46,14 @@ const schema = z.strictObject({
   mapUrlOverride: optionalText(2000).refine((value) => value === null || isWebLink(value), {
     error: 'Enter a full link that starts with https://',
   }),
+  addressAfterYes: checkbox,
   rsvpDeadlineAt: z.string(singleValue).default(''),
   rsvpLocked: checkbox,
   allowRsvpEdits: checkbox,
+  offerMaybe: checkbox,
+  yesLabel: optionalLine(60),
+  maybeLabel: optionalLine(60),
+  noLabel: optionalLine(60),
   defaultPlusOnes: z
     .string({ error: 'Enter a number' })
     .regex(/^\d{1,3}$/, 'Enter a whole number')
@@ -104,9 +117,14 @@ export function partyFormValues(details: PartyDetails): Record<string, string> {
     venueName: details.venueName ?? '',
     address: details.address ?? '',
     mapUrlOverride: details.mapUrlOverride ?? '',
+    ...(details.addressAfterYes ? { addressAfterYes: 'on' } : {}),
     rsvpDeadlineAt: local(details.rsvpDeadlineAt),
     ...(details.rsvpLocked ? { rsvpLocked: 'on' } : {}),
     ...(details.allowRsvpEdits ? { allowRsvpEdits: 'on' } : {}),
+    ...(details.offerMaybe ? { offerMaybe: 'on' } : {}),
+    yesLabel: details.yesLabel ?? '',
+    maybeLabel: details.maybeLabel ?? '',
+    noLabel: details.noLabel ?? '',
     defaultPlusOnes: String(details.defaultPlusOnes),
     plusOneNames: details.plusOneNames,
     guestListVisibility: details.guestListVisibility,

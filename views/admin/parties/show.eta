@@ -43,12 +43,14 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
 <% } %>
 <% if (party.address) { %>
   <dt>Address</dt>
-  <dd><%= party.address %></dd>
+  <dd><%= party.address %><%= party.addressAfterYes ? ' (only for guests who said yes)' : '' %></dd>
 <% } %>
   <dt>RSVP deadline</dt>
   <dd><%= it.deadline ?? 'None' %><%= party.rsvpLocked ? ' (RSVPs are closed)' : '' %></dd>
   <dt>Changing an RSVP</dt>
   <dd><%= party.allowRsvpEdits ? 'Allowed' : 'Not allowed' %></dd>
+  <dt>Replies</dt>
+  <dd><%= it.replies.join(', ') %></dd>
   <dt>Plus-ones</dt>
   <dd><%= party.defaultPlusOnes %> per invite, <%= plusOneNames[party.plusOneNames] %></dd>
   <dt>Guest list</dt>
@@ -59,6 +61,7 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
   <a class="button" href="<%= path %>/edit">Edit details</a>
 <% } %>
   <a class="button button-secondary" href="<%= path %>/preview">Preview guest page</a>
+  <a class="button button-secondary" href="<%= path %>/preview?reply=yes">Preview after a yes</a>
   <form method="post" action="<%= path %>/duplicate">
     <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
     <button class="button-secondary" type="submit">Duplicate</button>

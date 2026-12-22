@@ -1,6 +1,6 @@
 <% /* Links between the pages of one party. */ const path = '/admin/parties/' + it.party.slug; %>
 <nav class="party-nav" aria-label="Party">
-<% for (const [suffix, label] of [['', 'Overview'], ['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/tracking', 'Tracking']]) { %>
+<% for (const [suffix, label] of [['', 'Overview'], ['/details', 'Extra details'], ['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/tracking', 'Tracking']]) { %>
   <a href="<%= path + suffix %>"<% if (it.currentPath === path + suffix) { %> aria-current="page"<% } %>><%= label %></a>
 <% } %>
 </nav>

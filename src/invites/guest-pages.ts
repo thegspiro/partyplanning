@@ -7,10 +7,11 @@ import { RequestError } from '../http/errors.ts';
 import { rateLimit } from '../http/rate-limit.ts';
 import { securityHeaders } from '../http/security-headers.ts';
 import { renderView } from '../http/views.ts';
+import { listExtraDetails } from '../parties/extra-details.ts';
 import { partyCalendar, type Party } from '../parties/party.ts';
 import { findPartyById } from '../parties/repository.ts';
 import { momentText } from '../party-time.ts';
-import { rsvpClosed, rsvpFormValues, type FormValues } from '../rsvp/form.ts';
+import { replyLabels, rsvpClosed, rsvpFormValues, type FormValues } from '../rsvp/form.ts';
 import { rsvpFormView } from '../rsvp/form-view.ts';
 import { findRsvp, listFields, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
@@ -119,6 +120,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
 
   async function partyPage({ invite, party, path }: Visit, justSaved: boolean): Promise<string> {
     const rsvp = await findRsvp(pool, invite.id);
+    const saidYes = rsvp?.response === 'yes';
     const listed =
       party.guestListVisibility === 'hidden'
         ? null
@@ -128,13 +130,15 @@ export function inviteGuestPages(options: InviteGuestOptions) {
             await listRsvps(pool, party.id),
           );
     return renderPartyPage(party, {
+      extraDetails: await listExtraDetails(pool, party.id),
+      saidYes,
       calendarUrl: `${path}/calendar.ics`,
       guest: {
         path,
         name: inviteName(invite),
         personalMessage: invite.personalMessage,
         justSaved: justSaved && rsvp !== null,
-        reply: rsvp && replyText(rsvp),
+        reply: rsvp && replyText(rsvp, replyLabels(party)),
         deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
         closed: rsvpClosed(party, rsvp !== null, new Date()) !== null,
         guestList: listed,
@@ -160,6 +164,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         name: inviteName(invite),
         csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
         closed: rsvpClosed(party, rsvp !== null, new Date()),
+        replyLabels: replyLabels(party),
         saved: rsvp && readableRsvp(invite, spec.fields, rsvp),
         deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
         ...rsvpFormView(spec, {
@@ -248,10 +253,11 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     app.get<GuestRoute>('/i/:token/calendar.ics', async (request, reply) => {
       const visit = await findVisit(request);
       if (!visit) return html(reply, renderEndedPage());
+      const rsvp = await findRsvp(pool, visit.invite.id);
       return reply
         .type('text/calendar; charset=utf-8')
         .header('content-disposition', `attachment; filename="${visit.party.slug}.ics"`)
-        .send(partyCalendar(visit.party));
+        .send(partyCalendar(visit.party, rsvp?.response === 'yes'));
     });
 
     app.get<GuestRoute>('/i/:token/qr.svg', async (request, reply) => {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
+import { copyExtraDetails } from './extra-details.ts';
 import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
 
 type Database = Pool | Connection;
@@ -26,9 +27,14 @@ const DETAIL_COLUMNS = {
   venueName: 'venue_name',
   address: 'address',
   mapUrlOverride: 'map_url_override',
+  addressAfterYes: 'address_after_yes',
   rsvpDeadlineAt: 'rsvp_deadline_at',
   rsvpLocked: 'rsvp_locked',
   allowRsvpEdits: 'allow_rsvp_edits',
+  offerMaybe: 'offer_maybe',
+  yesLabel: 'yes_label',
+  maybeLabel: 'maybe_label',
+  noLabel: 'no_label',
   defaultPlusOnes: 'default_plus_ones',
   plusOneNames: 'plus_one_names',
   guestListVisibility: 'guest_list_visibility',
@@ -45,6 +51,7 @@ const CALENDAR_FIELDS = [
   'timezone',
   'venueName',
   'address',
+  'addressAfterYes',
 ] as const satisfies (keyof PartyDetails)[];
 
 const SELECT_PARTY = `
@@ -62,6 +69,8 @@ function toParty(row: RowDataPacket): Party {
     ...(row as unknown as Party),
     rsvpLocked: Boolean(row['rsvpLocked']),
     allowRsvpEdits: Boolean(row['allowRsvpEdits']),
+    addressAfterYes: Boolean(row['addressAfterYes']),
+    offerMaybe: Boolean(row['offerMaybe']),
   };
 }
 
@@ -146,6 +155,19 @@ export async function updateParty(
   return result.affectedRows === 1;
 }
 
+/**
+ * Marks a party as changed, for settings kept in other tables. Returns false, changing nothing,
+ * if the party was changed since `party` was read. Also makes other changes wait.
+ */
+export async function touchParty(connection: Connection, party: Party): Promise<boolean> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    `UPDATE parties SET updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
+    [party.id, party.updatedAt],
+  );
+  return result.affectedRows === 1;
+}
+
 /** Returns false for an archived party. */
 export async function setPartyStatus(
   database: Database,
@@ -184,8 +206,8 @@ function copyTitle(title: string): string {
 }
 
 /**
- * Copies a party's settings and RSVP questions into a new draft and returns its slug. RSVPs
- * start open.
+ * Copies a party's settings, extra details and RSVP questions into a new draft and returns its
+ * slug. RSVPs start open.
  */
 export async function duplicateParty(
   database: Database,
@@ -203,6 +225,7 @@ export async function duplicateParty(
     adminId,
   );
   await copyFields(database, party.id, copy.id);
+  await copyExtraDetails(database, party.id, copy.id);
   return copy.slug;
 }
 

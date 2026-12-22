@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { RsvpField } from '../../src/rsvp/fields.ts';
 import {
   formFingerprint,
+  offeredReplies,
   parseRsvpForm,
   rsvpClosed,
   rsvpFormValues,
@@ -30,6 +31,7 @@ const spec: RsvpFormSpec = {
     { contactId: 11, name: 'Ana' },
     { contactId: 12, name: 'Ben' },
   ],
+  replies: offeredReplies({ offerMaybe: true, yesLabel: null, maybeLabel: null, noLabel: null }),
   plusOnes: 2,
   plusOneNames: 'optional',
   guestListVisibility: 'opted_in_names',
