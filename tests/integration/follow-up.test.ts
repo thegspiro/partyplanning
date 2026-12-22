@@ -273,7 +273,12 @@ describe('thank-you notes', () => {
     const page = await post(target, 'thank-you/review', tick(ids));
     expect(page.statusCode).toBe(200);
     const fingerprint = /name="review" value="([^"]+)"/.exec(page.body)?.[1] ?? '';
-    return [['review', fingerprint], ...tick(ids)];
+    const people = [...page.body.matchAll(/name="contact_ids" value="(\d+)" checked/g)];
+    return [
+      ['review', fingerprint],
+      ...tick(ids),
+      ...people.map((match): [string, string] => ['contact_ids', match[1] ?? '']),
+    ];
   }
 
   test('go out as reviewed: one email per person, with their own note or the usual one', async () => {
@@ -295,7 +300,7 @@ describe('thank-you notes', () => {
     await post(target, `thank-you/${ana}`, [['body', 'Dear Ana, the **cake** was great.']]);
 
     const page = await post(target, 'thank-you/review', tick([ana, household]));
-    expect(page.body).toContain('This sends 3 emails');
+    expect(page.body.match(/name="contact_ids"/g)).toHaveLength(3);
     expect(page.body).toContain('Thanks from Garden party');
     expect(page.body).toContain('the <strong>cake</strong> was great');
     expect(page.body).toContain('Hello Dev, thanks!');
@@ -316,6 +321,62 @@ describe('thank-you notes', () => {
     ]);
     expect(auth.audit.at(-1)).toMatchObject({ action: 'thank_you.send', details: { queued: 3 } });
     expect(ben).not.toBe(0);
+  });
+
+  describe('for a household where only some were coming', () => {
+    async function household() {
+      const target = await party();
+      const [ana, ben] = [await contact('Ana'), await contact('Ben')];
+      await service.inviteTogether(TEST_ADMIN.id, target, [ana, ben], null, 1);
+      const id = (await listInvites(pool, target.id))[0]?.id ?? 0;
+      const connection = await pool.getConnection();
+      await saveRsvp(connection, id, null, {
+        response: 'yes',
+        announce: false,
+        message: null,
+        answers: {},
+        attendees: [
+          { contactId: ana, name: null, attending: true, answers: {} },
+          { contactId: ben, name: null, attending: false, answers: {} },
+        ],
+      });
+      connection.release();
+      await post(target, 'attendance', [[`came_${id}`, '1']]);
+      return { target, id, ana, ben };
+    }
+
+    test('leaves out who was not coming, and says so', async () => {
+      const { target, id, ana } = await household();
+      const page = await post(target, 'thank-you/review', tick([id]));
+      expect(page.body.match(/the RSVP says they were not coming/g)).toHaveLength(1);
+      await post(target, 'thank-you/send', await review(target, [id]));
+      expect((await emails(target)).map(({ contactId }) => contactId)).toEqual([ana]);
+      // Ben can still be thanked, but is not suggested.
+      const list = (await get(target, 'thank-you')).body;
+      expect(list).toContain(`name="invite_ids" value="${id}"`);
+      expect(list).not.toMatch(/name="invite_ids"[^>]* checked/);
+    });
+
+    test('lets the admin tick and untick people', async () => {
+      const { target, id, ben } = await household();
+      const form = (await review(target, [id])).filter(([name]) => name !== 'contact_ids');
+      const nobody = await post(target, 'thank-you/send', form);
+      expect(nobody.statusCode).toBe(422);
+      expect(nobody.body).toContain('Tick at least one person');
+      expect(await emails(target)).toEqual([]);
+      await post(target, 'thank-you/send', [...form, ['contact_ids', String(ben)]]);
+      expect((await emails(target)).map(({ contactId }) => contactId)).toEqual([ben]);
+    });
+  });
+
+  test('a guest without an email address gets a note to copy', async () => {
+    const target = await party();
+    const [eli = 0] = await invite(target, [await contact('Eli', false)]);
+    await post(target, `thank-you/${eli}`, [['body', 'Dear {{guest_first_name}}, thanks!']]);
+    expect((await get(target, 'thank-you')).body).toContain('Copy the note');
+    const page = await get(target, `thank-you/${eli}`);
+    expect(page.body).toContain('Note to copy for Eli');
+    expect(page.body).toContain('Dear Eli, thanks!');
   });
 
   test('nobody is thanked twice, even when Send is pressed twice at once', async () => {

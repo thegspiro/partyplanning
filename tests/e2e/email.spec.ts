@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test';
 import { SENDER } from './admin.ts';
 import { addPasskeyDevice, expectUsable, signIn } from './helpers.ts';
 
-test('an admin previews an invitation, sends it and sees that it went out', async ({ page }) => {
+// One test, because the passkey is set up at the first sign-in.
+test('an admin previews an invitation, sends it, and copies a link to send elsewhere', async ({
+  page,
+}) => {
   await addPasskeyDevice(page);
   await signIn(page, SENDER);
   await page.goto('/admin/contacts/new');
@@ -41,9 +44,28 @@ test('an admin previews an invitation, sends it and sees that it went out', asyn
   }).toPass();
   await expectUsable(page);
 
-  await page.getByRole('link', { name: 'Tracking' }).click();
-  await expect(page.getByRole('row', { name: /Zoë/ })).toContainText('Yes');
+  await page.getByRole('link', { name: 'RSVP confirmation' }).click();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByText('Your reply: Yes, 1 person')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Send/ })).toHaveCount(0);
   await expectUsable(page);
+  await page.getByRole('link', { name: /^Back to emails/ }).click();
+
+  await page.getByRole('link', { name: 'Tracking' }).click();
+  await expect(page.getByRole('row', { name: /Zoë/ })).toContainText('By email');
+  await expectUsable(page);
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('link', { name: 'Send links' }).click();
+  await page.getByRole('link', { name: /^Everyone/ }).click();
+  await expectUsable(page);
+  await page.getByRole('button', { name: 'Copy message' }).click();
+  await expect(page.getByText('Copied.')).toBeVisible();
+  expect(await page.evaluate<string>('navigator.clipboard.readText()')).toMatch(
+    /^Hi Zoë! .*http:\/\/localhost:\d+\/i\/[\w-]{22}$/s,
+  );
+  await page.getByRole('button', { name: 'Mark as sent' }).click();
+  await expect(page.getByRole('button', { name: 'Mark as not sent' })).toBeVisible();
 
   await page.goto('/admin/email');
   await expect(page.getByText('1 of at most 400')).toBeVisible();

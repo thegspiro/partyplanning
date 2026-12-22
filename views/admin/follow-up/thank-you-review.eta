@@ -1,26 +1,29 @@
 <% layout('/admin/layout', it) %>
-<% const path = '/admin/parties/' + it.party.slug + '/thank-you'; const label = it.people === 1 ? '1 email' : it.people + ' emails'; %>
+<% const path = '/admin/parties/' + it.party.slug + '/thank-you'; %>
 <p><a href="<%= path %>">Back to thank-you notes of <%= it.party.title %></a></p>
-<% if (it.changed) { %>
-<p class="notice notice-error" role="alert">Nothing was sent, because a note, a guest or an address changed since you checked. Here is the latest version.</p>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
 <% } %>
-<p>This sends <%= label %>. Emails cannot be taken back.</p>
-<form class="actions" method="post" action="<%= path %>/send">
+<p>Everyone ticked below gets their own email. Emails cannot be taken back.</p>
+<form method="post" action="<%= path %>/send">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <input type="hidden" name="review" value="<%= it.review %>">
 <% for (const note of it.notes) { %>
-  <input type="hidden" name="invite_ids" value="<%= note.id %>">
-<% } %>
-  <button type="submit">Send <%= label %></button>
-</form>
-<% for (const note of it.notes) { %>
 <article class="note">
+  <input type="hidden" name="invite_ids" value="<%= note.id %>">
   <h2><%= note.name %></h2>
   <p><a href="<%= path %>/<%= note.id %>"><%= note.personal ? 'Edit their note' : 'Write their own note' %><span class="visually-hidden"> for <%= note.name %></span></a></p>
-<% for (const { to, preview } of note.emails) { %>
-  <p class="muted">To <%= to %></p>
+<% for (const { contactId, to, notComing, checked, preview } of note.emails) { %>
+  <label class="check"><input type="checkbox" name="contact_ids" value="<%= contactId %>"<% if (checked) { %> checked<% } %>> Send to <%= to %></label>
+<% if (notComing) { %>
+  <p class="muted">Left out unless you tick them, because the RSVP says they were not coming.</p>
+<% } %>
   <p><strong><%= preview.subject %></strong></p>
 <%~ preview.bodyHtml %>
 <% } %>
 </article>
 <% } %>
+  <div class="actions">
+    <button type="submit">Send ticked emails</button>
+  </div>
+</form>

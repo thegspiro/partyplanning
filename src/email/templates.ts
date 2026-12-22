@@ -3,7 +3,7 @@ import { VARIABLES, unknownVariables, usesVariable, type EmailTemplate } from '.
 
 type Database = Pool | Connection;
 
-/** Emails to guests, with the wording they start from. Keep in step with migration 0060. */
+/** Emails to guests, with the wording they start from. Keep in step with migrations 0060 and 0066. */
 export const GUEST_EMAILS = {
   invite: {
     label: 'Invitation',
@@ -57,6 +57,23 @@ We’ll be at {{venue}}.
 [Open your invitation]({{invite_link}})`,
     },
   },
+  confirmation: {
+    label: 'RSVP confirmation',
+    template: {
+      subject: 'Your reply for {{party_title}}',
+      bodyMd: `Hi {{guest_first_name}},
+
+Thank you for replying about **{{party_title}}**.
+
+Your reply: **{{rsvp_reply}}**
+
+It is on {{party_date}}, {{party_time}}.
+We’ll be at {{venue}}.
+The address is {{address}}.
+
+[Open your invitation]({{invite_link}})`,
+    },
+  },
   thank_you: {
     label: 'Thank-you note',
     template: {
@@ -79,6 +96,49 @@ The photos from {{party_title}} are ready.`,
 
 export type GuestEmailKind = keyof typeof GUEST_EMAILS;
 
+/** Messages that admins send from their own phone. Keep in step with migration 0065. */
+export const GUEST_TEXTS = {
+  text_invite: {
+    label: 'Invitation',
+    template: {
+      subject: '',
+      bodyMd: `Hi {{guest_first_name}}! You’re invited to {{party_title}} on {{party_date}}, {{party_time}}.
+{{personal_message}}
+Your invitation: {{invite_link}}`,
+    },
+  },
+  text_reminder: {
+    label: 'Reminder to reply',
+    template: {
+      subject: '',
+      bodyMd: `Hi {{guest_first_name}}! Can you make it to {{party_title}} on {{party_date}}?
+Please reply by {{rsvp_deadline}}.
+You can answer here: {{invite_link}}`,
+    },
+  },
+} as const satisfies Record<string, { label: string; template: EmailTemplate }>;
+export type GuestTextKind = keyof typeof GUEST_TEXTS;
+type TemplateKind = GuestEmailKind | GuestTextKind;
+
+export const MAX_TEXT_LENGTH = 1000;
+
+/** What is wrong with a message an admin typed, or undefined. */
+export function textError(text: string): string | undefined {
+  const [unknown] = unknownVariables(text);
+  if (text.length > MAX_TEXT_LENGTH) {
+    return `Use at most ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
+  }
+  if (unknown !== undefined) return unknownVariable(unknown);
+  if (!usesVariable(text, 'invite_link')) {
+    return 'Put {{invite_link}} where the guest’s link should go.';
+  }
+  return undefined;
+}
+
+function unknownVariable(name: string): string {
+  return `{{${name}}} does not mean anything. Use one of: ${Object.keys(VARIABLES).join(', ')}.`;
+}
+
 export const MAX_SUBJECT_LENGTH = 200;
 export const MAX_BODY_LENGTH = 10_000;
 
@@ -94,8 +154,7 @@ export function templateErrors({
     else if (text.length > maxLength) {
       errors[field] = `Use at most ${maxLength.toLocaleString('en-US')} characters.`;
     } else if (unknown !== undefined) {
-      errors[field] =
-        `{{${unknown}}} does not mean anything. Use one of: ${Object.keys(VARIABLES).join(', ')}.`;
+      errors[field] = unknownVariable(unknown);
     }
   };
   check('subject', subject, MAX_SUBJECT_LENGTH);
@@ -111,21 +170,23 @@ export function templateErrors({
 export async function findTemplate(
   database: Database,
   partyId: number | null,
-  kind: GuestEmailKind,
+  kind: TemplateKind,
 ): Promise<EmailTemplate> {
   const [rows] = await database.execute<RowDataPacket[]>(
     `SELECT subject, body_md AS bodyMd FROM email_templates
       WHERE party_key IN (0, ?) AND kind = ? ORDER BY party_key DESC LIMIT 1`,
     [partyId ?? 0, kind],
   );
-  return (rows[0] as EmailTemplate | undefined) ?? GUEST_EMAILS[kind].template;
+  return (
+    (rows[0] as EmailTemplate | undefined) ?? { ...GUEST_EMAILS, ...GUEST_TEXTS }[kind].template
+  );
 }
 
 /** A null party saves the default for every party. */
 export async function saveTemplate(
   database: Database,
   partyId: number | null,
-  kind: GuestEmailKind,
+  kind: TemplateKind,
   { subject, bodyMd }: EmailTemplate,
 ): Promise<void> {
   await database.execute(

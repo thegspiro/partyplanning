@@ -7,6 +7,7 @@ import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
+import { createOutbox } from '../../src/email/outbox.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
 import { listInvites, type Invite } from '../../src/invites/repository.ts';
@@ -64,6 +65,7 @@ beforeEach(() => {
       baseUrl: new URL(ORIGIN),
       secretKey: Buffer.alloc(32, 1),
       trustedProxies: [],
+      outbox: createOutbox({ secrets: createSecretBox(Buffer.alloc(32, 7)), enabled: false }),
     }),
   });
   return () => app.close();

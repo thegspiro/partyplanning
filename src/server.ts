@@ -15,6 +15,7 @@ import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
 import { invitePages } from './invites/admin-pages.ts';
+import { linkPages } from './invites/link-pages.ts';
 import { inviteGuestPages } from './invites/guest-pages.ts';
 import { inviteLinks } from './invites/token.ts';
 import { fieldPages } from './rsvp/field-pages.ts';
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
         partyPages(pool, config.defaultTimezone, photos ?? undefined),
         ...(photos ? [photoPages(pool, photos)] : []),
         invitePages(pool, links),
+        linkPages(pool, links),
         fieldPages(pool),
         foodPages(pool),
         responsePages(pool),
@@ -82,6 +84,7 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
+      outbox,
     }),
     emailTracking: emailTracking(pool, config.trustedProxies),
   });

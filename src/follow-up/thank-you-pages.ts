@@ -28,6 +28,7 @@ import {
   listThankYous,
   reviewFingerprint,
   sendThankYous,
+  usualRecipients,
   type Presence,
   type ThankYou,
   type ThankYous,
@@ -36,7 +37,11 @@ import {
 /** Checkboxes with one name: one ticked box arrives as text, several as an array. */
 const idList = z.union([z.array(idText), idText.transform((id) => [id])]).default([]);
 const reviewForm = z.strictObject({ invite_ids: idList });
-const sendForm = z.strictObject({ invite_ids: idList, review: z.string().max(100) });
+const sendForm = z.strictObject({
+  invite_ids: idList,
+  contact_ids: idList,
+  review: z.string().max(100),
+});
 /** Only their type is checked here. templateErrors has the rules. */
 const templateForm = z.strictObject({
   subject: z.string().transform(cleanLine),
@@ -129,7 +134,6 @@ function registerRoutes(
       error?: string;
       values?: { subject: string; body: string };
       errors?: FieldErrors;
-      checked?: readonly number[];
     } = {},
   ) {
     const { template, guests } = await listThankYous(pool, party.id);
@@ -156,7 +160,7 @@ function registerRoutes(
           hasEmail: guest.invite.members.some(({ email }) => email !== null),
           emails: emailTexts(guest, party),
           checked:
-            submitted.checked?.includes(guest.invite.id) ??
+            usualRecipients([guest]).length > 0 &&
             (guest.presence === 'came' || (!marked && guest.presence === 'said_yes')),
         }))
         .sort((a, b) => ORDER.indexOf(a.presence) - ORDER.indexOf(b.presence)),
@@ -206,7 +210,7 @@ function registerRoutes(
     party: Party,
     thankYous: ThankYous,
     inviteIds: readonly number[],
-    changed: boolean,
+    submitted: { error?: string; contactIds?: readonly number[] } = {},
   ) {
     const chosen = chosenThankYous(thankYous, inviteIds);
     if (chosen.length === 0) {
@@ -214,18 +218,21 @@ function registerRoutes(
         error: 'Tick at least one guest who has an email address and was not thanked yet.',
       });
     }
+    const ticked = submitted.contactIds ?? usualRecipients(chosen);
     return reply.adminView('admin/follow-up/thank-you-review', {
       title: 'Check your thank-you notes',
       party,
-      changed,
+      error: submitted.error,
       review: reviewFingerprint(chosen),
-      people: chosen.reduce((total, { recipients }) => total + recipients.length, 0),
       notes: chosen.map(({ invite, rsvp, subject, bodyMd, recipients, personal }) => ({
         id: invite.id,
         name: inviteName(invite),
         personal,
         emails: recipients.map((member) => ({
+          contactId: member.contactId,
           to: `${member.name} (${member.email})`,
+          notComing: member.notComing,
+          checked: ticked.includes(member.contactId),
           preview: renderGuestEmail(
             { subject, bodyMd },
             { party, invite, member, saidYes: rsvp?.response === 'yes' },
@@ -241,7 +248,7 @@ function registerRoutes(
     if (block !== null) throw new RequestError(409, block);
     const form = parseForm(reviewForm, request.body);
     const inviteIds = form.success ? form.data.invite_ids : [];
-    return reviewPage(reply, party, await listThankYous(pool, party.id), inviteIds, false);
+    return reviewPage(reply, party, await listThankYous(pool, party.id), inviteIds);
   });
 
   app.post<PartyRoute>('/:slug/thank-you/send', async (request, reply) => {
@@ -250,16 +257,26 @@ function registerRoutes(
     if (block !== null) throw new RequestError(409, block);
     const form = parseForm(sendForm, request.body);
     if (!form.success) throw new RequestError(400, 'Open the review again and send from there.');
-    const { invite_ids: inviteIds, review: fingerprint } = form.data;
+    const { invite_ids: inviteIds, contact_ids: contactIds, review: fingerprint } = form.data;
+    if (contactIds.length === 0) {
+      const latest = await listThankYous(pool, party.id);
+      const error = 'Nothing was sent. Tick at least one person.';
+      return reviewPage(reply.code(422), party, latest, inviteIds, { error, contactIds });
+    }
     const queued = await sendThankYous(pool, outbox, auth.recordAudit, {
       adminId: currentAdmin(request).id,
       party,
       inviteIds,
+      contactIds,
       fingerprint,
     });
     if (queued === null) {
       const latest = await listThankYous(pool, party.id);
-      return reviewPage(reply.code(409), party, latest, inviteIds, true);
+      return reviewPage(reply.code(409), party, latest, inviteIds, {
+        error:
+          'Nothing was sent, because a note, a guest or an address changed since you checked. Here is the latest version.',
+        contactIds,
+      });
     }
     return reply.redirect(`${pathOf(party)}?sent=${queued}`, 303);
   });
@@ -296,7 +313,16 @@ function registerRoutes(
       note: submitted.body ?? note.bodyMd,
       maxBody: MAX_BODY_LENGTH,
       personal: note.personal,
-      withoutEmail: invite.members.filter(({ email }) => email === null),
+      withoutEmail: invite.members
+        .filter(({ email }) => email === null)
+        .map((member) => ({
+          contactId: member.contactId,
+          name: member.name,
+          text: renderGuestEmail(
+            { subject: note.subject, bodyMd: note.bodyMd },
+            { party, invite, member, saidYes: rsvp?.response === 'yes' },
+          ).text,
+        })),
       emails: emailTexts(note, party),
       done: isDone(note),
       rsvp: rsvp && readableRsvp(invite, await listFields(pool, party.id), rsvp),

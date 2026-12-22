@@ -55,7 +55,11 @@ export function rsvpFormSpec(party: Party, invite: Invite, fields: RsvpField[]):
 }
 
 export type RsvpAuthor =
-  | { userAgent: string | undefined }
+  | {
+      userAgent: string | undefined;
+      /** Runs in the same transaction as the save. */
+      confirm: (connection: PoolConnection, party: Party, invite: Invite) => Promise<void>;
+    }
   | {
       adminId: number;
       /** Runs in the same transaction as the save. */
@@ -125,6 +129,7 @@ export function submitRsvp(
     if (byGuest) {
       const type = previous === null ? 'rsvp_submitted' : 'rsvp_updated';
       await recordEvent(connection, id, type, author.userAgent);
+      await author.confirm(connection, party, invite);
     } else {
       await author.audit(connection);
     }
@@ -178,7 +183,10 @@ export function readableRsvp(
 const USUAL_LABELS: Record<RsvpResponse, string> = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
 
 /** For example "Yes, 2 people" or "No". Guests get the party's own labels. */
-export function replyText({ response, attendeeCount }: Rsvp, labels = USUAL_LABELS): string {
+export function replyText(
+  { response, attendeeCount }: Pick<Rsvp, 'response' | 'attendeeCount'>,
+  labels = USUAL_LABELS,
+): string {
   if (response === 'no') return labels.no;
   const people = `${attendeeCount} ${attendeeCount === 1 ? 'person' : 'people'}`;
   return `${labels[response]}, ${people}`;

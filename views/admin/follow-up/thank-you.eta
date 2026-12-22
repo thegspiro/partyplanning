@@ -62,7 +62,7 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
           <td><a href="<%= path %>/thank-you/<%= guest.id %>"><%= guest.personal ? 'Own note' : 'Message for everyone' %><span class="visually-hidden"> for <%= guest.name %></span></a></td>
           <td>
 <% if (!guest.hasEmail) { %>
-            No email address
+            No email address. <a href="<%= path %>/thank-you/<%= guest.id %>">Copy the note<span class="visually-hidden"> for <%= guest.name %></span></a>
 <% } else if (guest.emails.length === 0) { %>
             Not sent yet
 <% } %>

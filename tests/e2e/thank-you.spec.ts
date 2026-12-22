@@ -42,11 +42,10 @@ test('from who came to a thank-you note on its way', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Back to thank-you notes' }).click();
   await page.getByRole('button', { name: 'Review and send' }).click();
-  await expect(page.getByText('This sends 1 email.')).toBeVisible();
   await expect(page.getByText('Dear Fay,')).toBeVisible();
-  await expect(page.getByText('To Fay (fay@example.com)')).toBeVisible();
+  await expect(page.getByLabel('Send to Fay (fay@example.com)')).toBeChecked();
   await expectUsable(page);
-  await page.getByRole('button', { name: 'Send 1 email' }).click();
+  await page.getByRole('button', { name: 'Send ticked emails' }).click();
   await expect(page.getByRole('status')).toContainText('1 thank-you email is on the way');
   await expect(page.getByLabel('Thank Fay')).toBeHidden();
   await expect(async () => {

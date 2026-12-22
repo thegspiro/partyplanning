@@ -190,6 +190,33 @@ PATH=$real_path
 expect_log 'without a new release it stops there' 'already up to date'
 expect 'the app was not replaced' "$first" "$(running_image)"
 
+echo '== Failure emails =='
+expect 'a failing nightly backup is reported' 1 \
+  "$(PATH=$work/broken:$PATH run nightly.sh --now)"
+expect_log 'and there is no email to send yet' 'email is not set up, so nobody was told'
+expect 'the log has it too' 1 "$(tail -n 1 "$backups/update.log" | grep -c 'nobody was told')"
+sql "INSERT INTO admins (email, display_name, password_hash, created_at, updated_at)
+  VALUES ('admin@example.com', 'Admin', 'x', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
+cp "$work/deploy/.env" "$work/env.before"
+echo 'SMTP_USER=parties@example.com' >>"$work/deploy/.env"
+echo 'SMTP_HOST=mail.invalid' >>"$work/deploy/.env"
+printf secret >"$work/deploy/secrets/smtp_password"
+queued="SELECT COUNT(*) FROM email_messages WHERE to_address = 'admin@example.com'"
+expect 'turning it off works' 1 \
+  "$(NOTIFY_ON_FAILURE=0 PATH=$work/broken:$PATH run nightly.sh --now)"
+expect 'and queues nothing' 0 "$(sql "$queued")"
+expect 'a failing backup is still reported' 1 "$(PATH=$work/broken:$PATH run nightly.sh --now)"
+expect_log 'and the email is left to the app while the mail server is away' \
+  'the app will keep trying to email admin@example.com'
+expect 'which has it' 1 "$(sql "$queued")"
+expect 'a wrong setting is reported as well' 1 "$(BACKUP_KEEP=none run nightly.sh --now)"
+expect 'by email' 2 "$(sql "$queued")"
+expect 'a good night sends nothing' 0 "$(run nightly.sh --now)"
+expect 'as before' 2 "$(sql "$queued")"
+mv "$work/env.before" "$work/deploy/.env"
+: >"$work/deploy/secrets/smtp_password"
+sql 'DELETE FROM jobs; DELETE FROM email_messages; DELETE FROM admins'
+
 echo '== Good release =='
 cat >"$work/release/9001_good.up.sql" <<'SQL'
 CREATE TABLE IF NOT EXISTS release_two (id INT PRIMARY KEY);

@@ -310,6 +310,7 @@ function registerRoutes(
       ...emails.flatMap(({ sentAt, kind, to }) =>
         sentAt ? [{ at: sentAt, text: `Emailed “${GUEST_EMAILS[kind].label}” to ${to}` }] : [],
       ),
+      ...(invite.linkSentAt ? [{ at: invite.linkSentAt, text: 'Link sent by an admin' }] : []),
       { at: invite.createdAt, text: 'Invite created' },
       ...(invite.releasedAt ? [{ at: invite.releasedAt, text: 'Invite released' }] : []),
       ...(invite.revokedAt ? [{ at: invite.revokedAt, text: 'Invite revoked' }] : []),
@@ -476,7 +477,10 @@ function registerRoutes(
       party,
       totals: {
         invites: invites.length,
-        emailed: invites.filter(({ id }) => emails.some(({ inviteId }) => inviteId === id)).length,
+        sent: invites.filter(
+          ({ id, linkSentAt }) =>
+            linkSentAt !== null || emails.some(({ inviteId }) => inviteId === id),
+        ).length,
         // Someone whose RSVP an admin entered may never have opened the link.
         opened: invites.filter(({ id }) => opens.has(id)).length,
         replied: invites.filter(({ id }) => rsvps.has(id)).length,
@@ -489,6 +493,7 @@ function registerRoutes(
           id: invite.id,
           name: inviteName(invite),
           lastEmailed: when(received[0]?.sentAt ?? undefined),
+          linkSent: when(invite.linkSentAt ?? undefined),
           emailOpened: received.some(({ openedAt }) => openedAt !== null),
           opens: open?.opens ?? 0,
           firstOpened: when(open?.firstOpenedAt),

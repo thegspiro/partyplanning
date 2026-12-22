@@ -1,6 +1,8 @@
 import formbody from '@fastify/formbody';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'mysql2/promise';
+import { queueConfirmation } from '../email/confirmation.ts';
+import type { EmailOutbox } from '../email/outbox.ts';
 import { renderEndedPage, renderPartyPage } from '../guest/pages.ts';
 import { clientIpResolver } from '../http/client-ip.ts';
 import { RequestError } from '../http/errors.ts';
@@ -28,6 +30,7 @@ import {
   recordEvent,
   type Invite,
 } from './repository.ts';
+import { isLinkPreview } from './link-preview.ts';
 import { hashToken, isToken } from './token.ts';
 
 const GUEST_COOKIE = '__Host-party_guest';
@@ -45,6 +48,8 @@ export interface InviteGuestOptions {
   baseUrl: URL;
   secretKey: Buffer;
   trustedProxies: readonly string[];
+  /** For confirming replies. */
+  outbox: EmailOutbox;
 }
 
 interface GuestRoute {
@@ -67,7 +72,7 @@ class NoInviteError extends RequestError {
 
 /** Every page guests reach through their personal link, /i/:token. */
 export function inviteGuestPages(options: InviteGuestOptions) {
-  const { pool, baseUrl, secretKey } = options;
+  const { pool, baseUrl, secretKey, outbox } = options;
   const resolveIp = clientIpResolver(options.trustedProxies);
   const pageLimit = rateLimit(60, MINUTE_MS);
   const unknownLinkLimit = rateLimit(20, MINUTE_MS);
@@ -203,8 +208,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       const visit = await findVisit(request);
       if (!visit) return html(reply, renderEndedPage());
       // Link checkers in mail and chat apps often send HEAD, which is not a guest looking.
-      if (request.method === 'GET') {
-        const userAgent = request.headers['user-agent'];
+      const userAgent = request.headers['user-agent'];
+      if (request.method === 'GET' && !isLinkPreview(userAgent)) {
         await recordEvent(pool, visit.invite.id, 'link_opened', userAgent);
       }
       guestCookie(request, reply);
@@ -235,6 +240,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       const values = request.body as FormValues;
       const result = await submitRsvp(pool, visit.invite, values, {
         userAgent: request.headers['user-agent'],
+        confirm: (connection, party, invite) =>
+          queueConfirmation(connection, outbox, party, invite),
       });
       switch (result.outcome) {
         case 'saved':

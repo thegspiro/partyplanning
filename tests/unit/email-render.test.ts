@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fillTemplate, renderEmail, unknownVariables } from '../../src/email/render.ts';
+import { fillTemplate, fillText, renderEmail, unknownVariables } from '../../src/email/render.ts';
 
 const LINK = 'https://party.example.com/i/ab-_cd__ef-gh_ij*kl';
 const values = {
@@ -78,4 +78,10 @@ test('names the variables that do not exist', () => {
     'Party Title',
   ]);
   expect(unknownVariables('plain {single} text')).toEqual([]);
+});
+
+test('a text message keeps values and links as they are', () => {
+  expect(fillText('To {{party_title}}\nBy {{rsvp_deadline}}\n{{invite_link}}', values)).toBe(
+    `To Garden *party* <b>\n${LINK}`,
+  );
 });

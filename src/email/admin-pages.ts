@@ -11,6 +11,7 @@ import { findInvite, inviteName } from '../invites/repository.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
+import type { Rsvp } from '../rsvp/repository.ts';
 import { renderGuestEmail } from './guest-email.ts';
 import {
   cancelQueued,
@@ -20,7 +21,13 @@ import {
   retryFailed,
 } from './messages.ts';
 import type { EmailOutbox } from './outbox.ts';
-import { AUDIENCES, findRecipients, type Audience, type AudienceName } from './recipients.ts';
+import {
+  AUDIENCES,
+  findRecipients,
+  type Audience,
+  type AudienceName,
+  type Recipient,
+} from './recipients.ts';
 import { VARIABLES } from './render.ts';
 import { sendBatch } from './service.ts';
 import {
@@ -38,8 +45,11 @@ const KINDS = {
   reminder: ['waiting'],
   update: ['all', 'yes', 'maybe', 'waiting'],
   custom: ['all', 'yes', 'maybe', 'waiting'],
+  confirmation: ['all'],
 } as const satisfies Partial<Record<keyof typeof GUEST_EMAILS, readonly AudienceName[]>>;
 type Kind = keyof typeof KINDS;
+/** Sent by the app itself, so admins only choose the wording. */
+const AUTOMATIC: Kind = 'confirmation';
 
 const kindField = z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]);
 const inviteField = z.union([z.literal('').transform(() => null), idText]).default(null);
@@ -177,6 +187,7 @@ function registerPartyRoutes(
       errors,
       notice: notice(request),
       enabled: outbox.enabled,
+      automatic: draft.kind === AUTOMATIC,
       inviteName: invite && inviteName(invite),
       audiences: (invite ? ['one'] : KINDS[draft.kind]).map((who) => ({
         who,
@@ -202,9 +213,19 @@ function registerPartyRoutes(
       dailyLimit,
       firstName: first?.member.name,
       email: first
-        ? renderGuestEmail({ subject: draft.subject, bodyMd: draft.body }, { party, ...first })
+        ? renderGuestEmail(
+            { subject: draft.subject, bodyMd: draft.body },
+            { party, ...first, ...(draft.kind === AUTOMATIC && exampleReply(first)) },
+          )
         : null,
     };
+  }
+
+  /** The guest shown may not have replied yet. */
+  function exampleReply({ invite }: Recipient): Pick<Recipient, 'saidYes'> & {
+    rsvp: Pick<Rsvp, 'response' | 'attendeeCount'>;
+  } {
+    return { saidYes: true, rsvp: { response: 'yes', attendeeCount: invite.members.length } };
   }
 
   function audienceOf({ who, invite }: Draft): Audience {
@@ -271,6 +292,9 @@ function registerPartyRoutes(
     const form = await readForm(request, reply, sendForm);
     if (!form) return reply;
     const { party, data } = form;
+    if (data.kind === AUTOMATIC) {
+      throw new RequestError(409, 'This email is sent on its own when a guest replies.');
+    }
     const result = await sendBatch(
       pool,
       outbox,

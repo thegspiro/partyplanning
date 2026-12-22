@@ -13,16 +13,20 @@ import { inTransaction } from '../../src/db/transaction.ts';
 import { emailStatusPage, partyEmailPages } from '../../src/email/admin-pages.ts';
 import { smtpMailer, type Mailer } from '../../src/email/mailer.ts';
 import { emailProblems, listEmails, retryFailed } from '../../src/email/messages.ts';
+import { reportFailure } from '../../src/email/failure-report.ts';
 import { createOutbox } from '../../src/email/outbox.ts';
 import { emailSender } from '../../src/email/sender.ts';
 import { findTemplate } from '../../src/email/templates.ts';
 import { emailTracking } from '../../src/email/tracking.ts';
+import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
+import { linkPages } from '../../src/invites/link-pages.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
 import {
   holdInvite,
   insertInvite,
   listInvites,
   mergeInvites,
+  replaceToken,
   revokeInvite,
 } from '../../src/invites/repository.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
@@ -102,9 +106,17 @@ function site(enabled = true) {
         invitePages(pool, links),
         partyEmailPages(options),
         emailStatusPage(options),
+        linkPages(pool, links),
       ],
     },
     emailTracking: emailTracking(pool, []),
+    inviteGuestPages: inviteGuestPages({
+      pool,
+      baseUrl: new URL(ORIGIN),
+      secretKey: Buffer.alloc(32, 1),
+      trustedProxies: [],
+      outbox: options.outbox,
+    }),
   });
 }
 
@@ -468,6 +480,165 @@ describe('sending', () => {
   });
 });
 
+describe('confirming a reply', () => {
+  /** Fills in the RSVP form like a guest would. */
+  async function submit(
+    party: Party,
+    inviteId: number,
+    answers: Record<string, string>,
+    target = app,
+  ) {
+    const path = new URL(await inviteUrl(party, inviteId)).pathname;
+    const browser = new Browser(target, ORIGIN);
+    const { body } = await browser.get(`${path}/rsvp`);
+    const field = (name: string) => new RegExp(`name="${name}" value="([^"]*)"`).exec(body)?.[1];
+    const response = await browser.submit(`${path}/rsvp`, {
+      version: field('version') ?? '',
+      form: field('form') ?? '',
+      ...answers,
+    });
+    expect(response.statusCode).toBe(303);
+  }
+
+  test('everyone on the invite with an address gets the reply and the party details', async () => {
+    const party = await newParty({ addressAfterYes: true, yesLabel: 'Count me in' });
+    const household = await invite(party, 'Ana', 'Ben', 'Nomail');
+    await submit(party, household.id, { response: 'yes', coming_m1: 'on', coming_m2: 'on' });
+    await worker().runDue();
+    expect(recipients()).toEqual([expect.stringMatching(/^ana/), expect.stringMatching(/^ben/)]);
+    const [email] = catcher.emails;
+    expect(email?.subject).toBe('Your reply for Garden party');
+    expect(email?.text).toContain('Your reply: Count me in, 2 people');
+    expect(email?.text).toContain('1 Main St');
+    expect(email?.text).toContain(await inviteUrl(party, household.id));
+  });
+
+  test('a changed reply is confirmed again, once, with only the latest answer', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await submit(party, ana.id, { response: 'yes', coming_m1: 'on' });
+    await submit(party, ana.id, { response: 'no' });
+    await worker().runDue();
+    expect(catcher.emails.map(({ text }) => /Your reply: (.*)/.exec(text ?? '')?.[1])).toEqual([
+      'No',
+    ]);
+    await submit(party, ana.id, { response: 'maybe', coming_m1: 'on' });
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(2);
+  });
+
+  test('stops after five in a day, so a link cannot be used to flood somebody', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    for (let time = 0; time < 7; time += 1) {
+      await submit(party, ana.id, { response: time % 2 === 0 ? 'no' : 'maybe', coming_m1: 'on' });
+      await worker().runDue();
+    }
+    expect(catcher.emails).toHaveLength(5);
+  });
+
+  test('uses the wording of the party', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    const path = `/admin/parties/${party.slug}/email`;
+    const { body } = await admin.get(`${path}/new?kind=confirmation`);
+    expect(body).toContain('as soon as a guest replies');
+    const wording = {
+      kind: 'confirmation',
+      who: 'all',
+      invite: '',
+      subject: 'Noted',
+      body: 'You said {{rsvp_reply}}',
+    };
+    const preview = await admin.submit(`${path}/preview`, wording);
+    expect(preview.body).toContain('You said Yes, 1 person');
+    expect(preview.body).not.toContain('Send to');
+    const send = { ...wording, send_key: crypto.randomUUID(), expected: '1' };
+    expect((await admin.submit(`${path}/send`, send)).statusCode).toBe(409);
+    await admin.submit(`${path}/wording`, { ...wording, scope: 'party' });
+
+    await submit(party, ana.id, { response: 'no' });
+    await worker().runDue();
+    expect(catcher.emails.map(({ subject, text }) => [subject, text?.trim()])).toEqual([
+      ['Noted', 'You said No'],
+    ]);
+    expect((await admin.get(path)).body).toContain('RSVP confirmation');
+  });
+
+  test('a reply is saved without an email while email is not set up', async () => {
+    const off = site(false);
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await submit(party, ana.id, { response: 'no' }, off);
+    expect(await listEmails(pool, { partyId: party.id })).toEqual([]);
+    await off.close();
+  });
+});
+
+describe('telling admins that the nightly run failed', () => {
+  const output = '2026-12-22 03:00:01 EST ERROR: the database backup failed\n';
+  const tell = (options: Partial<Parameters<typeof reportFailure>[0]> = {}) =>
+    inTransaction(pool, (connection) =>
+      reportFailure({
+        connect: () => Promise.resolve(connection),
+        outbox,
+        mailer,
+        from: catcher.config.from.address,
+        baseUrl: new URL(ORIGIN),
+        step: 'backup',
+        output,
+        ...options,
+      }),
+    );
+
+  test('emails admins who can sign in, with what the script said', async () => {
+    const extra = await inTransaction(pool, async (connection) => [
+      await createAdmin(connection, { ...person('joined'), passwordHash: 'x' }),
+      await createAdmin(connection, { ...person('left'), passwordHash: 'x' }),
+      await createAdmin(connection, { ...person('invited'), passwordHash: null }),
+    ]);
+    await pool.query('UPDATE admins SET disabled_at = UTC_TIMESTAMP(3) WHERE id = ?', [extra[1]]);
+    expect(await tell()).toBe('emailed joined@example.com');
+    const [email] = catcher.emails;
+    expect(recipients()).toEqual(['joined@example.com']);
+    expect(email?.subject).toBe('The nightly backup of your party site failed');
+    expect(email?.text).toContain('ERROR: the database backup failed');
+    expect(email?.text).toContain('no update was tried');
+
+    await tell({ step: 'update' });
+    expect(catcher.emails[1]?.subject).toBe('The nightly update of your party site failed');
+
+    // The app keeps trying when the mail server is away for now.
+    catcher.onRecipient = () => {
+      throw smtpError(451, '4.3.0 Try later');
+    };
+    expect(await tell()).toMatch(/^the app will keep trying to email joined@example.com .*4\.3\.0/);
+    catcher.onRecipient = () => undefined;
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(3);
+    expect(catcher.emails[2]?.text).toContain('ERROR: the database backup failed');
+
+    catcher.onRecipient = () => {
+      throw smtpError(550, '5.1.1 No such user');
+    };
+    await expect(tell()).rejects.toThrow(/could not email joined@example.com.*No such user/);
+    await pool.query('DELETE FROM email_messages');
+    await pool.query('DELETE FROM admins WHERE id IN (?)', [extra]);
+  });
+
+  test('falls back to the sending account when there is no database or admin', async () => {
+    const connect = () => Promise.reject(new Error('connect ECONNREFUSED'));
+    expect(await tell({ connect })).toBe('emailed host@example.com');
+    expect(await tell()).toBe('emailed host@example.com');
+    catcher.onRecipient = () => {
+      throw smtpError(451, '4.3.0 Try later');
+    };
+    await expect(tell({ connect })).rejects.toThrow(/could not email host@example.com/);
+  });
+
+  const person = (name: string) => ({ email: `${name}@example.com`, displayName: name });
+});
+
 describe('emails to admins', () => {
   const queueReset = async (expiresAt?: Date) =>
     outbox.queueToAdmin(await freshConnection(), {
@@ -569,7 +740,7 @@ describe('the email pages', () => {
     expect(overview).toContain('Ana Guest');
     expect(overview).toMatch(/<dt>Sent<\/dt><dd>2<\/dd>/);
     const tracking = (await admin.get(`/admin/parties/${party.slug}/tracking`)).body;
-    expect(tracking).toMatch(/<dt>Emailed<\/dt><dd>1<\/dd>/);
+    expect(tracking).toMatch(/<dt>Sent<\/dt><dd>1<\/dd>/);
   });
 
   test('refuses to send when the list of guests changed since the preview', async () => {
@@ -682,5 +853,102 @@ describe('the email pages', () => {
     const id = await queue(party, await invite(party, 'Ana'));
     await pool.query("UPDATE email_messages SET status = 'failed' WHERE id = ?", [id]);
     expect((await admin.get('/admin/')).body).toContain('1 email for Boat trip could not be sent');
+  });
+});
+
+describe('sending links yourself', () => {
+  const page = (party: Party, suffix = '') => `/admin/parties/${party.slug}/links${suffix}`;
+  const statusOf = async (party: Party) => (await listInvites(pool, party.id))[0]?.status;
+
+  test('shows each guest a filled-in message with their own link', async () => {
+    const party = await newParty();
+    const home = await invite(party, 'Ana', 'Ben');
+    const held = await invite(party, 'Cyd');
+    await holdInvite(pool, held.id);
+    const { body } = await admin.get(page(party));
+    expect(body).toMatch(/Hi Ana and Ben! You’re invited to Garden party on .*\nYour invitation:/);
+    expect(body).toContain(`${await inviteUrl(party, home.id)}</textarea>`);
+    expect(body).not.toContain('Cyd');
+  });
+
+  test('a marked guest leaves the list, is not emailed an invitation, and can be put back', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await admin.get(page(party));
+    const fields = { show: 'new', invite: '' };
+    const marked = await admin.submit(page(party, `/${ana.id}/sent`), fields);
+    expect(marked.headers.location).toBe(page(party, '?show=new'));
+    expect(await statusOf(party)).toBe('sent');
+    expect(auth.audit.at(-1)?.action).toBe('invite.link_sent');
+    expect((await admin.get(page(party))).body).toContain('Nobody is on this list');
+    expect((await admin.get(page(party, '?show=all'))).body).toContain('Mark as not sent');
+    const email = { kind: 'invite', who: 'new', subject: 's', body: 'b' };
+    const preview = await admin.submit(`/admin/parties/${party.slug}/email/preview`, email);
+    expect(preview.body).toContain('Nobody would get this email');
+    const tracking = (await admin.get(`/admin/parties/${party.slug}/tracking`)).body;
+    expect(tracking).toContain('Link sent by you');
+
+    await admin.submit(page(party, `/${ana.id}/not-sent`), fields);
+    expect(await statusOf(party)).toBe('not_sent');
+    expect((await admin.get(page(party))).body).toContain('Ana');
+  });
+
+  test('an emailed guest is not on the list, and stays sent when the mark is taken back', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await queue(party, ana);
+    await worker().runDue();
+    expect((await admin.get(page(party))).body).toContain('Nobody is on this list');
+    await admin.submit(page(party, `/${ana.id}/sent`), { show: 'all' });
+    await admin.submit(page(party, `/${ana.id}/not-sent`), { show: 'all' });
+    expect(await statusOf(party)).toBe('sent');
+  });
+
+  test('a new link has to be sent again', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await admin.get(page(party));
+    await admin.submit(page(party, `/${ana.id}/sent`), { show: 'new' });
+    await replaceToken(pool, ana.id, links.create());
+    expect(await statusOf(party)).toBe('not_sent');
+    expect((await admin.get(page(party))).body).toContain(await inviteUrl(party, ana.id));
+  });
+
+  test('guests without a reply get reminder wording, which can be changed', async () => {
+    const party = await newParty();
+    const [ana] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    await reply(ana.id, 'yes');
+    const waiting = (await admin.get(page(party, '?show=waiting'))).body;
+    expect(waiting).toContain('Hi Ben! Can you make it');
+    expect(waiting).not.toContain('Hi Ana');
+    const wording = { show: 'waiting', kind: 'text_reminder', scope: 'party' };
+    const wrong = await admin.submit(page(party, '/wording'), { ...wording, text: 'Hello' });
+    expect(wrong.statusCode).toBe(422);
+    await admin.submit(page(party, '/wording'), { ...wording, text: 'Psst {{invite_link}}' });
+    expect((await admin.get(page(party, '?show=waiting'))).body).toContain(`Psst ${ORIGIN}/i/`);
+  });
+
+  test('another party’s invite, a held one and a draft party are refused', async () => {
+    const [party, other] = [await newParty(), await newParty()];
+    const ana = await invite(party, 'Ana');
+    await admin.get(page(other));
+    const wrong = await admin.submit(page(other, `/${ana.id}/sent`), { show: 'new' });
+    expect(wrong.statusCode).toBe(404);
+    expect((await admin.get(page(other, `?invite=${ana.id}`))).statusCode).toBe(404);
+    await setPartyStatus(pool, party.id, 'draft');
+    expect((await admin.get(page(party))).body).not.toContain(`${ORIGIN}/i/`);
+    await holdInvite(pool, ana.id);
+    const held = await admin.submit(page(party, `/${ana.id}/sent`), { show: 'new' });
+    expect(held.statusCode).toBe(409);
+  });
+
+  test('a chat app’s preview does not count as the guest opening the link', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    const url = new URL(await inviteUrl(party, ana.id)).pathname;
+    await app.inject({ url, headers: { 'user-agent': 'WhatsApp/2' } });
+    expect(await statusOf(party)).toBe('not_sent');
+    await app.inject({ url, headers: { 'user-agent': 'Mozilla/5.0 (iPhone) Safari/604.1' } });
+    expect(await statusOf(party)).toBe('opened');
   });
 });
