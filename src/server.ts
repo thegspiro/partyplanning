@@ -62,6 +62,7 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
+      adminEmail: outbox,
       pages: [
         partyPages(pool, config.defaultTimezone, photos ?? undefined),
         ...(photos ? [photoPages(pool, photos)] : []),

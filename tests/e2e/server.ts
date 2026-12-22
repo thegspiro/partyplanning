@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import mysql from 'mysql2/promise';
@@ -35,7 +36,7 @@ import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createJobRunner } from '../../src/jobs/runner.ts';
 import { startMailCatcher } from '../support/mail-catcher.ts';
 import { createTestDatabase } from '../integration/database.ts';
-import { ADMIN, DESIGNER, INVITER, SENDER, THANKER } from './admin.ts';
+import { ADMIN, DESIGNER, INVITER, SENDER, THANKER, RESET_EMAIL_FILE } from './admin.ts';
 
 // Serves the real app on a new database, which is dropped when Playwright stops it.
 const uploadDir = mkdtempSync(join(tmpdir(), 'party-uploads-'));
@@ -97,6 +98,11 @@ const app = buildApp({
       emailStatusPage(email),
     ],
     emailProblems: () => emailProblems(pool),
+    // The test reads the reset link from here instead of from a mailbox.
+    adminEmail: {
+      enabled: true,
+      queueToAdmin: (_connection, { bodyMd }) => writeFile(RESET_EMAIL_FILE, bodyMd),
+    },
   }),
   inviteGuestPages: inviteGuestPages(site),
   emailTracking: emailTracking(pool, []),

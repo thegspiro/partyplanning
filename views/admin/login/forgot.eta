@@ -1,0 +1,19 @@
+<% layout('/admin/layout', it) %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<% if (it.canEmail) { %>
+<p>We will email you a link to choose a new password. You will still need your passkey or a recovery code to sign in.</p>
+<form method="post" action="/admin/login/forgot">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="<%= it.email %>" required>
+  </div>
+  <button type="submit">Email me a link</button>
+</form>
+<% } else { %>
+<p>This server cannot send email, so the password has to be changed on the server itself. In the folder with <code>docker-compose.yml</code>, run this command with your own email:</p>
+<pre><code>docker compose exec app node dist/cli.js reset-password --email name@example.com</code></pre>
+<% } %>
+<p><a href="/admin/login">Back to sign in</a></p>

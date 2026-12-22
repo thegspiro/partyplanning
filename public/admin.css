@@ -395,3 +395,8 @@ td {
   max-height: 10rem;
   border: 1px solid var(--border);
 }
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

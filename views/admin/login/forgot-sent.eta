@@ -1,0 +1,4 @@
+<% layout('/admin/layout', it) %>
+<p>If that email belongs to an admin, a link to choose a new password is on its way. It works once, for <%= it.minutes %> minutes.</p>
+<p>Nothing after a few minutes? Look in your spam folder. You can have three unused links at a time, and there is no link for an admin who has not set up a passkey yet. The password can also be changed on the server, as the README explains.</p>
+<p><a href="/admin/login">Back to sign in</a></p>

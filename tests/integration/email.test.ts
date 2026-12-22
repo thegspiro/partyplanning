@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { pino } from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
@@ -110,6 +111,7 @@ function site(enabled = true) {
     },
     emailTracking: emailTracking(pool, []),
     inviteGuestPages: inviteGuestPages({
+      uploadDir: tmpdir(),
       pool,
       baseUrl: new URL(ORIGIN),
       secretKey: Buffer.alloc(32, 1),

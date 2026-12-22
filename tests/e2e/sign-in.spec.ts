@@ -1,5 +1,6 @@
+import { readFile, rm } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { ADMIN } from './admin.ts';
+import { ADMIN, RESET_EMAIL_FILE } from './admin.ts';
 import { addPasskeyDevice, enterPassword, expectUsable } from './helpers.ts';
 
 test('admins can enrol, sign in, recover and invite each other', async ({ page, browser }) => {
@@ -47,6 +48,29 @@ test('admins can enrol, sign in, recover and invite each other', async ({ page, 
   await expect(page.getByRole('status')).toContainText('recovery code');
   await expect(page.getByText('You have 9 of 10 left')).toBeVisible();
   await expectUsable(page);
+
+  // A forgotten password: the emailed link changes it, and the passkey is still needed.
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await rm(RESET_EMAIL_FILE, { force: true });
+  await page.getByRole('link', { name: 'Forgot your password?' }).click();
+  await expectUsable(page);
+  await page.getByLabel('Email').fill(ADMIN.email);
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await expectUsable(page);
+  const readLink = async () =>
+    /<(http[^>]+)>/.exec(await readFile(RESET_EMAIL_FILE, 'utf8').catch(() => ''))?.[1] ?? '';
+  await expect.poll(readLink).toContain('/admin/reset/');
+  await page.goto(await readLink());
+  await expectUsable(page);
+  await page.getByLabel('Password', { exact: true }).fill('a brand new password');
+  await page.getByLabel('Password again').fill('a brand new password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Use your passkey' })).toBeVisible();
+  await page.goto('/admin');
+  await expect(page).toHaveURL('/admin/login/passkey');
+  await page.getByRole('button', { name: 'Use passkey' }).click();
+  await expect(page).toHaveURL('/admin');
 
   // Feature pages work behind the real session and CSRF check.
   await page.getByRole('link', { name: 'Parties' }).click();

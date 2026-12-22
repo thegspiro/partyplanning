@@ -92,6 +92,48 @@ describe('cli create-admin', () => {
   });
 });
 
+describe('cli reset-password', () => {
+  test('changes the password, voids links and sessions, and keeps the passkey step', async () => {
+    cli('migrate');
+    cliWithInput('a@example.com\nA\nlong enough password\nlong enough password\n', 'create-admin');
+    await query("UPDATE admins SET must_enroll_passkey = FALSE, setup_token_hash = 'x'");
+    await query(`INSERT INTO admin_password_resets (admin_id, token_hash, expires_at)
+      SELECT id, 'x', '2100-01-01' FROM admins`);
+    await query(`INSERT INTO admin_sessions
+      (id, admin_id, stage, csrf_secret, created_at, last_seen_at, expires_at, ip_prefix, user_agent)
+      SELECT 'x', id, 'full', 'x', NOW(), NOW(), NOW(), 'x', 'x' FROM admins`);
+    const before = await query('SELECT password_hash FROM admins');
+
+    const answers = 'another long password\nanother long password\n';
+    const run = cliWithInput(answers, 'reset-password', '--email', 'A@example.com');
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).not.toContain('another long password');
+    expect(await query('SELECT password_hash FROM admins')).not.toEqual(before);
+    expect(await query('SELECT setup_token_hash, must_enroll_passkey FROM admins')).toEqual([
+      { setup_token_hash: null, must_enroll_passkey: 0 },
+    ]);
+    expect(await query('SELECT id FROM admin_password_resets')).toEqual([]);
+    expect(await query('SELECT id FROM admin_sessions')).toEqual([]);
+    expect(await query('SELECT action FROM audit_log')).toContainEqual({
+      action: 'password.reset',
+    });
+  });
+
+  test('changes nothing for a short password or an unknown email', async () => {
+    cli('migrate');
+    cliWithInput('a@example.com\nA\nlong enough password\nlong enough password\n', 'create-admin');
+    const before = await query('SELECT * FROM admins');
+    expect(
+      cliWithInput('short\nshort\n', 'reset-password', '--email', 'a@example.com').status,
+    ).toBe(1);
+    const good = 'another long password\nanother long password\n';
+    expect(cliWithInput(good, 'reset-password', '--email', 'b@example.com').status).toBe(1);
+    expect(cli('reset-password').status).toBe(2);
+    expect(await query('SELECT * FROM admins')).toEqual(before);
+  });
+});
+
 describe('cli reset-passkeys', () => {
   test('removes passkeys, recovery codes and sessions so the admin enrols again', async () => {
     cli('migrate');

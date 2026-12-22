@@ -68,7 +68,7 @@ Section 13 records every decision.
 
 | Component | Language | Responsibility |
 |---|---|---|
-| `app` container | TypeScript on Node.js 24 LTS | Guest pages, admin pages, JSON endpoints for beacons, background job runner (email queue, Memtly provisioning), CLI (migrate, create-admin, reset-passkeys). |
+| `app` container | TypeScript on Node.js 24 LTS | Guest pages, admin pages, JSON endpoints for beacons, background job runner (email queue, Memtly provisioning), CLI (migrate, create-admin, reset-password, reset-passkeys). |
 | `db` container | MySQL 8.4 LTS | All application data. |
 | `memtly` container | Memtly.Community, version pinned by tag **and** digest | Photo galleries. |
 | `cloudflared` | Cloudflare | Tunnel ingress. Already runs on the Unraid host and routes each public hostname to a host port, as for the owner's other apps. Not part of this compose project. |
@@ -185,6 +185,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 - `admin_passkeys` — `id, admin_id, credential_id (unique, VARBINARY), public_key, sign_count, transports JSON, nickname, created_at, last_used_at`.
 - `admin_recovery_codes` — `id, admin_id, batch_id, code_hash, used_at, created_at`. Approved (Q8). Regenerating creates a new batch and deletes the old batch's unused codes.
 - `admin_sessions` — `id (random 32 bytes, stored as SHA-256), admin_id, stage ENUM('password_ok','full'), csrf_secret, created_at, last_seen_at, expires_at, ip_prefix, user_agent`.
+- `admin_password_resets` — `id, admin_id, token_hash, expires_at` (one row per open reset link).
 - `login_attempts` — `id, email, ip_prefix, succeeded BOOL, created_at` (lockout and audit; pruned after 90 days).
 - `audit_log` — `id, admin_id, action, entity_type, entity_id, details JSON, created_at`.
 
@@ -344,6 +345,7 @@ The map link is built from the address as
 | Area | Routes |
 |---|---|
 | Auth | `GET/POST /admin/login` (email + password), `GET /admin/login/passkey` + `POST /admin/login/passkey/options` + `POST /admin/login/passkey/verify`, `POST /admin/logout`, `GET/POST /admin/login/recovery` |
+| Forgotten password | `GET/POST /admin/login/forgot`, `GET/POST /admin/reset/:token` |
 | Account | `GET /admin/account`, passkey enroll / rename / remove, change password, regenerate recovery codes |
 | Admins | `GET /admin/admins`, `POST /admin/admins` (invite another admin; they set a password and enrol a passkey on first login), disable |
 | Dashboard | `GET /admin` — upcoming parties, response counts, failed jobs |
@@ -396,6 +398,13 @@ The map link is built from the address as
 8. Lockout: 5 failed passwords per email per 15 minutes, and per IP prefix,
    with exponential backoff. Responses are identical for unknown email and
    wrong password.
+9. Forgotten password: an emailed link that works once, for 60 minutes, stored
+   only as a hash, at most 3 open links per admin. It replaces the password,
+   signs the admin out everywhere and continues at the passkey step, so the
+   second step is never skipped. An admin with no passkey gets no link, because
+   enrolling one would then need nothing but their mailbox. The answer is the
+   same for unknown emails. Without email, the CLI command
+   `reset-password --email ...` does the same for someone with host access.
 
 ### 6.2 Contacts and CSV import
 

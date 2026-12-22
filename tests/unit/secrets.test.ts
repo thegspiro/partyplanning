@@ -59,8 +59,9 @@ describe('tokens', () => {
 });
 
 describe('redactUrl', () => {
-  test('shortens setup tokens and drops nothing else', () => {
+  test('shortens setup and reset tokens and drops nothing else', () => {
     expect(redactUrl('/admin/setup/abcdefghijkl?x=1')).toBe('/admin/setup/abcd…?x=1');
+    expect(redactUrl('/admin/reset/abcdefghijkl')).toBe('/admin/reset/abcd…');
     expect(redactUrl('/admin/login')).toBe('/admin/login');
     expect(redactUrl('/t/o/AbCdEfGhIjKlMnOpQrStUv.gif')).toBe('/t/o/AbCd…');
     expect(redactUrl('/i/AbCdEfGhIjKlMnOpQrStUv/rsvp?x=1')).toBe('/i/AbCd…/rsvp?x=1');
