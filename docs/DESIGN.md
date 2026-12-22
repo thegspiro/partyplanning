@@ -155,7 +155,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 | `BACKUP_MEMTLY` | `1` | Include the Memtly volume (photos and data) in the nightly backup. |
 | `BACKUP_MEMTLY_KEEP` | `2` | Memtly tarballs to keep. Separate from `BACKUP_KEEP` because each one holds the whole photo library. |
 | `COMPOSE_FILE_PATH` | `/mnt/user/appdata/party/docker-compose.yml` | Optional. Finds the deploy folder when `scripts/` is not inside it. Which files are used comes from Docker Compose's own `COMPOSE_FILE`, so a nightly update keeps the tunnel mode. |
-| `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). |
+| `NOTIFY_ON_FAILURE` | `1` | Email admins when backup or update fails (uses the app CLI, so no extra mail setup). On unless `0`. |
 | `APP_HOST_PORT` | `1993` | Host port published for the app; the tunnel's `party.` hostname points here. |
 | `MEMTLY_HOST_PORT` | `8096` | Host port published for Memtly; the tunnel's `memtly.` hostname points here. |
 | `HOST_BIND_ADDRESS` | `0.0.0.0` | Address the ports are published on (published-ports mode only). Set to `127.0.0.1` when cloudflared runs with host networking, so the ports are not reachable from the LAN. |
@@ -263,7 +263,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Email**
 
-- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom'), subject, body_md, updated_at`.
+- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom','text_invite','text_reminder','confirmation'), subject, body_md, updated_at`.
 - `email_messages` — `id, batch_id NULL, party_id NULL, invite_id NULL, contact_id NULL, admin_recipient_id NULL, kind, to_address, subject, body_enc, open_token_hash, status ENUM('queued','sending','sent','failed','cancelled'), last_error, smtp_message_id, queued_at, sent_at, expires_at`.
   - `body_enc` is the encrypted Markdown with its variables not filled in, so an
     invite link is never stored readable. For emails to admins, which can hold a
@@ -328,7 +328,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | `POST /i/:token/viewed` | Beacon sent when the reveal finishes or is skipped, or when a party page without a theme is shown. Records `invite_viewed` once per day per invite, and sets the cookie that stops the reveal from playing again. |
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
 | `GET /i/:token/rsvp` | RSVP form built from `rsvp_fields`, pre-filled when editing. Shows deadline. Read-only after deadline or lock. |
-| `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email if enabled. |
+| `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email when email is set up. |
 | `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = twice `ics_sequence`, plus one for a guest who said yes, so updates and a newly shown address replace earlier copies. |
 | `GET /i/:token/qr.svg` | The guest's own QR code (useful for door check-in). |
 | `GET /i/:token/photos` | Records `gallery_link_clicked`, redirects to the Memtly gallery link. |
@@ -514,6 +514,11 @@ Only names, never emails or answers, are ever shown to other guests.
   last 24 hours and warns before a batch would pass a configurable cap
   (default 400). Messages beyond the cap stay queued and send the next day
   rather than failing.
+- After a guest replies, everyone on the invite with an address gets a
+  confirmation with the reply and the party details, but not the answers to
+  questions such as allergies. A confirmation that is still waiting is replaced
+  by the next one, and an invite gets at most 5 a day. Replies that an admin
+  enters are not confirmed.
 - Open tracking: each message embeds `<img src="APP_BASE_URL/t/o/<token>.gif">`.
   This is best effort: many clients block images, and Apple Mail Privacy
   Protection and Gmail's image proxy preload images, which inflates opens. The
@@ -737,7 +742,12 @@ hosts set to UTC.)
    An older Memtly tarball is deleted only after the new one has passed
    verification, so two good copies always exist. Deletion only matches files
    with this script's own naming pattern inside `BACKUP_DIR`.
-6. Failure: exits non-zero, logs, and emails admins if `NOTIFY_ON_FAILURE=1`.
+6. Failure: exits non-zero and logs. `nightly.sh` then emails every admin what
+   the script said, unless `NOTIFY_ON_FAILURE=0`. It runs `cli.js
+   report-failure` in a container of its own, which sends directly because the
+   app may be stopped. If the mail server is away, the app's queue takes over;
+   if the database is down, the email goes to the sending account. Scripts
+   started by hand send no email.
    The update step does not run if the backup failed.
 
 `scripts/restore.sh <backup file>` restores a chosen backup after an explicit

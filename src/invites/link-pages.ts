@@ -92,9 +92,7 @@ function registerRoutes(
     const invites = (await listInvites(pool, party.id)).filter(
       (invite) => invite.revokedAt === null && !isHeld(invite),
     );
-    const replies = new Map(
-      (await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp.response]),
-    );
+    const replies = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const emailed = await alreadyEmailed(pool, party.id, 'invite');
     const wasEmailed = ({ members }: Invite) =>
       members.some(({ contactId }) => emailed.has(contactId));
@@ -148,7 +146,8 @@ function registerRoutes(
                       invite.members.map(({ firstName }) => firstName),
                     ),
                   },
-                  saidYes: replies.get(invite.id) === 'yes',
+                  saidYes: replies.get(invite.id)?.response === 'yes',
+                  rsvp: replies.get(invite.id) ?? null,
                 },
                 url,
               ),

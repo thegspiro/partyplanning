@@ -3,7 +3,7 @@ import { VARIABLES, unknownVariables, usesVariable, type EmailTemplate } from '.
 
 type Database = Pool | Connection;
 
-/** Emails to guests, with the wording they start from. Keep in step with migration 0060. */
+/** Emails to guests, with the wording they start from. Keep in step with migrations 0060 and 0066. */
 export const GUEST_EMAILS = {
   invite: {
     label: 'Invitation',
@@ -53,6 +53,23 @@ We’ll be at {{venue}}.
     template: {
       subject: '{{party_title}}',
       bodyMd: `Hi {{guest_first_name}},
+
+[Open your invitation]({{invite_link}})`,
+    },
+  },
+  confirmation: {
+    label: 'RSVP confirmation',
+    template: {
+      subject: 'Your reply for {{party_title}}',
+      bodyMd: `Hi {{guest_first_name}},
+
+Thank you for replying about **{{party_title}}**.
+
+Your reply: **{{rsvp_reply}}**
+
+It is on {{party_date}}, {{party_time}}.
+We’ll be at {{venue}}.
+The address is {{address}}.
 
 [Open your invitation]({{invite_link}})`,
     },

@@ -1,3 +1,4 @@
+import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import mysql, { type Connection } from 'mysql2/promise';
 import {
@@ -5,10 +6,14 @@ import {
   resetPasskeysCommand,
   resetPasswordCommand,
 } from './admin/cli-commands.ts';
-import { loadDatabaseConfig } from './config.ts';
+import { loadConfig, loadDatabaseConfig } from './config.ts';
+import { createSecretBox } from './crypto/secret-box.ts';
 import { connectionOptions } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { migrate, migrationStatus } from './db/migrator.ts';
+import { reportFailure, type NightlyStep } from './email/failure-report.ts';
+import { smtpMailer } from './email/mailer.ts';
+import { createOutbox } from './email/outbox.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 
 const USAGE = `Usage: node dist/cli.js <command>
@@ -19,13 +24,16 @@ const USAGE = `Usage: node dist/cli.js <command>
   create-admin                     Ask for an email, name and password, and create an admin
   reset-password --email <email>   Ask for a new password; the passkeys stay
   reset-passkeys --email <email>   Remove an admin's passkeys, recovery codes and sessions
+  report-failure backup|update     Email the admins that a nightly step failed, with the text on stdin
 `;
 
 type Command = (connection: Connection) => Promise<void>;
+/** Decides for itself whether it needs the database. */
+type Standalone = { standalone: () => Promise<void> };
 type MigrateMode = 'apply' | 'status' | 'dry-run';
 
 /** Returns null when the arguments are not valid. */
-function parseCommand(args: string[]): Command | null {
+function parseCommand(args: string[]): Command | Standalone | null {
   try {
     const { values, positionals } = parseArgs({
       args,
@@ -57,6 +65,14 @@ function parseCommand(args: string[]): Command | null {
         if (flags > 1 || email === undefined) return null;
         return async (connection) => {
           print(await resetPasswordCommand(connection, email));
+        };
+      case 'report-failure backup':
+      case 'report-failure update':
+        if (flags > 0) return null;
+        return {
+          standalone: async () => {
+            print(await reportFailureCommand(positionals[1] as NightlyStep));
+          },
         };
       default:
         return null;
@@ -93,7 +109,30 @@ async function runMigrate(connection: Connection, mode: MigrateMode): Promise<vo
   if (pending.length === 0) print('database is up to date');
 }
 
-async function run(command: Command): Promise<void> {
+async function reportFailureCommand(step: NightlyStep): Promise<string> {
+  const { email, encryptionKey, baseUrl, db } = loadConfig(process.env);
+  const output = await text(process.stdin);
+  if (!email) return 'email is not set up, so nobody was told';
+  const mailer = smtpMailer(email);
+  let connection: Connection | null = null;
+  try {
+    return await reportFailure({
+      step,
+      output,
+      connect: async () => (connection = await mysql.createConnection(connectionOptions(db))),
+      outbox: createOutbox({ secrets: createSecretBox(encryptionKey), enabled: true }),
+      mailer,
+      from: email.from.address,
+      baseUrl,
+    });
+  } finally {
+    mailer.close();
+    await (connection as Connection | null)?.end();
+  }
+}
+
+async function run(command: Command | Standalone): Promise<void> {
+  if ('standalone' in command) return command.standalone();
   const connection = await mysql.createConnection(
     connectionOptions(loadDatabaseConfig(process.env)),
   );

@@ -104,7 +104,7 @@ const app = buildApp({
       queueToAdmin: (_connection, { bodyMd }) => writeFile(RESET_EMAIL_FILE, bodyMd),
     },
   }),
-  inviteGuestPages: inviteGuestPages(site),
+  inviteGuestPages: inviteGuestPages({ ...site, outbox: email.outbox }),
   emailTracking: emailTracking(pool, []),
 });
 const { guestJobs, adminJobs } = emailSender({

@@ -1,6 +1,9 @@
 import { partyForGuest, type Party } from '../parties/party.ts';
 import { formatPartyTime, momentText } from '../party-time.ts';
 import type { Invite, InviteMember } from '../invites/repository.ts';
+import { replyLabels } from '../rsvp/form.ts';
+import type { Rsvp } from '../rsvp/repository.ts';
+import { replyText } from '../rsvp/service.ts';
 import {
   renderEmail,
   type EmailTemplate,
@@ -17,20 +20,21 @@ export interface GuestEmailRecipient {
   member: Pick<InviteMember, 'name' | 'firstName'>;
   /** Whether the invite's reply so far is yes, which can reveal the address. */
   saidYes: boolean;
+  rsvp?: Pick<Rsvp, 'response' | 'attendeeCount'> | null;
 }
 
 /** An email to one guest. Without a link it is a preview. */
 export function renderGuestEmail(
   template: EmailTemplate,
-  { party, invite, member, saidYes }: GuestEmailRecipient,
+  recipient: GuestEmailRecipient,
   link: string = PREVIEW_LINK,
 ): RenderedEmail {
-  return renderEmail(template, guestValues({ party, invite, member, saidYes }, link));
+  return renderEmail(template, guestValues(recipient, link));
 }
 
 /** What the {{variables}} stand for in a message to one guest. */
 export function guestValues(
-  { party, invite, member, saidYes }: GuestEmailRecipient,
+  { party, invite, member, saidYes, rsvp }: GuestEmailRecipient,
   link: string,
 ): VariableValues {
   const when = formatPartyTime(party.startsAt, party.endsAt, party.timezone);
@@ -44,6 +48,7 @@ export function guestValues(
     address: partyForGuest(party, saidYes).address,
     invite_link: link,
     rsvp_deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
+    rsvp_reply: rsvp ? replyText(rsvp, replyLabels(party)) : null,
     personal_message: invite.personalMessage,
   };
 }

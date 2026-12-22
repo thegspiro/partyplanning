@@ -44,6 +44,13 @@ test('an admin previews an invitation, sends it, and copies a link to send elsew
   }).toPass();
   await expectUsable(page);
 
+  await page.getByRole('link', { name: 'RSVP confirmation' }).click();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByText('Your reply: Yes, 1 person')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Send/ })).toHaveCount(0);
+  await expectUsable(page);
+  await page.getByRole('link', { name: /^Back to emails/ }).click();
+
   await page.getByRole('link', { name: 'Tracking' }).click();
   await expect(page.getByRole('row', { name: /Zoë/ })).toContainText('By email');
   await expectUsable(page);

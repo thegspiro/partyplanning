@@ -88,6 +88,7 @@ async function main(): Promise<void> {
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
       uploadDir: config.uploadDir,
+      outbox,
     }),
     emailTracking: emailTracking(pool, config.trustedProxies),
   });

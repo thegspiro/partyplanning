@@ -126,6 +126,9 @@ hours; the rest follow when there is room again. If Gmail does not accept the pa
 limit is reached, everything waits and the admin home page says why. The app cannot see addresses
 that bounce: Gmail reports those to the account's inbox.
 
+Guests also get a confirmation by email after they reply. Its wording is on the same page, under
+**RSVP confirmation**.
+
 For guests who prefer a text message or an app such as Signal, the party's **Send links** page has
 a message with each guest's link to share or copy. You send it from your own phone, so this needs
 no setup, and the page keeps track of who you marked as sent.
@@ -192,8 +195,10 @@ What an update does:
    The database keeps the new changes, which the old release can work with.
 
 A release that failed is not tried again; the next one is. Everything is logged to
-`BACKUP_DIR/update.log`. There is no failure email yet, so look there after merging something.
-A failed run also exits with an error, which cron and other schedulers can report.
+`BACKUP_DIR/update.log`. Once email is set up, every admin gets an email when the nightly backup or
+update fails, with what went wrong. If the database is down as well, it goes to the sending Gmail
+account instead. `NOTIFY_ON_FAILURE=0` in `.env` turns this off. No email can report that the
+server itself was off.
 
 | To                                        | Do this                                              |
 | ----------------------------------------- | ---------------------------------------------------- |
