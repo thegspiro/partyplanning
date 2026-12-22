@@ -51,7 +51,7 @@ function appWith(emailEnabled: boolean) {
   return buildApp({
     logger: false,
     checkReadiness: () => Promise.resolve({ ready: true }),
-    admin: { auth, pages: [attendancePages(pool), thankYouPages(pool, outbox)] },
+    admin: { auth, pages: [attendancePages(pool), thankYouPages(pool, outbox, links)] },
   });
 }
 
@@ -377,6 +377,22 @@ describe('thank-you notes', () => {
     const page = await get(target, `thank-you/${eli}`);
     expect(page.body).toContain('Note to copy for Eli');
     expect(page.body).toContain('Dear Eli, thanks!');
+  });
+
+  test('a note to copy has the real link of the guest, or says why it cannot', async () => {
+    const target = await party();
+    const [eli = 0] = await invite(target, [await contact('Eli', false)]);
+    await post(target, `thank-you/${eli}`, [['body', 'Your link: {{invite_link}}']]);
+    const sealed = (await listInvites(pool, target.id))[0]?.sealedToken ?? Buffer.alloc(0);
+    const page = await get(target, `thank-you/${eli}`);
+    expect(page.body).toContain(`Your link: ${links.url(sealed)}`);
+    expect(page.body).not.toContain('their-personal-link');
+
+    await pool.query('UPDATE invites SET token_enc = ? WHERE id = ?', [Buffer.alloc(40), eli]);
+    const broken = await get(target, `thank-you/${eli}`);
+    expect(broken.statusCode).toBe(200);
+    expect(broken.body).toContain('cannot be copied');
+    expect(broken.body).not.toContain('their-personal-link');
   });
 
   test('nobody is thanked twice, even when Send is pressed twice at once', async () => {

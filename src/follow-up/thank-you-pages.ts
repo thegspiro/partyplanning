@@ -6,7 +6,7 @@ import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
 import { inTransaction } from '../db/transaction.ts';
 import type { EmailOutbox } from '../email/outbox.ts';
 import { renderGuestEmail } from '../email/guest-email.ts';
-import type { EmailTemplate } from '../email/render.ts';
+import { usesVariable, type EmailTemplate } from '../email/render.ts';
 import {
   MAX_BODY_LENGTH,
   MAX_SUBJECT_LENGTH,
@@ -15,7 +15,8 @@ import {
 } from '../email/templates.ts';
 import { RequestError } from '../http/errors.ts';
 import { cleanLine, cleanText, idText, parseForm, type FieldErrors } from '../http/forms.ts';
-import { inviteName, lockGuestList } from '../invites/repository.ts';
+import { inviteName, lockGuestList, type InviteMember } from '../invites/repository.ts';
+import type { InviteLinks } from '../invites/token.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
@@ -74,12 +75,12 @@ interface NoteRoute extends PartyRoute {
 }
 
 /** Where admins write, review and send the thank-you notes of a party. */
-export function thankYouPages(pool: Pool, outbox: EmailOutbox): AdminPages {
+export function thankYouPages(pool: Pool, outbox: EmailOutbox, links: InviteLinks): AdminPages {
   return {
     path: '/parties',
     navLabel: null,
     register: (app, auth) => {
-      registerRoutes(app, auth, pool, outbox);
+      registerRoutes(app, auth, pool, outbox, links);
     },
   };
 }
@@ -89,6 +90,7 @@ function registerRoutes(
   auth: AdminAuth,
   pool: Pool,
   outbox: EmailOutbox,
+  links: InviteLinks,
 ): void {
   const pathOf = (party: Party) => `/admin/parties/${party.slug}/thank-you`;
 
@@ -297,7 +299,31 @@ function registerRoutes(
     return note;
   }
 
+  /**
+   * The saved note as text for one person, with their real link if it has one. Null if that
+   * link cannot be read, which means APP_ENCRYPTION_KEY has changed.
+   */
+  function noteText(
+    request: FastifyRequest,
+    party: Party,
+    { invite, rsvp, subject, bodyMd }: ThankYou,
+    member: InviteMember,
+  ): string | null {
+    let link: string | undefined;
+    if (usesVariable(bodyMd, 'invite_link')) {
+      try {
+        link = links.url(invite.sealedToken);
+      } catch (error) {
+        request.log.error({ err: error, inviteId: invite.id }, 'cannot decrypt an invite link');
+        return null;
+      }
+    }
+    const saidYes = rsvp?.response === 'yes';
+    return renderGuestEmail({ subject, bodyMd }, { party, invite, member, saidYes }, link).text;
+  }
+
   async function notePage(
+    request: FastifyRequest,
     reply: FastifyReply,
     party: Party,
     note: ThankYou,
@@ -318,10 +344,7 @@ function registerRoutes(
         .map((member) => ({
           contactId: member.contactId,
           name: member.name,
-          text: renderGuestEmail(
-            { subject: note.subject, bodyMd: note.bodyMd },
-            { party, invite, member, saidYes: rsvp?.response === 'yes' },
-          ).text,
+          text: noteText(request, party, note, member),
         })),
       emails: emailTexts(note, party),
       done: isDone(note),
@@ -332,7 +355,7 @@ function registerRoutes(
   app.get<NoteRoute>('/:slug/thank-you/:id', async (request, reply) => {
     const party = await requireParty(pool, request.params.slug);
     const note = await requireNote(party, request.params.id);
-    return notePage(reply, party, note, { notice: notice(request) });
+    return notePage(request, reply, party, note, { notice: notice(request) });
   });
 
   app.post<NoteRoute>('/:slug/thank-you/:id', async (request, reply) => {
@@ -344,7 +367,7 @@ function registerRoutes(
     const { body } = form.data;
     const errors = messageErrors({ subject: note.subject, bodyMd: body });
     if (errors?.['body'] !== undefined) {
-      return notePage(reply.code(422), party, note, { body, errors });
+      return notePage(request, reply.code(422), party, note, { body, errors });
     }
     await change(request, party, 'thank_you.note', id, (connection) =>
       saveNote(connection, currentAdmin(request).id, id, body),
