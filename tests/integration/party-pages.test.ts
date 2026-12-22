@@ -333,6 +333,8 @@ describe('guest info page', () => {
     expect(response.headers['content-disposition']).toBe('attachment; filename="calendar.ics"');
     expect(response.body).toMatch(/^UID:[0-9a-f-]{36}\r$/m);
     expect(response.body).toContain('LOCATION:Our garden\\, 1 Main St\\, Springfield');
+    // Calendars show plain text, so formatting marks would be read as they are.
+    expect(response.body).toContain('DESCRIPTION:Bring snacks\\n\\n<script>');
   });
 });
 
