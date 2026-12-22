@@ -143,15 +143,19 @@ export async function completeSetup(
   return result.affectedRows === 1;
 }
 
+/** Also voids links that could replace the new password. */
 export async function setPassword(
   connection: Connection,
   adminId: number,
   passwordHash: string,
 ): Promise<void> {
   await connection.execute(
-    'UPDATE admins SET password_hash = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ?',
+    `UPDATE admins SET password_hash = ?, setup_token_hash = NULL, setup_expires_at = NULL,
+            updated_at = UTC_TIMESTAMP(3)
+      WHERE id = ?`,
     [passwordHash, adminId],
   );
+  await connection.execute('DELETE FROM admin_password_resets WHERE admin_id = ?', [adminId]);
 }
 
 /** Returns whether anything changed. */

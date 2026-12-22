@@ -16,6 +16,13 @@ import {
 import { enteredPassword, newPassword, passkeyForm } from './fields.ts';
 import { limitAttempts, recordSignIn } from './login-attempts.ts';
 import type { passkeyService } from './passkeys.ts';
+import {
+  completePasswordReset,
+  findAdminByResetToken,
+  requestPasswordReset,
+  RESET_LINK_MINUTES,
+  type AdminEmail,
+} from './password-reset.ts';
 import { hashPassword, verifyPassword } from './passwords.ts';
 import {
   findRecoveryCode,
@@ -31,9 +38,11 @@ export const LOCKED_MESSAGE = 'Too many failed attempts. Wait a while, then try 
 const PASSKEY_FAILED = 'That passkey was not accepted. Please try again.';
 
 const loginForm = z.strictObject({ email: z.string().max(254), password: enteredPassword });
+const forgotForm = z.strictObject({ email: z.string().trim().pipe(z.email().max(254)) });
 const passkeyAnswerForm = z.strictObject({ credential: z.string().max(20_000) });
 const recoveryForm = z.strictObject({ code: z.string().max(100) });
-const setupForm = z
+/** For a setup link and for a reset link. */
+const choosePasswordForm = z
   .strictObject({ password: newPassword, password_again: z.string() })
   .refine((form) => form.password === form.password_again, {
     path: ['password_again'],
@@ -44,10 +53,13 @@ export interface LoginPagesOptions {
   pool: Pool;
   auth: SessionAuth;
   passkeys: ReturnType<typeof passkeyService>;
+  baseUrl: URL;
+  /** Null when the server cannot send email. */
+  adminEmail: AdminEmail | null;
 }
 
-/** The pages before a full session: password, passkey, recovery code, first-time setup. */
-export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
+/** The pages before a full session: password and its reset, passkey, recovery code, setup. */
+export function loginPages({ pool, auth, passkeys, baseUrl, adminEmail }: LoginPagesOptions) {
   function show(request: FastifyRequest, reply: FastifyReply, view: string, data: object) {
     const html = renderView(view, {
       admin: null,
@@ -69,6 +81,14 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
 
   const showRecovery = (request: FastifyRequest, reply: FastifyReply, data: object = {}) =>
     show(request, reply, 'admin/login/recovery', { title: 'Use a recovery code', ...data });
+
+  const showForgot = (request: FastifyRequest, reply: FastifyReply, data: object = {}) =>
+    show(request, reply, 'admin/login/forgot', {
+      title: 'Forgot your password?',
+      email: '',
+      canEmail: adminEmail !== null,
+      ...data,
+    });
 
   /** Returns the session if it is at this step. Otherwise sends the visitor where they belong. */
   async function sessionAt(step: string, request: FastifyRequest, reply: FastifyReply) {
@@ -182,6 +202,59 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
       return reply.redirect(admin.mustEnrollPasskey ? ENROLL_STEP : PASSKEY_STEP, 303);
     });
 
+    app.get('/login/forgot', (request, reply) => showForgot(request, reply));
+
+    app.post('/login/forgot', async (request, reply) => {
+      if (adminEmail === null) return showForgot(request, reply);
+      const form = parseForm(forgotForm, request.body);
+      if (!form.success) {
+        return showForgot(request, reply.code(422), { error: 'Enter your email address.' });
+      }
+      // Answers before looking the email up, so neither the page nor its timing shows whether
+      // the email belongs to an admin.
+      await show(request, reply, 'admin/login/forgot-sent', {
+        title: 'Check your email',
+        minutes: RESET_LINK_MINUTES,
+      });
+      try {
+        const result = await requestPasswordReset(pool, { baseUrl, adminEmail }, form.data.email);
+        request.log.info({ ipPrefix: auth.network(request), result }, 'password reset requested');
+      } catch (error) {
+        request.log.error({ err: error }, 'password reset email could not be queued');
+      }
+      return reply;
+    });
+
+    app.get('/reset/:token', async (request, reply) => {
+      const admin = await findAdminByResetToken(pool, linkToken(request));
+      if (!admin) return showResetGone(request, reply);
+      return showReset(request, reply, { email: admin.email });
+    });
+
+    app.post('/reset/:token', async (request, reply) => {
+      const token = linkToken(request);
+      const admin = await findAdminByResetToken(pool, token);
+      if (!admin) return showResetGone(request, reply);
+      const form = parseForm(choosePasswordForm, request.body);
+      if (!form.success) {
+        const { errors } = form;
+        return showReset(request, reply.code(422), { email: admin.email, errors });
+      }
+      const passwordHash = await hashPassword(form.data.password);
+      const completed = await inTransaction(pool, async (connection) => {
+        if (!(await completePasswordReset(connection, admin.id, token, passwordHash))) return false;
+        // Stands for the password only. The passkey or a recovery code is still to come.
+        await auth.startSession(connection, request, reply, {
+          adminId: admin.id,
+          stage: 'password_ok',
+        });
+        return true;
+      });
+      if (!completed) return showResetGone(request, reply);
+      request.log.info({ adminId: admin.id }, 'admin password reset');
+      return reply.redirect(PASSKEY_STEP, 303);
+    });
+
     app.get('/login/passkey', async (request, reply) => {
       if (!(await sessionAt(PASSKEY_STEP, request, reply))) return reply;
       return showPasskey(request, reply);
@@ -278,16 +351,16 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
     });
 
     app.get('/setup/:token', async (request, reply) => {
-      const admin = await findAdminBySetupToken(pool, setupToken(request));
+      const admin = await findAdminBySetupToken(pool, linkToken(request));
       if (!admin) return showSetupGone(request, reply);
       return showSetup(request, reply, { email: admin.email });
     });
 
     app.post('/setup/:token', async (request, reply) => {
-      const token = setupToken(request);
+      const token = linkToken(request);
       const admin = await findAdminBySetupToken(pool, token);
       if (!admin) return showSetupGone(request, reply);
-      const form = parseForm(setupForm, request.body);
+      const form = parseForm(choosePasswordForm, request.body);
       if (!form.success) {
         const { errors } = form;
         return showSetup(request, reply.code(422), { email: admin.email, errors });
@@ -320,9 +393,32 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
   };
 
   function showSetup(request: FastifyRequest, reply: FastifyReply, data: object) {
-    const path = `/admin/setup/${setupToken(request)}`;
-    const title = 'Choose your password';
-    return show(request, reply, 'admin/login/setup', { title, path, errors: {}, ...data });
+    const path = `/admin/setup/${linkToken(request)}`;
+    return show(request, reply, 'admin/login/choose-password', {
+      title: 'Choose your password',
+      path,
+      next: 'You will set up a passkey next.',
+      errors: {},
+      ...data,
+    });
+  }
+
+  function showReset(request: FastifyRequest, reply: FastifyReply, data: object) {
+    return show(request, reply, 'admin/login/choose-password', {
+      title: 'Choose a new password',
+      path: `/admin/reset/${linkToken(request)}`,
+      next: 'This signs you out everywhere. You will use your passkey next.',
+      errors: {},
+      ...data,
+    });
+  }
+
+  function showResetGone(request: FastifyRequest, reply: FastifyReply) {
+    return show(request, reply.code(404), 'admin/error', {
+      title: 'This link no longer works',
+      message:
+        'It has expired or was used already. Choose "Forgot your password?" on the sign-in page to get a new one.',
+    });
   }
 
   function showSetupGone(request: FastifyRequest, reply: FastifyReply) {
@@ -336,6 +432,6 @@ export function loginPages({ pool, auth, passkeys }: LoginPagesOptions) {
 const PASSKEY_STEP = '/admin/login/passkey';
 const ENROLL_STEP = '/admin/enroll';
 
-function setupToken(request: FastifyRequest): string {
+function linkToken(request: FastifyRequest): string {
   return (request.params as { token: string }).token;
 }

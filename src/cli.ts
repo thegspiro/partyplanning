@@ -1,6 +1,10 @@
 import { parseArgs } from 'node:util';
 import mysql, { type Connection } from 'mysql2/promise';
-import { createAdminCommand, resetPasskeysCommand } from './admin/cli-commands.ts';
+import {
+  createAdminCommand,
+  resetPasskeysCommand,
+  resetPasswordCommand,
+} from './admin/cli-commands.ts';
 import { loadDatabaseConfig } from './config.ts';
 import { connectionOptions } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
@@ -13,6 +17,7 @@ const USAGE = `Usage: node dist/cli.js <command>
   migrate --status                 List applied and pending migrations without changing anything
   migrate --dry-run                List what would be applied without changing anything
   create-admin                     Ask for an email, name and password, and create an admin
+  reset-password --email <email>   Ask for a new password; the passkeys stay
   reset-passkeys --email <email>   Remove an admin's passkeys, recovery codes and sessions
 `;
 
@@ -47,6 +52,11 @@ function parseCommand(args: string[]): Command | null {
         if (flags > 1 || email === undefined) return null;
         return async (connection) => {
           print(await resetPasskeysCommand(connection, email));
+        };
+      case 'reset-password':
+        if (flags > 1 || email === undefined) return null;
+        return async (connection) => {
+          print(await resetPasswordCommand(connection, email));
         };
       default:
         return null;

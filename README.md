@@ -63,6 +63,14 @@ next sign-in:
 docker compose exec app node dist/cli.js reset-passkeys --email name@example.com
 ```
 
+If an admin forgets their password, **Forgot your password?** on the sign-in page emails them a
+link. It does not replace the passkey, so an admin who has not set one up yet cannot use it. For
+them, or when the server cannot send email, set a new password on the server:
+
+```sh
+docker compose exec app node dist/cli.js reset-password --email name@example.com
+```
+
 Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
 
 ### Connect the Cloudflare tunnel
