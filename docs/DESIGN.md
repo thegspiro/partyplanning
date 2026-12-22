@@ -106,8 +106,8 @@ Kept deliberately small. Each one is well maintained and widely used.
   template for guests.
 - Pages work without JavaScript wherever possible (RSVP form, admin CRUD).
 - Small vanilla JavaScript files (no framework, no build step beyond copying)
-  are needed for three things only: the theme reveal animation (envelope
-  opening, scratch-off canvas), the passkey ceremony (WebAuthn requires JS),
+  are needed for three things only: the theme reveal animation (opening it,
+  the scratch-off canvas, waving the instant photo), the passkey ceremony (WebAuthn requires JS),
   and the "invite viewed" beacon. Approved by the owner (Q9), limited to
   these uses.
 - All scripts are external files served from the same origin, so the Content
@@ -315,7 +315,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | Route | Purpose |
 |---|---|
 | `GET /i/:token` | Entry from email link or QR. Records `link_opened`, sets a guest cookie, redirects to `/i/:token/invite` the first time, and to `/i/:token/party` once this browser has opened the invitation or when the party has no theme. Unknown or revoked token → generic 404 (no detail leaked). Party `draft` → the same 404. Party `ended` → "This event has ended". |
-| `GET /i/:token/invite` | The themed reveal (envelope opening first) in front of the party info page. Without JavaScript only the party info page shows. |
+| `GET /i/:token/invite` | The themed reveal in front of the party info page. Without JavaScript only the party info page shows. |
 | `GET /i/:token/theme/:file` | The theme's generated stylesheet (`theme.css`) and its uploaded pictures. |
 | `POST /i/:token/viewed` | Beacon sent when the reveal finishes or is skipped, or when a party page without a theme is shown. Records `invite_viewed` once per day per invite, and sets the cookie that stops the reveal from playing again. |
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
@@ -455,7 +455,8 @@ Only names, never emails or answers, are ever shown to other guests.
 
 - A template is an entry in `src/themes/templates.ts` (its manifest), the view
   `views/themes/<key>.eta` and the folder `public/themes/<key>/` with
-  `theme.css` and default assets. `public/opening.js` and
+  `theme.css`, default assets and, where a tap is not enough, a script. Its
+  own CSS properties are in `src/themes/stylesheet.ts`. `public/opening.js` and
   `public/themes/opening.css` hold what every reveal shares.
 - `parties.theme_template` is `NULL` for the plain page without a reveal.
   Parties made before themes keep it; new parties start with the envelope.
@@ -473,10 +474,24 @@ Only names, never emails or answers, are ever shown to other guests.
   extension), re-encoded by `sharp` to WebP, resized to ≤ 2400 px, metadata
   stripped, stored under `UPLOAD_DIR/themes/` with random filenames. Replaced
   images are kept: a copied party may use them, and so may a restored database.
-- First template: **envelope** (envelope on a surface; tap or click opens the
-  flap, card slides out, card becomes the party info page). The design keeps
-  the door open for a second template such as **scratch-off** (canvas reveal
-  over a custom image) without schema changes.
+- The templates. Each ends with the party info page, which is in the HTML from
+  the start:
+  - **envelope**: a tap breaks the seal, the card slides out and becomes the
+    page.
+  - **scratch** (scratch-off ticket): guests rub foil, plain or the admin's own
+    picture, off a canvas (`scratch.js`). Once the chosen share is gone, or
+    with the "Reveal without scratching" button, the ticket becomes the page.
+  - **gift** (gift box): the bow unties, the lid lifts and the card comes out.
+  - **curtain** (theater curtain): a lit sign lifts away and the curtains open
+    on the page itself.
+  - **photo** (instant photo): each tap waves the photo and develops it a
+    little (`photo.js`); the fourth finishes it. One tap is enough with reduced
+    motion.
+- Wording, lettering, card picture and confetti are shared by all templates.
+  Everything else, colors included, belongs to one template and has its own
+  keys, so an admin can try another design and come back without losing
+  anything. The Invitation design page shows only the picked template's
+  settings.
 
 ### 6.7 Email
 

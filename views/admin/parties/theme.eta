@@ -29,7 +29,10 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
   </fieldset>
   <div class="theme-elements">
     <p class="hint">Guests see the opening the first time they use their link, and can play it again from the party page.</p>
-<% for (const element of it.elements) { const { key, label, hint, kind } = element; const error = errors[key]; %>
+<% for (const group of it.groups) { %>
+    <fieldset<% if (group.template) { %> class="theme-own" data-template="<%= group.template %>"<% } %>>
+      <legend><%= group.name %></legend>
+<% for (const element of group.elements) { const { key, label, hint, kind } = element; const error = errors[key]; %>
 <% if (kind === 'text') { %>
 <%~ include('/admin/field', { name: key, label, hint, value: text(key), error, max: element.maxLength }) %>
 <% } else { const described = [hint && key + '-hint', error && key + '-error'].filter(Boolean).join(' '); %>
@@ -58,6 +61,8 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
 <% } %>
     </div>
 <% } %>
+<% } %>
+    </fieldset>
 <% } %>
   </div>
 <% if (!party.archivedAt) { %>

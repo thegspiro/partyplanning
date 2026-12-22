@@ -1,0 +1,31 @@
+<% const { values } = it.theme; %>
+<div class="gift">
+  <div class="gift-back"></div>
+  <div class="gift-card opening-card" aria-hidden="true">
+    <p class="opening-eyebrow"><%= values.eyebrow %></p>
+    <p class="opening-headline"><%= values.headline || it.title %></p>
+    <p class="opening-when"><%= it.when.date %></p>
+  </div>
+  <div class="gift-front" aria-hidden="true">
+    <span class="gift-band-down"></span>
+    <span class="gift-band-across"></span>
+  </div>
+  <div class="gift-tag" aria-hidden="true">
+    <span class="opening-names"><%= values.giftTag %> <%= it.opening.guestName %></span>
+  </div>
+  <div class="gift-lid" aria-hidden="true">
+    <span class="gift-band-down"></span>
+    <span class="gift-bow">
+      <i class="gift-loop gift-loop-left"></i>
+      <i class="gift-loop gift-loop-right"></i>
+      <i class="gift-tail gift-tail-left"></i>
+      <i class="gift-tail gift-tail-right"></i>
+      <i class="gift-knot"></i>
+    </span>
+  </div>
+<% if (values.flourish === 'confetti') { %>
+  <div class="confetti" aria-hidden="true"><%~ '<i></i>'.repeat(12) %></div>
+<% } %>
+  <button class="open" type="button" aria-label="Open your invitation"></button>
+</div>
+<p class="opening-hint">Tap the present to open it</p>

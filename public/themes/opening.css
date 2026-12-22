@@ -24,7 +24,11 @@
   inset: 0;
   z-index: 1;
   display: grid;
+  /* Without the space and line above other sections, which would leave a gap at the top. */
+  margin: 0;
   overflow: hidden;
+  padding: 0;
+  border: 0;
   place-items: center;
   background: radial-gradient(
     120% 80% at 50% 35%,
@@ -110,6 +114,178 @@
   opacity: 0;
 }
 
+/* The card that comes out of an opening. --card-unit is the width its letters are sized by. */
+.opening-card {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 0 8%;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--surface) 85%, transparent),
+      color-mix(in srgb, var(--surface) 85%, transparent)
+    ),
+    var(--card-image) center / cover,
+    var(--surface);
+  border-radius: 5px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.18);
+  color: var(--text);
+  outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -9px;
+  text-align: center;
+}
+
+.opening-eyebrow {
+  margin: 0 0 4px;
+  font: 400 calc(var(--card-unit) * 0.075) / 1 var(--font-accent);
+}
+
+.opening-headline {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font: 700 calc(var(--card-unit) * 0.072 * var(--heading-scale)) / 1.1 var(--font-heading);
+}
+
+.opening-when {
+  margin: 0;
+  font-size: calc(var(--card-unit) * 0.036);
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+/* Long texts are cut in the opening only; the party page shows all of them. */
+.opening-headline,
+.opening-names {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.opening-names {
+  -webkit-line-clamp: 2;
+}
+
+/* Confetti, unless the theme turns it off. */
+.confetti {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 7;
+}
+.confetti i {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+}
+.confetti i:nth-child(3n + 2) {
+  background: var(--confetti-2, #2f6fd6);
+}
+.confetti i:nth-child(3n) {
+  background: var(--confetti-3, #e0b234);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.confetti i:nth-child(1) {
+  --dx: -150px;
+  --dy: -190px;
+  --r: 220deg;
+}
+.confetti i:nth-child(2) {
+  --dx: -90px;
+  --dy: -240px;
+  --r: -160deg;
+}
+.confetti i:nth-child(3) {
+  --dx: -30px;
+  --dy: -260px;
+  --r: 300deg;
+}
+.confetti i:nth-child(4) {
+  --dx: 40px;
+  --dy: -250px;
+  --r: -240deg;
+}
+.confetti i:nth-child(5) {
+  --dx: 100px;
+  --dy: -220px;
+  --r: 180deg;
+}
+.confetti i:nth-child(6) {
+  --dx: 160px;
+  --dy: -170px;
+  --r: -300deg;
+}
+.confetti i:nth-child(7) {
+  --dx: -170px;
+  --dy: -90px;
+  --r: 140deg;
+}
+.confetti i:nth-child(8) {
+  --dx: 175px;
+  --dy: -80px;
+  --r: -200deg;
+}
+.confetti i:nth-child(9) {
+  --dx: -120px;
+  --dy: -140px;
+  --r: 260deg;
+}
+.confetti i:nth-child(10) {
+  --dx: 125px;
+  --dy: -130px;
+  --r: -120deg;
+}
+.confetti i:nth-child(11) {
+  --dx: -60px;
+  --dy: -200px;
+  --r: 90deg;
+}
+.confetti i:nth-child(12) {
+  --dx: 65px;
+  --dy: -195px;
+  --r: -90deg;
+}
+
+.is-open .confetti i {
+  animation: confetti 1000ms cubic-bezier(0.15, 0.7, 0.3, 1) var(--confetti-at) forwards;
+}
+
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.4) rotate(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 60px)) scale(1) rotate(var(--r));
+  }
+}
+
+/* The party page grows out of the card, which each opening leaves in the middle of the screen. */
+.is-open #invitation {
+  animation: grow-page 600ms cubic-bezier(0.6, 0, 0.2, 1) var(--grow-at) forwards;
+}
+
+@keyframes grow-page {
+  from {
+    visibility: visible;
+    clip-path: inset(calc(50% - var(--grow-h) / 2) calc(50% - var(--grow-w) / 2) round 5px);
+  }
+  to {
+    visibility: visible;
+    clip-path: inset(0 0 round 0);
+  }
+}
+
 /* Focus moves to the title once the page is open. It is not a control, so it needs no ring. */
 #invitation h1:focus {
   outline: none;
@@ -124,7 +300,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .js .stage * {
+  .js .stage::before,
+  .js .stage *,
+  .js .stage *::before,
+  .js .stage *::after {
     animation: none !important;
     transition: none !important;
   }
