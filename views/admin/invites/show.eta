@@ -35,6 +35,7 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 <div class="actions">
 <% if (!invite.revokedAt && !it.held) { %>
   <a class="button" href="/admin/parties/<%= party.slug %>/email/new?kind=<%= it.emailKind %>&amp;invite=<%= invite.id %>">Email this guest</a>
+  <a class="button button-secondary" href="/admin/parties/<%= party.slug %>/links?invite=<%= invite.id %>">Send the link yourself</a>
 <% } %>
 <% if (!invite.revokedAt && (it.held || !it.rsvp)) { %>
   <form method="post" action="<%= path %>/<%= it.held ? 'release' : 'hold' %>">

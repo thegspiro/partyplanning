@@ -28,6 +28,7 @@ import {
   recordEvent,
   type Invite,
 } from './repository.ts';
+import { isLinkPreview } from './link-preview.ts';
 import { hashToken, isToken } from './token.ts';
 
 const GUEST_COOKIE = '__Host-party_guest';
@@ -203,8 +204,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       const visit = await findVisit(request);
       if (!visit) return html(reply, renderEndedPage());
       // Link checkers in mail and chat apps often send HEAD, which is not a guest looking.
-      if (request.method === 'GET') {
-        const userAgent = request.headers['user-agent'];
+      const userAgent = request.headers['user-agent'];
+      if (request.method === 'GET' && !isLinkPreview(userAgent)) {
         await recordEvent(pool, visit.invite.id, 'link_opened', userAgent);
       }
       guestCookie(request, reply);

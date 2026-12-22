@@ -208,6 +208,18 @@ export function inviteService(
         await audit(connection, adminId, party, 'invite.hold', inviteId);
       }),
 
+    /** Notes, or takes back, that an admin sent the link themselves. */
+    linkSent: (adminId: number, party: PartyRef, inviteId: number, sent: boolean) =>
+      change(party, async (connection) => {
+        const invite = await lock(connection, party, inviteId);
+        if (invite.revokedAt !== null || repository.isHeld(invite)) {
+          throw new RequestError(409, 'The link of this invite does not work.');
+        }
+        await (sent ? repository.markLinkSent : repository.unmarkLinkSent)(connection, inviteId);
+        const action = sent ? 'invite.link_sent' : 'invite.link_not_sent';
+        await audit(connection, adminId, party, action, inviteId);
+      }),
+
     revoke: (adminId: number, party: PartyRef, inviteId: number) =>
       change(party, async (connection) => {
         await lock(connection, party, inviteId);

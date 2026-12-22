@@ -1,0 +1,73 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party } = it;
+const path = '/admin/parties/' + party.slug + '/links';
+%>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<p>Send guests their link by text message, Signal or any other app. The message goes out from your own phone or computer, so this page cannot tell whether you sent it: mark each guest when you have.</p>
+<% if (party.status !== 'active') { %>
+<p class="notice">Invite links work only while the party is on. <%= party.status === 'draft' ? 'Turn it on from the overview before you send them.' : 'This one has ended.' %></p>
+<% } else { %>
+<% if (it.only !== '') { %>
+<p><a href="<%= path %>?show=<%= it.show %>">Show other guests</a></p>
+<% } else { %>
+<nav class="party-nav" aria-label="Guests">
+<% for (const { name, label, count } of it.lists) { %>
+  <a href="<%= path %>?show=<%= name %>"<% if (it.show === name) { %> aria-current="page"<% } %>><%= label %> (<%= count %>)</a>
+<% } %>
+</nav>
+<% } %>
+<% if (it.guests.length === 0) { %>
+<p>Nobody is on this list.</p>
+<% } %>
+<% for (const guest of it.guests) { %>
+<section class="note" data-link-message>
+  <h2 id="guest-<%= guest.id %>"><%= guest.name %></h2>
+<% if (guest.emailed || guest.sent) { %>
+  <p class="muted"><%= [guest.emailed && 'Emailed an invitation.', guest.sent && 'Link sent ' + guest.sent + '.'].filter(Boolean).join(' ') %></p>
+<% } %>
+<% if (guest.url === null) { %>
+  <p class="notice">This link cannot be read, because the encryption key has changed. <a href="/admin/parties/<%= party.slug %>/guests/<%= guest.id %>">Give the guest a new one</a>.</p>
+<% } else { %>
+  <div class="field">
+    <label for="message-<%= guest.id %>">Message</label>
+    <textarea id="message-<%= guest.id %>" rows="7"><%= guest.message %></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" data-share hidden>Share</button>
+    <button class="button-secondary" type="button" data-copy hidden>Copy message</button>
+    <button class="button-secondary" type="button" data-copy="<%= guest.url %>" hidden>Copy link only</button>
+    <form method="post" action="<%= path %>/<%= guest.id %>/<%= guest.sent && it.show !== 'waiting' ? 'not-sent' : 'sent' %>">
+      <%~ include('/admin/invites/link-form', it) %>
+      <button class="button-secondary" type="submit"><%= !guest.sent ? 'Mark as sent' : it.show === 'waiting' ? 'Mark as sent again' : 'Mark as not sent' %></button>
+    </form>
+  </div>
+  <p class="muted" role="status" data-result></p>
+<% } %>
+</section>
+<% } %>
+<% } %>
+
+<h2>Wording</h2>
+<form method="post" action="<%= path %>/wording">
+  <%~ include('/admin/invites/link-form', it) %>
+  <input type="hidden" name="kind" value="<%= it.kind %>">
+<%~ include('/admin/field', { name: 'text', label: it.kind === 'text_reminder' ? 'Reminder' : 'Invitation', rows: 6, max: it.maxText, value: it.text, error: it.textError, hint: 'What every message above starts from. A line is left out when there is nothing to fill in.' }) %>
+  <details class="field">
+    <summary>Words that are filled in for each guest</summary>
+    <dl class="details">
+<% for (const { name, hint } of it.variables) { %>
+      <dt><code>{{<%= name %>}}</code></dt><dd><%= hint %></dd>
+<% } %>
+    </dl>
+  </details>
+  <div class="actions">
+    <button type="submit" name="scope" value="party">Save for this party</button>
+    <button class="button-secondary" type="submit" name="scope" value="all">Save for every party</button>
+  </div>
+</form>
+<script src="/assets/link-message.js" defer></script>

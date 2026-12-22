@@ -20,6 +20,7 @@ function invite(id: number, names: string[], dietary: string | null = null): Inv
     revokedAt: null,
     tier: 1,
     releasedAt: null,
+    linkSentAt: null,
     members: names.map((name, index) => ({
       contactId: id * 10 + index,
       name,

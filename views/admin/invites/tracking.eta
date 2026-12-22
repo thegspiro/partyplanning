@@ -4,16 +4,16 @@
 <%~ include('/admin/parties/nav', it) %>
 <dl class="totals">
   <div><dt>Invites</dt><dd><%= it.totals.invites %></dd></div>
-  <div><dt>Emailed</dt><dd><%= it.totals.emailed %></dd></div>
+  <div><dt>Sent</dt><dd><%= it.totals.sent %></dd></div>
   <div><dt>Opened the link</dt><dd><%= it.totals.opened %></dd></div>
   <div><dt>Replied</dt><dd><%= it.totals.replied %></dd></div>
 </dl>
-<p class="hint">Some chat and mail apps open links on their own to show a preview, which also counts as opened.</p>
+<p class="hint">Chat apps open links on their own to show a preview. The ones we recognize are not counted, but others may show up as opened.</p>
 <% if (it.invites.length > 0) { %>
 <div class="table-scroll">
   <table>
     <thead>
-      <tr><th scope="col">Invite</th><th scope="col">Emailed</th><th scope="col">Opened</th><th scope="col">Reply</th></tr>
+      <tr><th scope="col">Invite</th><th scope="col">Sent</th><th scope="col">Opened</th><th scope="col">Reply</th></tr>
     </thead>
     <tbody>
 <% for (const invite of it.invites) { %>
@@ -21,9 +21,14 @@
         <td><a href="<%= guests %>/<%= invite.id %>"><%= invite.name %></a></td>
         <td>
 <% if (invite.lastEmailed) { %>
-          <%= invite.emailOpened ? 'Yes, probably read' : 'Yes' %>
+          <%= invite.emailOpened ? 'By email, probably read' : 'By email' %>
           <span class="muted">Last: <%= invite.lastEmailed %></span>
-<% } else { %>
+<% } %>
+<% if (invite.linkSent) { %>
+          Link sent by you
+          <span class="muted">Last: <%= invite.linkSent %></span>
+<% } %>
+<% if (!invite.lastEmailed && !invite.linkSent) { %>
           Not yet
 <% } %>
         </td>

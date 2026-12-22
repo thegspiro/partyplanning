@@ -43,6 +43,7 @@ function invite(id: number, changes: Partial<Invite> = {}): Invite {
     revokedAt: null,
     tier: 1,
     releasedAt: null,
+    linkSentAt: null,
     members: [
       { contactId: id, name: 'x', firstName: 'x', email: null, dietary: null, accessibility: null },
     ],

@@ -5,7 +5,7 @@ import { alreadyEmailed } from './messages.ts';
 
 /** Who an email goes to. Revoked invites and ones waiting to be released are never included. */
 export const AUDIENCES = {
-  new: 'Guests who have not been emailed an invitation yet',
+  new: 'Guests who have not been sent an invitation yet',
   waiting: 'Guests who have not replied yet',
   yes: 'Guests who said yes',
   maybe: 'Guests who said maybe',
@@ -52,7 +52,7 @@ export async function findRecipients(
       case 'one':
         return invite.id === inviteId;
       case 'new':
-        return !invited.has(member.contactId);
+        return !invited.has(member.contactId) && invite.linkSentAt === null;
       case 'waiting':
         return reply === undefined;
       case 'yes':

@@ -16,6 +16,7 @@ import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
+import { linkPages } from '../../src/invites/link-pages.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
 import { fieldPages } from '../../src/rsvp/field-pages.ts';
@@ -75,6 +76,7 @@ const app = buildApp({
       partyPages(pool, 'America/New_York', photos),
       photoPages(pool, photos),
       invitePages(pool, links),
+      linkPages(pool, links),
       fieldPages(pool),
       foodPages(pool),
       responsePages(pool),
