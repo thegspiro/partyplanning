@@ -113,3 +113,7 @@ export function partyCalendar(party: Party, saidYes = false): string {
     updatedAt,
   });
 }
+
+export function hasStarted({ startsAt }: Pick<Party, 'startsAt'>): boolean {
+  return startsAt.getTime() <= Date.now();
+}

@@ -93,7 +93,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   const unknownLinkLimit = rateLimit(20, MINUTE_MS);
   const submitLimit = rateLimit(10, MINUTE_MS);
 
-  async function findVisit(
+  /** Also finds a party that has ended, so every page has to check hasEnded(). */
+  async function visitOf(
     request: FastifyRequest<GuestRoute>,
     limit: RateLimit = pageLimit,
   ): Promise<Visit> {
@@ -157,9 +158,9 @@ export function inviteGuestPages(options: InviteGuestOptions) {
 
   const hasEnded = ({ party }: Visit) => party.status === 'ended';
 
-  /** Where this guest finds the photos, or null while there is no gallery. */
+  /** Where this guest finds the photos, or null before they open. */
   async function photosPath({ party, path }: Visit): Promise<string | null> {
-    return (await photos?.isReady(pool, party.id)) ? `${path}/photos` : null;
+    return (await photos?.isOpenToGuests(pool, party)) ? `${path}/photos` : null;
   }
 
   /** What every address except the photos shows once the party has ended. */
@@ -262,7 +263,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     await app.register(formbody);
 
     app.get<GuestRoute>('/i/:token', async (request, reply) => {
-      const visit = await findVisit(request);
+      const visit = await visitOf(request);
       if (hasEnded(visit)) return endedPage(reply, visit);
       await recordLook(request, visit, 'link_opened');
       guestCookie(request, reply);
@@ -272,7 +273,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     });
 
     app.get<GuestRoute>('/i/:token/invite', async (request, reply) => {
-      const visit = await findVisit(request);
+      const visit = await visitOf(request);
       if (hasEnded(visit)) return endedPage(reply, visit);
       if (visit.party.theme.template === null) return reply.redirect(`${visit.path}/party`, 303);
       const viewedToken = formToken(request, reply);
@@ -280,7 +281,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     });
 
     app.post<GuestRoute>('/i/:token/viewed', async (request, reply) => {
-      const visit = await findVisit(request, pagePartLimit);
+      const visit = await visitOf(request, pagePartLimit);
       if (hasEnded(visit)) return reply.code(204).send();
       checkCsrf(request);
       await recordView(pool, visit.invite.id, request.headers['user-agent']);
@@ -291,7 +292,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     });
 
     app.get<ThemeFileRoute>('/i/:token/theme/:file', async (request, reply) => {
-      const visit = await findVisit(request, pagePartLimit);
+      const visit = await visitOf(request, pagePartLimit);
       if (hasEnded(visit)) throw new NoInviteError();
       return sendThemeFile(reply, images, {
         theme: visit.party.theme,
@@ -303,7 +304,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     app.get<GuestRoute & { Querystring: { rsvp?: string } }>(
       '/i/:token/party',
       async (request, reply) => {
-        const visit = await findVisit(request);
+        const visit = await visitOf(request);
         if (hasEnded(visit)) return endedPage(reply, visit);
         const justSaved = request.query.rsvp === 'saved';
         // With a theme, seeing the invitation means opening it.
@@ -319,12 +320,12 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     );
 
     app.get<GuestRoute>('/i/:token/rsvp', async (request, reply) => {
-      const visit = await findVisit(request);
+      const visit = await visitOf(request);
       return hasEnded(visit) ? endedPage(reply, visit) : rsvpPage(request, reply, visit);
     });
 
     app.post<GuestRoute>('/i/:token/rsvp', async (request, reply) => {
-      const visit = await findVisit(request);
+      const visit = await visitOf(request);
       if (hasEnded(visit)) return endedPage(reply, visit);
       if (!submitLimit.use(String(visit.invite.id))) {
         throw new RequestError(429, 'Too many tries. Wait a minute, then send it again.');
@@ -355,7 +356,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     });
 
     app.get<GuestRoute>('/i/:token/calendar.ics', async (request, reply) => {
-      const visit = await findVisit(request);
+      const visit = await visitOf(request);
       if (hasEnded(visit)) return endedPage(reply, visit);
       const rsvp = await findRsvp(pool, visit.invite.id);
       return reply
@@ -366,15 +367,16 @@ export function inviteGuestPages(options: InviteGuestOptions) {
 
     // Also after the party has ended, which is when most photos are there.
     app.get<GuestRoute>('/i/:token/photos', async (request, reply) => {
-      const visit = await findVisit(request);
-      const gallery = await photos?.guestUrl(pool, visit.party.id);
+      const visit = await visitOf(request);
+      const isOpen = await photos?.isOpenToGuests(pool, visit.party);
+      const gallery = isOpen ? await photos?.guestUrl(pool, visit.party.id) : null;
       if (!gallery) throw new RequestError(404, 'There are no photos to see yet.');
       await recordLook(request, visit, 'gallery_link_clicked');
       return reply.redirect(gallery, 303);
     });
 
     app.get<GuestRoute>('/i/:token/qr.svg', async (request, reply) => {
-      const visit = await findVisit(request);
+      const visit = await visitOf(request);
       if (hasEnded(visit)) return endedPage(reply, visit);
       return reply.type('image/svg+xml').send(await qrSvg(new URL(visit.path, baseUrl).href));
     });

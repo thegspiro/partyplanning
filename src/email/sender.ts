@@ -8,6 +8,7 @@ import { renderView } from '../http/views.ts';
 import { findInvite, isHeld } from '../invites/repository.ts';
 import { hashToken, type InviteLinks } from '../invites/token.ts';
 import { PostponeJob, type JobHandler, type JobHandlers } from '../jobs/runner.ts';
+import { hasStarted } from '../parties/party.ts';
 import { findPartyById } from '../parties/repository.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import { findRsvp } from '../rsvp/repository.ts';
@@ -135,10 +136,13 @@ export function emailSender({
     if (party.status !== 'active' && !AFTER_THE_PARTY.has(message.kind as GuestEmailKind)) {
       throw new NotNeeded('The party was not turned on.');
     }
-    const hasPhotos = (await photos?.isReady(pool, party.id)) ?? false;
+    const hasPhotos = (await photos?.isOpenToGuests(pool, party)) ?? false;
     if (message.kind === 'photos') {
       // The link in it does not work while the party is a draft.
       if (party.status === 'draft') throw new NotNeeded('The party was not turned on.');
+      if (!hasStarted(party)) {
+        throw new NotNeeded('The party has not started, so its photos are not open yet.');
+      }
       if (!hasPhotos) throw new NotNeeded('The party has no photo gallery.');
     }
     if (invite.revokedAt !== null) throw new NotNeeded('The invite was revoked.');

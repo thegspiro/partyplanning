@@ -113,7 +113,7 @@ function registerRoutes(
     if (only !== '' && shown.length === 0) {
       throw new RequestError(404, 'This invite does not exist, or its link does not work.');
     }
-    const hasPhotos = (await photos?.isReady(pool, party.id)) ?? false;
+    const hasPhotos = (await photos?.isOpenToGuests(pool, party)) ?? false;
     const kind: GuestTextKind = show === 'waiting' ? 'text_reminder' : 'text_invite';
     const { bodyMd: saved } = await findTemplate(pool, party.id, kind);
 

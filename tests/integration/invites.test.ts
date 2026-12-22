@@ -411,8 +411,8 @@ describe('a guest link', () => {
     const gallery = { identifier: 'a'.repeat(32), key: 'gallery-key' };
 
     /** A guest of a party, which has a gallery unless told otherwise. */
-    async function guest(hasGallery = true) {
-      const target = await party();
+    async function guest(hasGallery = true, startsAt = new Date(Date.now() - 60_000)) {
+      const target = await party({ startsAt });
       const ana = first(await invite(target, [await contact('Ana')]));
       if (hasGallery) {
         await inTransaction(pool, (connection) => photos.enter(connection, target.id, gallery));
@@ -460,6 +460,25 @@ describe('a guest link', () => {
         await photos.guestUrl(pool, target.id),
       );
       expect(await clicks(ana)).toBe(1);
+    });
+
+    test('opens when the party starts', async () => {
+      const { target, ana, path } = await guest(true, new Date(Date.now() + 60_000));
+      const isClosed = async () => {
+        expect((await app.inject(`${path}/party`)).body).not.toContain('/photos');
+        const response = await app.inject(`${path}/photos`);
+        expect(response.statusCode).toBe(404);
+        expect(response.headers.location).toBeUndefined();
+      };
+      await isClosed();
+      await setPartyStatus(pool, target.id, 'ended');
+      await isClosed();
+      expect(await clicks(ana)).toBe(0);
+
+      await setPartyStatus(pool, target.id, 'active');
+      await change(target, { startsAt: new Date(Date.now() - 1000) });
+      expect((await app.inject(`${path}/party`)).body).toContain(`${path}/photos`);
+      expect((await app.inject(`${path}/photos`)).statusCode).toBe(303);
     });
 
     test('is not offered before there is a gallery', async () => {

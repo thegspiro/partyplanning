@@ -11,7 +11,7 @@ export const VARIABLES = {
   venue: 'The name of the place',
   address: 'The address, once this guest may see it',
   invite_link: 'The guest’s personal link',
-  photos_link: 'The guest’s link to the photos, once there is a gallery',
+  photos_link: 'The guest’s link to the photos, once the party has started',
   rsvp_deadline: 'When replies are due',
   rsvp_reply: 'What they replied, such as “Yes, 2 people”',
   personal_message: 'The personal message on the invite',

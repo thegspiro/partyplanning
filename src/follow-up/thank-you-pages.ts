@@ -96,7 +96,7 @@ function registerRoutes(
   outbox: EmailOutbox,
   photos: PhotoGalleries | null,
 ): void {
-  const hasGallery = async (party: Party) => (await photos?.isReady(pool, party.id)) ?? false;
+  const hasGallery = async (party: Party) => (await photos?.isOpenToGuests(pool, party)) ?? false;
   const pathOf = (party: Party) => `/admin/parties/${party.slug}/thank-you`;
 
   function notice(request: FastifyRequest<PartyRoute>): string | undefined {

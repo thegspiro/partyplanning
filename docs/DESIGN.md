@@ -203,7 +203,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
     (Phase 7), which arrive with the features that use them.
   - "On/off" is `status`: `active` is on, `ended` is off and every guest URL
     for the party renders the "This event has ended" page, except the photos
-    link (§6.8), which that page also offers once there is a gallery. `draft` is not yet
+    link (§6.8), which that page also offers once the photos are open. `draft` is not yet
     visible to guests.
   - `address_after_yes` hides the address and map link, on the page and in the
     calendar file, until a guest says yes. `offer_maybe` and `yes_label`,
@@ -332,7 +332,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email when email is set up. |
 | `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = twice `ics_sequence`, plus one for a guest who said yes, so updates and a newly shown address replace earlier copies. |
 | `GET /i/:token/qr.svg` | The guest's own QR code (useful for door check-in). |
-| `GET /i/:token/photos` | Records `gallery_link_clicked`, redirects to the Memtly gallery link. Also works once the party has `ended`. No gallery yet → 404. |
+| `GET /i/:token/photos` | Records `gallery_link_clicked`, redirects to the Memtly gallery link. Opens when the party starts, and still works once it has `ended`. Before that, or without a gallery → 404. |
 | `GET /t/o/:openToken.gif` | 1×1 transparent GIF, records `email_opened`. Always returns the image, even for unknown tokens. |
 | `GET /ended` | Generic ended page, also used for parties in `ended` state. |
 | `GET /healthz`, `GET /readyz` | Liveness (process up) and readiness (DB reachable and schema current). Not exposed through the tunnel. |
@@ -598,7 +598,8 @@ this. The design contains that risk:
   unless the first email failed. Tracked like any email.
 - **Photo sharing:** a `photos` email that links to `/i/:token/photos`
   (`{{photos_link}}`), written on the party's Email page and sent while the party
-  is on or after it has ended. It needs a gallery.
+  is on or after it has ended. It needs a gallery and a party that has started,
+  because guests cannot see the photos before then.
 - **Admin notes:** per-party notes for next time, plus per-contact notes
   ("allergic to cats", "brought great dip") that show on the contact and
   whenever that contact is invited again.

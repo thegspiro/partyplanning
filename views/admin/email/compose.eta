@@ -82,8 +82,10 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <% if (preview.email && !it.automatic) { %>
 <% if (!it.enabled) { %>
 <p class="notice">Email is not set up yet, so this cannot be sent. <a href="/admin/email">See what is needed</a>.</p>
-<% } else if (it.needsGallery) { %>
+<% } else if (it.photosProblem === 'no_gallery') { %>
 <p class="notice">This party has no photo gallery yet, so this cannot be sent. <a href="/admin/parties/<%= party.slug %>/photos">See its photos page</a>.</p>
+<% } else if (it.photosProblem === 'not_started') { %>
+<p class="notice">Guests can see the photos once the party has started, so this can be sent after that. You can save the wording now.</p>
 <% } else if (!it.sendable) { %>
 <p class="notice"><%= it.draft.kind === 'photos' ? 'Turn the party on or end it before you send this.' : 'The party has to be on before you can send this.' %></p>
 <% } else { %>
