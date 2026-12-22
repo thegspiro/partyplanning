@@ -25,7 +25,7 @@ test('an admin previews an invitation, sends it, and copies a link to send elsew
 
   await page.getByLabel('Party').getByRole('link', { name: 'Email' }).click();
   await expectUsable(page);
-  await page.getByRole('link', { name: 'Invitation' }).click();
+  await page.getByRole('link', { name: 'Invitation', exact: true }).click();
   await expectUsable(page);
   await page.getByLabel('Subject').fill('Supper with {{guest_nmae}}');
   await page.getByRole('button', { name: 'Preview' }).click();

@@ -61,6 +61,11 @@ interface QueuedMessage {
   expired: number;
 }
 
+/** Filled in, with the address the person has now, which may have been corrected since. */
+interface ReadyEmail extends RenderedEmail {
+  to: string;
+}
+
 const jobPayload = z.object({ messageId: z.number().int().positive() });
 
 /** The message must not be sent any more, for a reason that admins can read. */
@@ -120,7 +125,7 @@ export function emailSender({
   async function renderForGuest(
     message: QueuedMessage,
     template: EmailTemplate,
-  ): Promise<RenderedEmail> {
+  ): Promise<ReadyEmail> {
     const party = await findPartyById(pool, message.partyId ?? 0);
     const invite = party && (await findInvite(pool, party.id, message.inviteId ?? 0));
     if (!party || !invite) throw new NotNeeded('The invite no longer exists.');
@@ -132,23 +137,27 @@ export function emailSender({
     if (isHeld(invite)) throw new NotNeeded('The invite is waiting to be released.');
     const member = invite.members.find(({ contactId }) => contactId === message.contactId);
     if (!member) throw new NotNeeded('This person is no longer on the invite.');
+    if (member.email === null) throw new NotNeeded('This person no longer has an email address.');
     const rsvp = await findRsvp(pool, invite.id);
     if (message.kind === 'reminder' && rsvp) throw new NotNeeded('They had already replied.');
-    return renderGuestEmail(
+    const email = renderGuestEmail(
       template,
       { party, invite, member, rsvp, saidYes: rsvp?.response === 'yes' },
       links.url(invite.sealedToken),
     );
+    return { ...email, to: member.email };
   }
 
-  async function render(message: QueuedMessage): Promise<RenderedEmail> {
+  async function render(message: QueuedMessage): Promise<ReadyEmail> {
     if (message.expired) throw new NotNeeded('It was not sent in time.');
     if (message.body === null) throw new Error('The text of this email was erased.');
     const template = {
       subject: message.subject,
       bodyMd: secrets.open(message.body, BODY_CONTEXT),
     };
-    return message.kind === 'admin' ? renderEmail(template, {}) : renderForGuest(message, template);
+    return message.kind === 'admin'
+      ? { ...renderEmail(template, {}), to: message.to }
+      : renderForGuest(message, template);
   }
 
   async function finish(message: QueuedMessage, email: RenderedEmail): Promise<void> {
@@ -173,7 +182,7 @@ export function emailSender({
     if (!message) return;
     const forGuest = message.kind !== 'admin';
 
-    let email: RenderedEmail;
+    let email: ReadyEmail;
     try {
       email = await render(message);
     } catch (error) {
@@ -197,11 +206,11 @@ export function emailSender({
     const messageId = `<${derive('id', id)}@${baseUrl.hostname}>`;
     try {
       await pool.execute(
-        'UPDATE email_messages SET open_token_hash = ?, smtp_message_id = ? WHERE id = ?',
-        [forGuest ? hashToken(openToken) : null, messageId, id],
+        'UPDATE email_messages SET to_address = ?, open_token_hash = ?, smtp_message_id = ? WHERE id = ?',
+        [email.to, forGuest ? hashToken(openToken) : null, messageId, id],
       );
       await mailer.send({
-        to: message.to,
+        to: email.to,
         subject: email.subject,
         text: email.text,
         html: renderView('email/message', {
