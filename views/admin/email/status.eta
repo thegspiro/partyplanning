@@ -1,0 +1,25 @@
+<% layout('/admin/layout', it) %>
+<% const { from, problems } = it; %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (!from) { %>
+<p class="notice">Email is not set up yet.</p>
+<ol>
+  <li>Turn on 2-Step Verification for the Gmail account that invitations should come from.</li>
+  <li>Create an <a href="https://myaccount.google.com/apppasswords" rel="noreferrer">app password</a> for it.</li>
+  <li>On the server, put the app password in <code>secrets/smtp_password</code> and the Gmail address in <code>.env</code> as <code>SMTP_USER</code>.</li>
+  <li>Run <code>docker compose up -d</code>, then come back here and send yourself a test.</li>
+</ol>
+<% } else { %>
+<dl class="details">
+  <dt>Emails come from</dt><dd><%= from.name ? from.name + ' <' + from.address + '>' : from.address %></dd>
+  <dt>Sent in the last 24 hours</dt><dd><%= it.sentToday %> of at most <%= it.dailyLimit %></dd>
+</dl>
+<form class="actions" method="post" action="/admin/email/test">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button type="submit">Send a test to <%= it.admin.email %></button>
+</form>
+<%~ include('/admin/email/problems', { problems }) %>
+<p>To email guests, open a party and choose <strong>Email</strong>.</p>
+<% } %>

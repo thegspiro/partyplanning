@@ -62,7 +62,7 @@
             <span class="muted"><%= invite.members.map((member) => member.name).join(', ') %></span>
 <% } %>
           </td>
-          <td><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : 'Not opened yet' %></td>
+          <td><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : invite.status === 'sent' ? 'Emailed, not opened yet' : 'Not opened yet' %></td>
           <td><%= invite.plusOnes %></td>
         </tr>
 <% } %>

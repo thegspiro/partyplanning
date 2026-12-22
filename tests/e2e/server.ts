@@ -6,6 +6,12 @@ import { buildApp } from '../../src/app.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
+import { emailStatusPage, partyEmailPages } from '../../src/email/admin-pages.ts';
+import { smtpMailer } from '../../src/email/mailer.ts';
+import { emailProblems } from '../../src/email/messages.ts';
+import { createOutbox } from '../../src/email/outbox.ts';
+import { emailSender } from '../../src/email/sender.ts';
+import { emailTracking } from '../../src/email/tracking.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
@@ -17,20 +23,21 @@ import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
 import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
-import { createOutbox } from '../../src/email/outbox.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { photoPages } from '../../src/photos/admin-pages.ts';
 import { photoGalleries } from '../../src/photos/galleries.ts';
+import { createJobRunner } from '../../src/jobs/runner.ts';
+import { startMailCatcher } from '../support/mail-catcher.ts';
 import { createTestDatabase } from '../integration/database.ts';
-import { ADMIN, INVITER, THANKER } from './admin.ts';
+import { ADMIN, INVITER, SENDER, THANKER } from './admin.ts';
 
 // Serves the real app on a new database, which is dropped when Playwright stops it.
 const port = Number(process.argv[2]);
 const database = await createTestDatabase();
 const connection = await mysql.createConnection(connectionOptions(database.config));
 await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
-for (const { email, name, password } of [ADMIN, INVITER, THANKER]) {
+for (const { email, name, password } of [ADMIN, INVITER, SENDER, THANKER]) {
   await createAdmin(connection, {
     email,
     displayName: name,
@@ -53,6 +60,14 @@ const photos = photoGalleries({
   secrets,
   memtly: null,
 });
+const catcher = await startMailCatcher();
+const mailer = smtpMailer(catcher.config, { encrypted: false });
+const email = {
+  pool,
+  outbox: createOutbox({ secrets, enabled: true }),
+  from: catcher.config.from,
+  dailyLimit: 400,
+};
 const app = buildApp({
   logger: { level: 'warn' },
   checkReadiness: () => Promise.resolve({ ready: true }),
@@ -65,18 +80,43 @@ const app = buildApp({
       fieldPages(pool),
       foodPages(pool),
       responsePages(pool),
+      partyEmailPages(email),
       attendancePages(pool),
-      thankYouPages(pool, createOutbox({ secrets, enabled: true })),
+      thankYouPages(pool, email.outbox),
       contactPages(pool),
       tagPages(pool),
+      emailStatusPage(email),
     ],
+    emailProblems: () => emailProblems(pool),
   }),
   inviteGuestPages: inviteGuestPages(site),
+  emailTracking: emailTracking(pool, []),
+});
+const { guestJobs, adminJobs } = emailSender({
+  ...site,
+  mailer,
+  links,
+  secrets,
+  dailyLimit: email.dailyLimit,
+  logger: app.log,
+  spacingMs: 0,
+});
+const jobs = createJobRunner({
+  pool,
+  handlers: { ...guestJobs, ...adminJobs },
+  logger: app.log,
+  pollMs: 200,
 });
 process.once('SIGTERM', () => {
   void app
     .close()
+    .then(() => jobs.stop())
+    .then(() => {
+      mailer.close();
+      return catcher.close();
+    })
     .then(() => pool.end())
     .then(() => database.drop());
 });
 await app.listen({ host: 'localhost', port });
+jobs.start();

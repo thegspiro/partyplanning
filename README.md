@@ -3,8 +3,7 @@
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 **Status: in progress.** Admins can sign in, manage contacts and parties, and invite guests with
-personal links or QR codes. Guests can see the party page and reply. Invites are not emailed yet,
-so copy each link or print its QR code from the party's **Guests** page.
+personal links by email or QR codes. Guests can see the party page and reply.
 
 ## Deploy with Docker Compose
 
@@ -25,6 +24,7 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
    openssl rand -hex 32 > secrets/memtly_encryption_key
    printf 'Aa1!%s' "$(openssl rand -hex 24)" > secrets/memtly_admin_password
    printf 'Aa1!%s' "$(openssl rand -hex 24)" > secrets/memtly_service_password
+   : > secrets/smtp_password
    chmod 644 secrets/*
    ```
 
@@ -97,6 +97,24 @@ gallery from the same page. Memtly holds back guests' photos until you approve t
 
 Memtly has no official way for other programs to use it, so its version is pinned and does not
 update at night.
+
+### Set up email
+
+Invitations and reminders go out through a Gmail account. The file `secrets/smtp_password` has to
+exist, but may stay empty until you want email.
+
+1. Turn on 2-Step Verification for the Gmail account, then create an
+   [app password](https://myaccount.google.com/apppasswords) for it.
+2. Put the app password in `secrets/smtp_password`. Your normal Gmail password does not work.
+3. Set `SMTP_USER` in `.env` to the Gmail address, and `MAIL_FROM` to the name guests should see.
+4. Run `docker compose up -d`, then open **Email** in the admin pages and send yourself a test.
+   After changing only the password file later, run `docker compose restart app`.
+
+Each party has an **Email** page where you write to its guests, see a preview, and see what became
+of every email. Emails go out one at a time, two seconds apart, and stop at `EMAIL_DAILY_LIMIT` in 24
+hours; the rest follow when there is room again. If Gmail does not accept the password or its own
+limit is reached, everything waits and the admin home page says why. The app cannot see addresses
+that bounce: Gmail reports those to the account's inbox.
 
 ### Connect the Cloudflare tunnel
 

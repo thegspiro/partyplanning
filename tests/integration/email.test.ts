@@ -1,0 +1,686 @@
+import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
+import { pino } from 'pino';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createAdmin } from '../../src/admin/admins.ts';
+import { dashboardPage } from '../../src/admin/dashboard-page.ts';
+import { buildApp } from '../../src/app.ts';
+import { insertContact } from '../../src/contacts/repository.ts';
+import { createSecretBox } from '../../src/crypto/secret-box.ts';
+import { connectionOptions, createPool } from '../../src/db/connection.ts';
+import { loadMigrations } from '../../src/db/migration-files.ts';
+import { migrate } from '../../src/db/migrator.ts';
+import { inTransaction } from '../../src/db/transaction.ts';
+import { emailStatusPage, partyEmailPages } from '../../src/email/admin-pages.ts';
+import { smtpMailer, type Mailer } from '../../src/email/mailer.ts';
+import { emailProblems, listEmails, retryFailed } from '../../src/email/messages.ts';
+import { createOutbox } from '../../src/email/outbox.ts';
+import { emailSender } from '../../src/email/sender.ts';
+import { findTemplate } from '../../src/email/templates.ts';
+import { emailTracking } from '../../src/email/tracking.ts';
+import { invitePages } from '../../src/invites/admin-pages.ts';
+import {
+  holdInvite,
+  insertInvite,
+  listInvites,
+  mergeInvites,
+  revokeInvite,
+} from '../../src/invites/repository.ts';
+import { inviteLinks } from '../../src/invites/token.ts';
+import { createJobRunner } from '../../src/jobs/runner.ts';
+import type { Party, PartyDetails } from '../../src/parties/party.ts';
+import {
+  createParty,
+  duplicateParty,
+  findParty,
+  setPartyStatus,
+} from '../../src/parties/repository.ts';
+import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { Browser } from '../support/browser.ts';
+import { fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
+import { smtpError, startMailCatcher, type MailCatcher } from '../support/mail-catcher.ts';
+import { createTestDatabase, type TestDatabase } from './database.ts';
+
+const ORIGIN = 'https://party.example.com';
+const secrets = createSecretBox(Buffer.alloc(32, 7));
+const links = inviteLinks(new URL(ORIGIN), secrets);
+const outbox = createOutbox({ secrets, enabled: true });
+const auth = fakeAdminAuth();
+const logger = pino({ level: 'silent' });
+
+let database: TestDatabase;
+let pool: Pool;
+let catcher: MailCatcher;
+let mailer: Mailer;
+let app: ReturnType<typeof buildApp>;
+let admin: Browser;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  const connection = await mysql.createConnection(connectionOptions(database.config));
+  await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
+  await createAdmin(connection, { ...TEST_ADMIN, passwordHash: null });
+  await connection.end();
+  pool = createPool(database.config);
+});
+
+afterAll(async () => {
+  await pool.end();
+  await database.drop();
+});
+
+beforeEach(async () => {
+  await pool.query('DELETE FROM jobs');
+  await pool.query('DELETE FROM invite_events');
+  await pool.query('DELETE FROM email_messages');
+  await pool.query('DELETE FROM email_templates');
+  auth.audit.length = 0;
+  catcher = await startMailCatcher();
+  mailer = smtpMailer(catcher.config, { encrypted: false });
+  app = site();
+  admin = new Browser(app, ORIGIN, SIGNED_IN);
+  return async () => {
+    await app.close();
+    mailer.close();
+    await catcher.close();
+  };
+});
+
+function site(enabled = true) {
+  const options = {
+    pool,
+    outbox: createOutbox({ secrets, enabled }),
+    from: enabled ? catcher.config.from : null,
+    dailyLimit: 2,
+  };
+  return buildApp({
+    logger: false,
+    checkReadiness: () => Promise.resolve({ ready: true }),
+    admin: {
+      auth,
+      pages: [
+        dashboardPage(pool, { emailProblems: () => emailProblems(pool) }),
+        invitePages(pool, links),
+        partyEmailPages(options),
+        emailStatusPage(options),
+      ],
+    },
+    emailTracking: emailTracking(pool, []),
+  });
+}
+
+/** What the running app does with its queue, without the waits between emails. */
+function worker(options: { mailer?: Mailer; dailyLimit?: number; spacingMs?: number } = {}) {
+  const sender = emailSender({
+    pool,
+    mailer,
+    links,
+    secrets,
+    baseUrl: new URL(ORIGIN),
+    secretKey: Buffer.alloc(32, 1),
+    dailyLimit: 100,
+    logger,
+    spacingMs: 0,
+    ...options,
+  });
+  const handlers = { ...sender.guestJobs, ...sender.adminJobs };
+  return createJobRunner({ pool, handlers, logger });
+}
+
+const makeDue = () => pool.query('UPDATE jobs SET run_at = UTC_TIMESTAMP(3)');
+
+const details: PartyDetails = {
+  title: 'Garden party',
+  descriptionMd: null,
+  startsAt: new Date('2099-07-15T23:00:00Z'),
+  endsAt: null,
+  timezone: 'America/New_York',
+  venueName: 'Our garden',
+  address: '1 Main St',
+  mapUrlOverride: null,
+  rsvpDeadlineAt: null,
+  rsvpLocked: false,
+  addressAfterYes: false,
+  offerMaybe: true,
+  yesLabel: null,
+  maybeLabel: null,
+  noLabel: null,
+  allowRsvpEdits: true,
+  maxHeadcount: null,
+  defaultPlusOnes: 0,
+  plusOneNames: 'optional',
+  guestListVisibility: 'hidden',
+};
+
+async function newParty(changes: Partial<PartyDetails> = {}): Promise<Party> {
+  const slug = await createParty(pool, { ...details, ...changes }, TEST_ADMIN.id);
+  const created = await findParty(pool, slug);
+  await setPartyStatus(pool, created?.id ?? 0, 'active');
+  const party = await findParty(pool, slug);
+  if (!party) throw new Error('no party');
+  return party;
+}
+
+let contacts = 0;
+/** One invite for these people. Returns its id and theirs. */
+async function invite(party: Party, ...firstNames: string[]) {
+  const contactIds: number[] = [];
+  for (const first_name of firstNames) {
+    contacts += 1;
+    contactIds.push(
+      await insertContact(pool, {
+        first_name,
+        last_name: 'Guest',
+        display_name: null,
+        email:
+          first_name === 'Nomail' ? null : `${first_name.toLowerCase()}${contacts}@example.com`,
+        notes: null,
+        dietary: null,
+        accessibility: null,
+      }),
+    );
+  }
+  const id = await inTransaction(pool, (connection) =>
+    insertInvite(connection, party.id, links.create(), {
+      contactIds,
+      householdName: null,
+      tier: 1,
+    }),
+  );
+  return { id, contactIds };
+}
+
+async function reply(inviteId: number, response: 'yes' | 'no' | 'maybe') {
+  await pool.execute(
+    `INSERT INTO rsvps (invite_id, response, attendee_count, first_submitted_at, updated_at, version)
+     VALUES (?, ?, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), 1)`,
+    [inviteId, response],
+  );
+}
+
+async function queue(
+  party: Party,
+  to: { id: number; contactIds: number[] },
+  changes: { kind?: 'invite' | 'reminder' | 'thank_you'; subject?: string; bodyMd?: string } = {},
+): Promise<number> {
+  const id = await outbox.queueToGuest(await freshConnection(), {
+    partyId: party.id,
+    inviteId: to.id,
+    contactId: to.contactIds[0] ?? 0,
+    kind: 'invite',
+    subject: 'Hello {{guest_first_name}}',
+    bodyMd: 'Come to {{party_title}}.\n\n[Open]({{invite_link}})',
+    ...changes,
+  });
+  return id ?? 0;
+}
+
+/** The outbox takes a connection so it can join a transaction. A pool works the same way. */
+const freshConnection = () => Promise.resolve(pool as unknown as mysql.Connection);
+
+async function message(id: number): Promise<RowDataPacket> {
+  const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM email_messages WHERE id = ?', [
+    id,
+  ]);
+  if (!rows[0]) throw new Error(`no message ${id}`);
+  return rows[0];
+}
+
+const recipients = () => catcher.emails.map(({ to }) => (Array.isArray(to) ? '' : to?.text));
+
+async function inviteUrl(party: Party, id: number): Promise<string> {
+  const found = (await listInvites(pool, party.id)).find((entry) => entry.id === id);
+  return links.url(found?.sealedToken ?? Buffer.alloc(0));
+}
+
+describe('sending', () => {
+  test('a guest gets their own link, from the host, with a picture that shows it was opened', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    const id = await queue(party, ana);
+    expect(String((await message(id))['body_enc'])).not.toContain('Open');
+    await worker().runDue();
+
+    const [email] = catcher.emails;
+    const url = await inviteUrl(party, ana.id);
+    expect(email?.subject).toBe('Hello Ana');
+    expect(email?.from?.text).toBe('"Our Parties" <host@example.com>');
+    expect(email?.html).toContain(`href="${url}"`);
+    expect(email?.text).toContain(`Open (${url})`);
+    expect(await message(id)).toMatchObject({ status: 'sent', subject: 'Hello Ana' });
+    expect((await listInvites(pool, party.id))[0]?.status).toBe('sent');
+    // The link itself never reaches the tables.
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM email_messages');
+    expect(JSON.stringify(rows)).not.toContain(url.split('/').at(-1));
+
+    const picture = /src="https:\/\/party\.example\.com(\/t\/o\/[^"]+\.gif)"/.exec(
+      String(email?.html),
+    )?.[1];
+    const response = await app.inject(picture ?? '');
+    expect(response.headers['content-type']).toBe('image/gif');
+    const [listed] = await listEmails(pool, { partyId: party.id });
+    expect(listed?.openedAt).toBeInstanceOf(Date);
+    const unknown = await app.inject('/t/o/AbCdEfGhIjKlMnOpQrStUv.gif');
+    expect(unknown.rawPayload.equals(response.rawPayload)).toBe(true);
+    const [events] = await pool.query<RowDataPacket[]>('SELECT * FROM invite_events');
+    expect(events).toHaveLength(1);
+  });
+
+  test('is undone with the transaction that queued it, and runs once', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await expect(
+      inTransaction(pool, async (connection) => {
+        await outbox.queueToGuest(connection, {
+          partyId: party.id,
+          inviteId: ana.id,
+          contactId: ana.contactIds[0] ?? 0,
+          kind: 'invite',
+          subject: 's',
+          bodyMd: 'b',
+        });
+        throw new Error('changed my mind');
+      }),
+    ).rejects.toThrow('changed my mind');
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(0);
+
+    await queue(party, ana);
+    await Promise.all([worker().runDue(), worker().runDue()]);
+    expect(catcher.emails).toHaveLength(1);
+  });
+
+  test('the address stays hidden until the guest says yes', async () => {
+    const party = await newParty({ addressAfterYes: true });
+    const [ana, ben] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    await reply(ben.id, 'yes');
+    for (const to of [ana, ben]) await queue(party, to, { bodyMd: 'Hi\n\nAddress: {{address}}' });
+    await worker().runDue();
+    expect(catcher.emails.map(({ text }) => text?.trim())).toEqual([
+      'Hi',
+      'Hi\n\nAddress: 1 Main St',
+    ]);
+  });
+
+  test.each([
+    ['revoked', 'The invite was revoked.'],
+    ['held', 'The invite is waiting to be released.'],
+    ['ended', 'The party was not turned on.'],
+    ['replied', 'They had already replied.'],
+  ])('is cancelled when the invite is %s by then', async (reason, lastError) => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    const id = await queue(party, ana, { kind: 'reminder' });
+    if (reason === 'revoked') await revokeInvite(pool, ana.id);
+    if (reason === 'held') await holdInvite(pool, ana.id);
+    if (reason === 'ended') await setPartyStatus(pool, party.id, 'ended');
+    if (reason === 'replied') await reply(ana.id, 'no');
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(0);
+    expect(await message(id)).toMatchObject({ status: 'cancelled', last_error: lastError });
+  });
+
+  test('a thank-you goes out after the party has ended', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await setPartyStatus(pool, party.id, 'ended');
+    await queue(party, ana, { kind: 'thank_you' });
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(1);
+  });
+
+  test('a refused address fails at once and does not hold up the others', async () => {
+    const party = await newParty();
+    const [ana, ben] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    const [first] = [await queue(party, ana), await queue(party, ben)];
+    catcher.onRecipient = (address) => {
+      if (address.startsWith('ana')) throw smtpError(550, '5.1.1 No such user');
+    };
+    await worker().runDue();
+    const failed = await message(first);
+    expect(failed['status']).toBe('failed');
+    expect(failed['last_error']).toMatch(/refused this email:.*No such user/);
+    expect(recipients()).toEqual([expect.stringMatching(/^ben/)]);
+    expect((await emailProblems(pool)).failed).toMatchObject([{ slug: party.slug, count: 1 }]);
+
+    catcher.onRecipient = () => undefined;
+    expect(await inTransaction(pool, (c) => retryFailed(c, party.id))).toBe(1);
+    await worker().runDue();
+    expect(await message(first)).toMatchObject({ status: 'sent', last_error: null });
+  });
+
+  test('a failed email is not repeated after a newer one of its kind', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    const old = await queue(party, ana);
+    await pool.query("UPDATE email_messages SET status = 'failed' WHERE id = ?", [old]);
+    await queue(party, ana);
+    expect(await inTransaction(pool, (c) => retryFailed(c, party.id))).toBe(0);
+    expect(await message(old)).toMatchObject({ status: 'cancelled' });
+  });
+
+  test('a temporary problem is tried again with the same message id, then given up on', async () => {
+    const party = await newParty();
+    const id = await queue(party, await invite(party, 'Ana'));
+    const ids: string[] = [];
+    const flaky: Mailer = {
+      send: (email) => {
+        ids.push(email.messageId);
+        return mailer.send(email);
+      },
+      close: () => undefined,
+    };
+    catcher.onRecipient = () => {
+      throw smtpError(451, '4.3.0 Try later');
+    };
+    const jobs = worker({ mailer: flaky });
+    await jobs.runDue();
+    expect(await message(id)).toMatchObject({ status: 'queued' });
+    for (let attempt = 2; attempt <= 5; attempt += 1) {
+      await makeDue();
+      await jobs.runDue();
+    }
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(1);
+    const failed = await message(id);
+    expect(failed['status']).toBe('failed');
+    expect(failed['last_error']).toMatch(/try again later:.*4\.3\.0/);
+  });
+
+  test('a wrong app password pauses everything without using up tries', async () => {
+    const party = await newParty();
+    const [ana, ben] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    const ids = [await queue(party, ana), await queue(party, ben)];
+    const wrong = smtpMailer({ ...catcher.config, password: 'nope' }, { encrypted: false });
+    let sends = 0;
+    const counted: Mailer = {
+      send: (email) => {
+        sends += 1;
+        return wrong.send(email);
+      },
+      close: () => undefined,
+    };
+    await worker({ mailer: counted }).runDue();
+    wrong.close();
+    expect(sends).toBe(1);
+    for (const id of ids) expect((await message(id))['status']).toBe('queued');
+    const [jobs] = await pool.query<RowDataPacket[]>(
+      'SELECT attempts, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(3), run_at) AS wait FROM jobs',
+    );
+    expect(jobs).toMatchObject([
+      { attempts: 0, wait: 14 },
+      { attempts: 0, wait: 14 },
+    ]);
+    expect((await emailProblems(pool)).waiting).toMatchObject({
+      count: 2,
+      reason: expect.stringContaining('app password') as string,
+    });
+
+    // The next start of the app has the right password.
+    await makeDue();
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(2);
+    expect((await emailProblems(pool)).waiting).toBeNull();
+  });
+
+  test('stops at the daily limit and goes on a day after the first email', async () => {
+    const party = await newParty();
+    for (const name of ['Ana', 'Ben', 'Cyd']) await queue(party, await invite(party, name));
+    await worker({ dailyLimit: 2 }).runDue();
+    expect(catcher.emails).toHaveLength(2);
+    const [jobs] = await pool.query<RowDataPacket[]>(
+      `SELECT attempts, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(3), run_at) AS wait
+         FROM jobs WHERE done_at IS NULL`,
+    );
+    expect(jobs).toMatchObject([{ attempts: 0, wait: 24 * 60 - 1 }]);
+
+    await outbox.queueToAdmin(await freshConnection(), {
+      adminId: TEST_ADMIN.id,
+      subject: 'Reset',
+      bodyMd: '<https://party.example.com/reset/a_b_c>',
+    });
+    await worker({ dailyLimit: 2 }).runDue();
+    expect(recipients().at(-1)).toBe(TEST_ADMIN.email);
+
+    await pool.query('UPDATE email_messages SET sent_at = sent_at - INTERVAL 1 DAY');
+    await makeDue();
+    await worker({ dailyLimit: 2 }).runDue();
+    expect(catcher.emails).toHaveLength(4);
+  });
+
+  test('waits between emails to guests', async () => {
+    const party = await newParty();
+    for (const name of ['Ana', 'Ben', 'Cyd']) await queue(party, await invite(party, name));
+    const started = Date.now();
+    await worker({ spacingMs: 200 }).runDue();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(400);
+    expect(catcher.emails).toHaveLength(3);
+  });
+
+  test('an email that was cut off by a crash is not sent again by itself', async () => {
+    const party = await newParty();
+    const id = await queue(party, await invite(party, 'Ana'));
+    await pool.query("UPDATE email_messages SET status = 'sending' WHERE id = ?", [id]);
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(0);
+    const cutOff = await message(id);
+    expect(cutOff).toMatchObject({ status: 'failed' });
+    expect(cutOff['last_error']).toContain('may or may not have arrived');
+  });
+});
+
+describe('emails to admins', () => {
+  const queueReset = async (expiresAt?: Date) =>
+    outbox.queueToAdmin(await freshConnection(), {
+      adminId: TEST_ADMIN.id,
+      subject: 'Reset your password',
+      bodyMd: 'Open <https://party.example.com/reset/a_b*c>',
+      ...(expiresAt && { expiresAt }),
+    });
+
+  test('are erased once sent and have no tracking picture', async () => {
+    const id = await queueReset();
+    await worker().runDue();
+    expect(catcher.emails[0]?.text?.trim()).toBe('Open https://party.example.com/reset/a_b*c');
+    expect(catcher.emails[0]?.html).not.toContain('<img');
+    expect(await message(id)).toMatchObject({
+      status: 'sent',
+      body_enc: null,
+      open_token_hash: null,
+    });
+  });
+
+  test('are erased and not sent after they expire', async () => {
+    const id = await queueReset(new Date(Date.now() - 1000));
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(0);
+    expect(await message(id)).toMatchObject({ status: 'cancelled', body_enc: null });
+  });
+});
+
+test('combining invites keeps the emails that were sent', async () => {
+  const party = await newParty();
+  const [ana, ben] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+  await queue(party, ben);
+  await worker().runDue();
+  await inTransaction(pool, (connection) =>
+    mergeInvites(connection, { id: ana.id, householdName: null }, [ben.id]),
+  );
+  expect(await listEmails(pool, { partyId: party.id })).toMatchObject([{ inviteId: ana.id }]);
+});
+
+test('nothing can be queued while email is not set up', async () => {
+  const off = createOutbox({ secrets, enabled: false });
+  await expect(
+    off.queueToAdmin(await freshConnection(), { adminId: 1, subject: 's', bodyMd: 'b' }),
+  ).rejects.toThrow('not set up');
+});
+
+describe('the email pages', () => {
+  const page = (party: Party, suffix = '') => `/admin/parties/${party.slug}/email${suffix}`;
+  const draft = {
+    kind: 'invite',
+    who: 'new',
+    invite: '',
+    subject: 'Hi {{guest_first_name}}',
+    body: 'Come!\n\n[Open]({{invite_link}})',
+  };
+  const hidden = (html: string, name: string) =>
+    new RegExp(`type="hidden" name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? '';
+
+  async function preview(party: Party, changes: Partial<typeof draft> = {}) {
+    await admin.get(page(party, `/new?kind=${changes.kind ?? draft.kind}`));
+    const { body, statusCode } = await admin.submit(page(party, '/preview'), {
+      ...draft,
+      ...changes,
+    });
+    return {
+      statusCode,
+      body,
+      send: {
+        ...draft,
+        ...changes,
+        send_key: hidden(body, 'send_key'),
+        expected: hidden(body, 'expected'),
+      },
+    };
+  }
+
+  test('previewing sends nothing, and pressing Send twice sends once', async () => {
+    const party = await newParty();
+    await invite(party, 'Ana', 'Ben');
+    await invite(party, 'Nomail');
+    const { body, send } = await preview(party);
+    expect(body).toContain('<strong>Hi Ana</strong>');
+    expect(body).toContain('Send to 2 people');
+    expect(body).toMatch(/left out:\s*<a[^>]+>Nomail Guest<\/a>/);
+    expect(body).not.toContain(`${ORIGIN}/i/`);
+    expect(await listEmails(pool, { partyId: party.id })).toHaveLength(0);
+
+    for (let press = 0; press < 2; press += 1) {
+      const sent = await admin.submit(page(party, '/send'), send);
+      expect(sent.headers.location).toBe(page(party, '?done=sent'));
+    }
+    expect(await listEmails(pool, { partyId: party.id })).toHaveLength(2);
+    expect(auth.audit.map(({ action }) => action)).toEqual(['email.send']);
+    expect((await preview(party)).body).toContain('Nobody would get this email');
+
+    await worker().runDue();
+    const overview = (await admin.get(page(party))).body;
+    expect(overview).toContain('Ana Guest');
+    expect(overview).toMatch(/<dt>Sent<\/dt><dd>2<\/dd>/);
+    const tracking = (await admin.get(`/admin/parties/${party.slug}/tracking`)).body;
+    expect(tracking).toMatch(/<dt>Emailed<\/dt><dd>1<\/dd>/);
+  });
+
+  test('refuses to send when the list of guests changed since the preview', async () => {
+    const party = await newParty();
+    await invite(party, 'Ana');
+    const { send } = await preview(party);
+    await invite(party, 'Ben');
+    const response = await admin.submit(page(party, '/send'), send);
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toContain('Send to 2 people');
+    expect(await listEmails(pool, { partyId: party.id })).toHaveLength(0);
+  });
+
+  test('reminders go only to guests who have not replied', async () => {
+    const party = await newParty();
+    const [ana] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    await reply(ana.id, 'yes');
+    const { body } = await preview(party, { kind: 'reminder', who: 'waiting' });
+    expect(body).toContain('Send to 1 person');
+    expect(body).toContain('Ben Guest');
+    expect(body).not.toContain('Ana Guest');
+    const everyone = await preview(party, { kind: 'reminder', who: 'all' });
+    expect(everyone.statusCode).toBe(422);
+  });
+
+  test('one guest can be emailed from their invite', async () => {
+    const party = await newParty();
+    const [ana] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    const show = (await admin.get(`/admin/parties/${party.slug}/guests/${ana.id}`)).body;
+    expect(show).toContain(`/email/new?kind=invite&amp;invite=${ana.id}`);
+    const { body } = await preview(party, { who: 'one', invite: String(ana.id) });
+    expect(body).toContain('Send to 1 person');
+    const other = await newParty();
+    const wrong = await preview(other, { who: 'one', invite: String(ana.id) });
+    expect(wrong.statusCode).toBe(404);
+  });
+
+  test('says how many wait for the next day', async () => {
+    const party = await newParty();
+    await invite(party, 'Ana', 'Ben', 'Cyd');
+    expect((await preview(party)).body).toMatch(/1 person will get this later/);
+  });
+
+  test('explains mistakes in the wording', async () => {
+    const party = await newParty();
+    const { statusCode, body } = await preview(party, {
+      subject: '{{invite_link}}',
+      body: '{{nmae}}',
+    });
+    expect(statusCode).toBe(422);
+    expect(body).toContain('The personal link cannot go in the subject.');
+    expect(body).toContain('{{nmae}} does not mean anything.');
+  });
+
+  test('wording is kept for one party or for all, and copied with a party', async () => {
+    const [party, other] = [await newParty(), await newParty()];
+    await admin.get(page(party, '/new?kind=invite'));
+    await admin.submit(page(party, '/wording'), { ...draft, subject: 'All', scope: 'all' });
+    await admin.submit(page(party, '/wording'), { ...draft, subject: 'Mine', scope: 'party' });
+    await admin.submit(page(party, '/wording'), { ...draft, subject: 'Mine 2', scope: 'party' });
+    expect((await findTemplate(pool, party.id, 'invite')).subject).toBe('Mine 2');
+    expect((await findTemplate(pool, other.id, 'invite')).subject).toBe('All');
+    const copy = await findParty(pool, await duplicateParty(pool, party, TEST_ADMIN.id));
+    expect((await findTemplate(pool, copy?.id ?? 0, 'invite')).subject).toBe('Mine 2');
+  });
+
+  test('waiting emails can be stopped', async () => {
+    const party = await newParty();
+    await queue(party, await invite(party, 'Ana'));
+    await admin.get(page(party));
+    await admin.submit(page(party, '/stop'));
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(0);
+    expect(await listEmails(pool, { partyId: party.id })).toMatchObject([{ status: 'cancelled' }]);
+  });
+
+  test('a draft party cannot send', async () => {
+    const party = await newParty();
+    await invite(party, 'Ana');
+    const { send } = await preview(party);
+    await setPartyStatus(pool, party.id, 'draft');
+    expect((await admin.submit(page(party, '/send'), send)).statusCode).toBe(409);
+    expect((await preview(party)).body).not.toContain('Send to');
+  });
+
+  test('without a mail server, everything but sending works', async () => {
+    const off = site(false);
+    const browser = new Browser(off, ORIGIN, SIGNED_IN);
+    const party = await newParty();
+    await invite(party, 'Ana');
+    expect((await browser.get('/admin/email')).body).toContain('secrets/smtp_password');
+    await browser.get(page(party, '/new?kind=invite'));
+    const shown = await browser.submit(page(party, '/preview'), draft);
+    expect(shown.body).toContain('Email is not set up yet');
+    const send = { ...draft, send_key: crypto.randomUUID(), expected: '1' };
+    expect((await browser.submit(page(party, '/send'), send)).statusCode).toBe(409);
+    expect((await browser.submit('/admin/email/test')).statusCode).toBe(409);
+    await off.close();
+  });
+
+  test('an admin can send themselves a test', async () => {
+    expect((await admin.get('/admin/email')).body).toContain('0 of at most 2');
+    await admin.submit('/admin/email/test');
+    await worker().runDue();
+    expect(recipients()).toEqual([TEST_ADMIN.email]);
+  });
+
+  test('the home page shows emails that failed', async () => {
+    const party = await newParty({ title: 'Boat trip' });
+    const id = await queue(party, await invite(party, 'Ana'));
+    await pool.query("UPDATE email_messages SET status = 'failed' WHERE id = ?", [id]);
+    expect((await admin.get('/admin/')).body).toContain('1 email for Boat trip could not be sent');
+  });
+});

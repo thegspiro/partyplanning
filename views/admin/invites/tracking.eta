@@ -4,6 +4,7 @@
 <%~ include('/admin/parties/nav', it) %>
 <dl class="totals">
   <div><dt>Invites</dt><dd><%= it.totals.invites %></dd></div>
+  <div><dt>Emailed</dt><dd><%= it.totals.emailed %></dd></div>
   <div><dt>Opened the link</dt><dd><%= it.totals.opened %></dd></div>
   <div><dt>Replied</dt><dd><%= it.totals.replied %></dd></div>
 </dl>
@@ -12,12 +13,20 @@
 <div class="table-scroll">
   <table>
     <thead>
-      <tr><th scope="col">Invite</th><th scope="col">Opened</th><th scope="col">Reply</th></tr>
+      <tr><th scope="col">Invite</th><th scope="col">Emailed</th><th scope="col">Opened</th><th scope="col">Reply</th></tr>
     </thead>
     <tbody>
 <% for (const invite of it.invites) { %>
       <tr>
         <td><a href="<%= guests %>/<%= invite.id %>"><%= invite.name %></a></td>
+        <td>
+<% if (invite.lastEmailed) { %>
+          <%= invite.emailOpened ? 'Yes, probably read' : 'Yes' %>
+          <span class="muted">Last: <%= invite.lastEmailed %></span>
+<% } else { %>
+          Not yet
+<% } %>
+        </td>
         <td>
 <% if (invite.opens === 0) { %>
           Not yet

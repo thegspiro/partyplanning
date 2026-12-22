@@ -12,10 +12,10 @@ test('from who came to a thank-you note on its way', async ({ page }) => {
     await page.getByRole('button', { name: 'Add contact' }).click();
   }
   await page.goto('/admin/parties/new');
-  await page.getByLabel('Title').fill('Harvest supper');
+  await page.getByLabel('Title').fill('Cider evening');
   await page.getByLabel('Starts').fill('2026-10-03T18:00');
   await page.getByRole('button', { name: 'Create party' }).click();
-  await page.goto('/admin/parties/harvest-supper/guests/add');
+  await page.goto('/admin/parties/cider-evening/guests/add');
   await page.getByLabel('Fay').check();
   await page.getByLabel('Gus').check();
   await page.getByRole('button', { name: 'Add invites' }).click();
@@ -49,5 +49,9 @@ test('from who came to a thank-you note on its way', async ({ page }) => {
   await page.getByRole('button', { name: 'Send 1 email' }).click();
   await expect(page.getByRole('status')).toContainText('1 thank-you email is on the way');
   await expect(page.getByLabel('Thank Fay')).toBeHidden();
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('row', { name: 'Fay' })).toContainText('Sent', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await expectUsable(page);
 });

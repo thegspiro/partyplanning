@@ -5,6 +5,12 @@ import { loadConfig } from './config.ts';
 import { contactPages } from './contacts/contact-pages.ts';
 import { tagPages } from './contacts/tag-pages.ts';
 import { createSecretBox } from './crypto/secret-box.ts';
+import { emailStatusPage, partyEmailPages } from './email/admin-pages.ts';
+import { smtpMailer } from './email/mailer.ts';
+import { emailProblems } from './email/messages.ts';
+import { createOutbox } from './email/outbox.ts';
+import { emailSender } from './email/sender.ts';
+import { emailTracking } from './email/tracking.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
@@ -15,6 +21,7 @@ import { fieldPages } from './rsvp/field-pages.ts';
 import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
 import { attendancePages } from './follow-up/attendance-pages.ts';
+import { thankYouPages } from './follow-up/thank-you-pages.ts';
 import { memtlyClient } from './integrations/memtly/client.ts';
 import { createJobRunner } from './jobs/runner.ts';
 import { partyPages } from './parties/admin-pages.ts';
@@ -35,6 +42,14 @@ async function main(): Promise<void> {
       secrets,
       memtly: config.memtly.service && memtlyClient(config.memtly.service),
     });
+  const links = inviteLinks(config.baseUrl, secrets);
+  const outbox = createOutbox({ secrets, enabled: config.email !== null });
+  const emailOptions = {
+    pool,
+    outbox,
+    from: config.email?.from ?? null,
+    dailyLimit: config.email?.dailyLimit ?? 0,
+  };
   const app = buildApp({
     logger: { level: config.logLevel, serializers: logSerializers },
     checkReadiness: databaseReadiness(pool, migrations, (err) => {
@@ -48,14 +63,18 @@ async function main(): Promise<void> {
       pages: [
         partyPages(pool, config.defaultTimezone, photos ?? undefined),
         ...(photos ? [photoPages(pool, photos)] : []),
-        invitePages(pool, inviteLinks(config.baseUrl, secrets)),
+        invitePages(pool, links),
         fieldPages(pool),
         foodPages(pool),
         responsePages(pool),
+        partyEmailPages(emailOptions),
         attendancePages(pool),
+        thankYouPages(pool, outbox),
         contactPages(pool),
         tagPages(pool),
+        emailStatusPage(emailOptions),
       ],
+      emailProblems: () => emailProblems(pool),
       ...(photos && { failedGalleries: () => photos.listFailed(pool) }),
     }),
     inviteGuestPages: inviteGuestPages({
@@ -64,10 +83,29 @@ async function main(): Promise<void> {
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
     }),
+    emailTracking: emailTracking(pool, config.trustedProxies),
   });
-  const jobs = createJobRunner({ pool, handlers: photos?.jobs(pool) ?? {}, logger: app.log });
+  const mailer = config.email && smtpMailer(config.email);
+  const sender =
+    mailer &&
+    emailSender({
+      pool,
+      mailer,
+      links,
+      secrets,
+      baseUrl: config.baseUrl,
+      secretKey: config.secretKey,
+      dailyLimit: emailOptions.dailyLimit,
+      logger: app.log,
+    });
+  const runners = [
+    { ...photos?.jobs(pool), ...sender?.adminJobs },
+    // On its own, because it waits between emails.
+    { ...sender?.guestJobs },
+  ].map((handlers) => createJobRunner({ pool, handlers, logger: app.log }));
   app.addHook('onClose', async () => {
-    await jobs.stop();
+    await Promise.all(runners.map((runner) => runner.stop()));
+    mailer?.close();
     await pool.end();
   });
 
@@ -85,7 +123,10 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
 
   await app.listen({ host: '0.0.0.0', port: config.port });
-  jobs.start();
+  sender?.recover().catch((err: unknown) => {
+    app.log.error({ err }, 'could not check for interrupted emails yet');
+  });
+  for (const runner of runners) runner.start();
 }
 
 main().catch((err: unknown) => {

@@ -4,6 +4,8 @@ import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
 import { contactName, countContacts, listContacts, listTags } from '../contacts/repository.ts';
+import { listEmails } from '../email/messages.ts';
+import { GUEST_EMAILS } from '../email/templates.ts';
 import { RequestError } from '../http/errors.ts';
 import { cleanLine, idText, optionalText, parseForm, parseQuery } from '../http/forms.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
@@ -97,6 +99,7 @@ const EVENT_TEXTS = {
   link_opened: 'Opened the link',
   rsvp_submitted: 'Sent an RSVP',
   rsvp_updated: 'Changed the RSVP',
+  email_opened: 'Probably opened an email',
 } as const;
 
 interface PartyRoute {
@@ -292,6 +295,7 @@ function registerRoutes(
     const rsvp = await findRsvp(pool, invite.id);
     const history = await listHistory(pool, invite.id);
     const when = (at: Date) => momentText(at, party.timezone);
+    const emails = await listEmails(pool, { partyId: party.id, inviteId: invite.id });
     const timeline = [
       ...(await listEvents(pool, invite.id)).map(({ type, occurredAt }) => ({
         at: occurredAt,
@@ -303,6 +307,9 @@ function registerRoutes(
           at: changedAt,
           text: `RSVP entered by ${adminName ?? 'an admin'}`,
         })),
+      ...emails.flatMap(({ sentAt, kind, to }) =>
+        sentAt ? [{ at: sentAt, text: `Emailed “${GUEST_EMAILS[kind].label}” to ${to}` }] : [],
+      ),
       { at: invite.createdAt, text: 'Invite created' },
       ...(invite.releasedAt ? [{ at: invite.releasedAt, text: 'Invite released' }] : []),
       ...(invite.revokedAt ? [{ at: invite.revokedAt, text: 'Invite revoked' }] : []),
@@ -312,6 +319,8 @@ function registerRoutes(
       party,
       invite,
       held: isHeld(invite),
+      // The first email is the invitation. After that, any news.
+      emailKind: emails.some(({ sentAt }) => sentAt !== null) ? 'custom' : 'invite',
       url: invite.revokedAt === null ? linkOf(request, invite) : null,
       notice: notice(request),
       values: submitted?.values ?? {
@@ -459,6 +468,7 @@ function registerRoutes(
       (invite) => !invite.revokedAt && !isHeld(invite),
     );
     const opens = await countOpens(pool, party.id);
+    const emails = (await listEmails(pool, { partyId: party.id })).filter(({ sentAt }) => sentAt);
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const when = (at: Date | undefined) => (at ? momentText(at, party.timezone) : null);
     return reply.adminView('admin/invites/tracking', {
@@ -466,6 +476,7 @@ function registerRoutes(
       party,
       totals: {
         invites: invites.length,
+        emailed: invites.filter(({ id }) => emails.some(({ inviteId }) => inviteId === id)).length,
         // Someone whose RSVP an admin entered may never have opened the link.
         opened: invites.filter(({ id }) => opens.has(id)).length,
         replied: invites.filter(({ id }) => rsvps.has(id)).length,
@@ -473,9 +484,12 @@ function registerRoutes(
       invites: invites.map((invite) => {
         const open = opens.get(invite.id);
         const rsvp = rsvps.get(invite.id);
+        const received = emails.filter(({ inviteId }) => inviteId === invite.id);
         return {
           id: invite.id,
           name: inviteName(invite),
+          lastEmailed: when(received[0]?.sentAt ?? undefined),
+          emailOpened: received.some(({ openedAt }) => openedAt !== null),
           opens: open?.opens ?? 0,
           firstOpened: when(open?.firstOpenedAt),
           lastOpened: when(open?.lastOpenedAt),
