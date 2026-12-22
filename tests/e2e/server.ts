@@ -5,18 +5,20 @@ import { signInOptions } from '../../src/admin/sign-in.ts';
 import { buildApp } from '../../src/app.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
+import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
-import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { photoPages } from '../../src/photos/admin-pages.ts';
+import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createTestDatabase } from '../integration/database.ts';
 import { ADMIN, INVITER } from './admin.ts';
 
@@ -35,20 +37,27 @@ for (const { email, name, password } of [ADMIN, INVITER]) {
 await connection.end();
 
 const pool = createPool(database.config);
+const secrets = createSecretBox(Buffer.alloc(32, 2));
 const site = {
   pool,
   baseUrl: new URL(`http://localhost:${port}`),
   secretKey: Buffer.alloc(32, 1),
   trustedProxies: [],
 };
-const links = inviteLinks(site.baseUrl, createSecretBox(Buffer.alloc(32, 2)));
+const links = inviteLinks(site.baseUrl, secrets);
+const photos = photoGalleries({
+  publicUrl: new URL('https://memtly.example.com'),
+  secrets,
+  memtly: null,
+});
 const app = buildApp({
   logger: { level: 'warn' },
   checkReadiness: () => Promise.resolve({ ready: true }),
   ...signInOptions({
     ...site,
     pages: [
-      partyPages(pool, 'America/New_York'),
+      partyPages(pool, 'America/New_York', photos),
+      photoPages(pool, photos),
       invitePages(pool, links),
       fieldPages(pool),
       foodPages(pool),

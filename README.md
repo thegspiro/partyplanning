@@ -14,7 +14,7 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
 1. Copy `docker-compose.yml`, `docker-compose.tunnel-network.yml`, `.env.example` and the
    `scripts` folder into an empty folder, then rename `.env.example` to `.env` and adjust it.
 
-2. Create the passwords and the app's two keys in that folder:
+2. Create the passwords and keys in that folder:
 
    ```sh
    mkdir -m 700 secrets
@@ -22,14 +22,18 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
    openssl rand -hex 24 > secrets/db_root_password
    openssl rand -base64 32 > secrets/app_secret_key
    openssl rand -base64 32 > secrets/app_encryption_key
+   openssl rand -hex 32 > secrets/memtly_encryption_key
+   printf 'Aa1!%s' "$(openssl rand -hex 24)" > secrets/memtly_admin_password
+   printf 'Aa1!%s' "$(openssl rand -hex 24)" > secrets/memtly_service_password
    chmod 644 secrets/*
    ```
 
    The files are readable by the non-root users inside the containers. The `700` folder keeps
    other users on the host out. MySQL reads its two files only on its first start, so changing
    them later does not change the passwords. Keep a copy of `app_encryption_key` outside the
-   server: invite links cannot be shown or printed again without it, though links already sent
-   keep working.
+   server: neither invite links nor the keys of photo galleries can be read back without it, though
+   links already sent keep working. Never change `memtly_encryption_key`: every Memtly password
+   depends on it.
 
 3. Start it and create the tables:
 
@@ -69,11 +73,37 @@ Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
 sending invites: without it, all guests count as one visitor and share one limit of 60 pages a
 minute.
 
+### Set up photo galleries
+
+[Memtly](https://github.com/Memtly/Memtly.Community) runs next to the app and holds the photos.
+The app creates one gallery for each new party. To let it do that:
+
+1. Point a second hostname, such as `memtly.example.com`, at Memtly (see the tunnel table below)
+   and set it as `MEMTLY_PUBLIC_URL` in `.env`.
+2. Open that address, sign in as `admin` with the password in `secrets/memtly_admin_password`,
+   and turn on two-factor sign-in for yourself.
+3. Under **Users**, add a user named `party-app` with the level **Admin** and the password in
+   `secrets/memtly_service_password`. Leave two-factor off for this one, because the app cannot
+   answer it. Memtly only lets admins create galleries.
+4. Set `MEMTLY_SERVICE_USER=party-app` in `.env` and run `docker compose up -d`.
+5. In Cloudflare Zero Trust, add an Access application for the path `Account` on Memtly's
+   hostname that only lets you in. Guests do not need those pages, and it keeps strangers from
+   Memtly's sign-in form.
+
+Each party's **Photos** page shows whether its gallery is ready, can try again, and takes the
+identifier and key of a gallery you made in Memtly yourself. Parties from before this setup get a
+gallery from the same page. Memtly holds back guests' photos until you approve them under
+**Reviews**, unless you change that in its settings.
+
+Memtly has no official way for other programs to use it, so its version is pinned and does not
+update at night.
+
 ### Connect the Cloudflare tunnel
 
 |                  | Published ports (default)                 | Tunnel network                                 |
 | ---------------- | ----------------------------------------- | ---------------------------------------------- |
 | Tunnel points at | `http://<host>:1993`                      | `http://party-app:3000`                        |
+| Memtly's address | `http://<host>:8096`                      | `http://party-memtly:5000`                     |
 | Reachable on LAN | Yes, unless `HOST_BIND_ADDRESS=127.0.0.1` | No                                             |
 | Needs            | Nothing extra                             | cloudflared as a container on a Docker network |
 
@@ -96,8 +126,8 @@ For tunnel-network mode, set two values in `.env`, then run `docker compose up -
 
 ### Nightly backup and update
 
-At 3 AM US Eastern, `scripts/nightly.sh` backs up the database and uploaded files to
-`BACKUP_DIR`, then installs the newest image if GitHub has published one. GitHub publishes an
+At 3 AM US Eastern, `scripts/nightly.sh` backs up the database, uploaded files and Memtly's
+photos to `BACKUP_DIR`, then installs the newest image if GitHub has published one. GitHub publishes an
 image for a change on `main` only after every test passes. Set `BACKUP_DIR` in `.env` first,
 and try it once by hand:
 
@@ -117,6 +147,10 @@ below, choose **Custom** and enter `0 3 * * *`:
 `0 * * * *`: the script exits at once unless it is the 3 AM hour in New York, which also takes
 care of daylight saving time. On other Linux hosts, put the same line in root's crontab.
 
+Memtly stops while its photos are copied, so galleries are unavailable for that time. Each copy
+holds every photo, so only the newest `BACKUP_MEMTLY_KEEP` (2) are kept. A photo deleted by
+mistake can therefore be recovered for about two nights. `BACKUP_MEMTLY=0` leaves Memtly out.
+
 What an update does:
 
 1. Downloads the image. If nothing is new, it stops there and the app is not touched.
@@ -134,6 +168,7 @@ A failed run also exits with an error, which cron and other schedulers can repor
 | Pause updates, for example around a party | `touch UPDATE_PAUSED` in the deploy folder           |
 | Go back to the previous release           | `scripts/rollback.sh`                                |
 | Restore a backup (asks first)             | `scripts/restore.sh --with-uploads <party-….sql.gz>` |
+| Restore Memtly's photos as well           | add `--with-memtly`                                  |
 
 Only the app image updates itself. When a release changes `docker-compose.yml`, `.env` or the
 scripts, its notes say so and those files need copying by hand. Backups do not include `.env`
@@ -161,9 +196,13 @@ npm run test:integration
 docker build -t ghcr.io/thegspiro/partyplanning:main .
 tests/compose/smoke.sh
 tests/compose/scripts.sh
+tests/contract/run.sh
 
 npx playwright install chromium
 npm run test:e2e
 ```
+
+`tests/contract/run.sh` checks the app against the Memtly version in `docker-compose.yml`. To
+upgrade Memtly, change the version there in a pull request; it must pass before merging.
 
 The integration tests create and drop their own databases named `party_test_*`.

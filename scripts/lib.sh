@@ -60,6 +60,18 @@ start() {
     die 'BACKUP_KEEP must be 1 or more'
   fi
 
+  BACKUP_MEMTLY=$(setting BACKUP_MEMTLY)
+  BACKUP_MEMTLY=${BACKUP_MEMTLY:-1}
+  case $BACKUP_MEMTLY in
+    0 | 1) ;;
+    *) die 'BACKUP_MEMTLY must be 0 or 1' ;;
+  esac
+  BACKUP_MEMTLY_KEEP=$(setting BACKUP_MEMTLY_KEEP)
+  BACKUP_MEMTLY_KEEP=${BACKUP_MEMTLY_KEEP:-2}
+  if ! is_number "$BACKUP_MEMTLY_KEEP" || [ "$BACKUP_MEMTLY_KEEP" -lt 1 ]; then
+    die 'BACKUP_MEMTLY_KEEP must be 1 or more'
+  fi
+
   # The dumps come from the db service, so they would miss a database anywhere else. Compose
   # gives the app the value in .env, whatever the environment says.
   db_host=$(file_setting DB_HOST)
@@ -175,6 +187,60 @@ load_uploads() {
   verify_archive "$1" || return 1
   docker compose run --rm --no-deps -T app sh -c \
     'find /data -mindepth 1 -delete && tar -C /data -xzf -' <"$1"
+}
+
+# --- Memtly ---
+
+# Everything Memtly keeps, below /app in its container. Matches the volumes in docker-compose.yml.
+memtly_folders='config uploads thumbnails custom_resources'
+
+# False too when an older docker-compose.yml has no Memtly.
+memtly_exists() {
+  [ -n "$(docker compose ps --all --quiet memtly 2>/dev/null)" ]
+}
+
+memtly_is_running() {
+  [ -n "$(docker compose ps --status running --quiet memtly)" ]
+}
+
+# archive_memtly FILE: Memtly has to be stopped, because its database is a file.
+archive_memtly() {
+  # shellcheck disable=SC2086 # a list of folders
+  if docker compose run --rm --no-deps -T --entrypoint tar memtly \
+    -C /app -czf - $memtly_folders </dev/null >"$1.partial" && verify_archive "$1.partial"; then
+    mv -- "$1.partial" "$1"
+  else
+    rm -f -- "$1.partial"
+    return 1
+  fi
+}
+
+# load_memtly FILE: Memtly has to be stopped.
+load_memtly() {
+  verify_archive "$1" || return 1
+  docker compose run --rm --no-deps -T --entrypoint sh memtly -c \
+    "cd /app && find $memtly_folders -mindepth 1 -delete && tar -xzf -" <"$1"
+}
+
+# Starts the stopped container again and waits until it answers. Tries twice.
+start_memtly() {
+  start_memtly_once || start_memtly_once
+}
+
+start_memtly_once() {
+  docker compose start memtly </dev/null || return 1
+  deadline=$(($(date +%s) + READY_TIMEOUT))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    health=$(docker inspect --format '{{.State.Health.Status}}' party-memtly 2>/dev/null) || health=''
+    if [ "$health" = healthy ]; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+# file_size FILE...: prints the total in KB.
+file_size() {
+  du -ck "$@" | tail -n 1 | cut -f 1
 }
 
 # prune KEEP FILE...: deletes the oldest files, given in name (and so date) order.
