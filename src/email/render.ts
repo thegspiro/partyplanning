@@ -67,15 +67,29 @@ function escapeMarkdown(value: string): string {
  * left out, so "Reply by {{rsvp_deadline}}." disappears for a party without a deadline.
  */
 export function fillTemplate(bodyMd: string, values: VariableValues): string {
-  return bodyMd
+  // Angle brackets make an address a link both on its own and as [text](address).
+  return fill(bodyMd, values, (name, value) =>
+    name === 'invite_link' ? `<${value}>` : escapeMarkdown(value),
+  );
+}
+
+/** The same for a plain-text message, such as a text message. */
+export function fillText(text: string, values: VariableValues): string {
+  return fill(text, values, (_name, value) => value);
+}
+
+function fill(
+  text: string,
+  values: VariableValues,
+  format: (name: VariableName, value: string) => string,
+): string {
+  return text
     .split('\n')
     .flatMap((line) => {
       if (missesValue(line, values)) return [];
       return line.replace(VARIABLE, (whole, name: string) => {
         if (!isVariable(name)) return whole;
-        const value = values[name] ?? '';
-        // Angle brackets make an address a link both on its own and as [text](address).
-        return name === 'invite_link' ? `<${value}>` : escapeMarkdown(value);
+        return format(name, values[name] ?? '');
       });
     })
     .join('\n');

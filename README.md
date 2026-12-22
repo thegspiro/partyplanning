@@ -3,7 +3,7 @@
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 **Status: in progress.** Admins can sign in, manage contacts and parties, and invite guests with
-personal links by email or QR codes. Guests can see the party page and reply.
+personal links by email, by a text or chat message they send themselves, or as QR codes. Guests can see the party page and reply.
 
 ## Deploy with Docker Compose
 
@@ -115,6 +115,10 @@ of every email. Emails go out one at a time, two seconds apart, and stop at `EMA
 hours; the rest follow when there is room again. If Gmail does not accept the password or its own
 limit is reached, everything waits and the admin home page says why. The app cannot see addresses
 that bounce: Gmail reports those to the account's inbox.
+
+For guests who prefer a text message or an app such as Signal, the party's **Send links** page has
+a message with each guest's link to share or copy. You send it from your own phone, so this needs
+no setup, and the page keeps track of who you marked as sent.
 
 ### Connect the Cloudflare tunnel
 

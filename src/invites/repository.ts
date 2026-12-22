@@ -29,6 +29,8 @@ export interface Invite {
   tier: number;
   /** When a second-tier invite was let through. */
   releasedAt: Date | null;
+  /** When an admin last sent the link themselves, outside this app. */
+  linkSentAt: Date | null;
   /** The primary member first. */
   members: InviteMember[];
 }
@@ -53,7 +55,8 @@ async function loadInvites(
     `SELECT i.id, i.party_id AS partyId, i.kind, i.household_name AS householdName,
             i.token_enc AS sealedToken, i.plus_ones_override AS plusOnesOverride,
             i.personal_message AS personalMessage, i.status, i.created_at AS createdAt,
-            i.revoked_at AS revokedAt, i.tier, i.released_at AS releasedAt
+            i.revoked_at AS revokedAt, i.tier, i.released_at AS releasedAt,
+            i.link_sent_at AS linkSentAt
        FROM invites i WHERE ${where} ORDER BY i.id ${lock}`,
     values,
   );
@@ -221,14 +224,16 @@ export async function revokeInvite(database: Database, id: number): Promise<bool
   return result.affectedRows === 1;
 }
 
-/** The old link stops working, and a revoked invite works again with the new one. */
+/** The old link stops working, and a revoked invite works again with the new, unsent one. */
 export async function replaceToken(
   database: Database,
   id: number,
   token: SealedToken,
 ): Promise<void> {
   await database.execute(
-    'UPDATE invites SET token_hash = ?, token_enc = ?, revoked_at = NULL WHERE id = ?',
+    `UPDATE invites SET token_hash = ?, token_enc = ?, revoked_at = NULL, link_sent_at = NULL,
+            status = IF(status = 'sent', 'not_sent', status)
+      WHERE id = ?`,
     [token.hash, token.sealed, id],
   );
 }
@@ -291,6 +296,29 @@ export async function recordEvent(
       [inviteId],
     );
   }
+}
+
+/** Notes that an admin sent the link themselves. */
+export async function markLinkSent(database: Database, id: number): Promise<void> {
+  await database.execute(
+    `UPDATE invites SET link_sent_at = UTC_TIMESTAMP(3),
+            status = IF(status = 'not_sent', 'sent', status)
+      WHERE id = ?`,
+    [id],
+  );
+}
+
+/** Takes that note back. An invite that was also emailed still counts as sent. */
+export async function unmarkLinkSent(database: Database, id: number): Promise<void> {
+  await database.execute(
+    `UPDATE invites i SET link_sent_at = NULL,
+            status = IF(status = 'sent' AND NOT EXISTS (
+              SELECT 1 FROM email_messages m
+               WHERE m.invite_id = i.id AND m.status = 'sent' AND m.kind IN ('invite', 'reminder')
+            ), 'not_sent', status)
+      WHERE id = ?`,
+    [id],
+  );
 }
 
 export async function markResponded(database: Database, inviteId: number): Promise<void> {

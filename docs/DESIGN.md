@@ -505,6 +505,19 @@ Only names, never emails or answers, are ever shown to other guests.
 - Bounces are not detectable over SMTP send alone; Gmail delivers bounce
   notices to its inbox. Out of scope for v1.
 
+### 6.7b Links that admins send themselves
+
+- `/admin/parties/:slug/links` shows a filled-in plain-text message with each
+  guest's link, for sending by text message, Signal or another app. **Share**
+  opens the phone's own share menu, and **Copy** works everywhere. The app sends
+  nothing itself, needs no phone numbers and uses no SMS service.
+- An admin marks a link as sent (`invites.link_sent_at`). That guest then no
+  longer counts as "not invited yet", here or for invitation emails. A new link
+  clears the mark.
+- The wording is kept in `email_templates` as `text_invite` and `text_reminder`.
+- Chat apps fetch a link to show a preview. Requests from the ones that name
+  themselves are not recorded as the guest opening the link.
+
 ### 6.8 Photos (Memtly.Community)
 
 Risk: Memtly has no supported API. The app has to drive its admin web UI the
