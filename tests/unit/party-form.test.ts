@@ -40,6 +40,7 @@ describe('parsePartyForm', () => {
       maybeLabel: null,
       noLabel: null,
       allowRsvpEdits: false,
+      maxHeadcount: null,
       defaultPlusOnes: 0,
       plusOneNames: 'optional',
       guestListVisibility: 'hidden',
@@ -51,6 +52,16 @@ describe('parsePartyForm', () => {
     expect(details).toMatchObject({ offerMaybe: true, yesLabel: 'Count me in', noLabel: null });
     expect(partyFormValues(details)).toMatchObject({ offerMaybe: 'on', yesLabel: 'Count me in' });
     expect(errorsFor({ maybeLabel: 'x'.repeat(61) })).toHaveProperty('maybeLabel');
+  });
+
+  test.each(['0', '10001', '-1', '2.5', 'many'])('refuses %s as a maximum headcount', (value) => {
+    expect(errorsFor({ maxHeadcount: value })).toHaveProperty('maxHeadcount');
+  });
+
+  test('reads a maximum headcount', () => {
+    const details = detailsFor({ maxHeadcount: ' 40 ' });
+    expect(details.maxHeadcount).toBe(40);
+    expect(partyFormValues(details)['maxHeadcount']).toBe('40');
   });
 
   test('reads every time in the party time zone', () => {

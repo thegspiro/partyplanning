@@ -21,8 +21,20 @@ import {
   saveExtraDetails,
 } from './extra-details.ts';
 import { ARCHIVED, requireOpenParty, requireParty } from './lookup.ts';
-import { MAX_PLUS_ONES, parsePartyForm, partyFormValues, type FormErrors } from './party-form.ts';
+import {
+  MAX_HEADCOUNT,
+  MAX_PLUS_ONES,
+  parsePartyForm,
+  partyFormValues,
+  type FormErrors,
+} from './party-form.ts';
 import { PARTY_STATUSES, partyCalendar, type Party } from './party.ts';
+import {
+  applyStartingPoint,
+  findStartingPoint,
+  STARTING_POINTS,
+  type StartingPoint,
+} from './starting-points.ts';
 import {
   addNote,
   createParty,
@@ -138,9 +150,11 @@ function registerRoutes(
     });
   });
 
-  app.get('/new', (_request, reply) =>
-    formPage(reply, {
+  app.get<{ Querystring: { from?: string } }>('/new', (request, reply) => {
+    const startingPoint = findStartingPoint(request.query.from);
+    return formPage(reply, {
       party: null,
+      startingPoint,
       values: {
         timezone: defaultTimezone,
         allowRsvpEdits: 'on',
@@ -148,20 +162,36 @@ function registerRoutes(
         defaultPlusOnes: '0',
         plusOneNames: 'optional',
         guestListVisibility: 'hidden',
+        ...startingPoint?.form,
       },
-    }),
-  );
+    });
+  });
 
   app.post('/', async (request, reply) => {
-    const { fields } = submittedForm(request);
+    const { startFrom, ...fields } = submittedForm(request).fields;
+    const startingPoint = findStartingPoint(startFrom);
+    if (startFrom !== undefined && !startingPoint) {
+      throw new RequestError(400, 'Choose one of the starting points.');
+    }
     const parsed = parsePartyForm(fields);
     if (!parsed.ok) {
-      return formPage(reply.code(422), { party: null, values: fields, errors: parsed.errors });
+      return formPage(reply.code(422), {
+        party: null,
+        startingPoint,
+        values: fields,
+        errors: parsed.errors,
+      });
     }
-    const slug = await create(request, 'party.create', (connection) =>
-      createParty(connection, parsed.details, currentAdmin(request).id),
+    const slug = await create(
+      request,
+      'party.create',
+      (connection) =>
+        createParty(connection, parsed.details, currentAdmin(request).id, async (id) => {
+          if (startingPoint) await applyStartingPoint(connection, id, startingPoint);
+        }),
+      startingPoint ? { startFrom: startingPoint.key } : {},
     );
-    return reply.redirect(`${PARTIES}/${slug}`, 303);
+    return reply.redirect(`${PARTIES}/${slug}${startingPoint?.next ?? ''}`, 303);
   });
 
   async function partyPage(
@@ -277,7 +307,7 @@ function registerRoutes(
     reply: FastifyReply,
     party: Party,
     updatedAt: Date,
-    page: { values: Record<string, unknown>; errors?: FieldErrors },
+    page: { values: Record<string, unknown>; errors?: FieldErrors; suggested?: boolean },
   ): Promise<FastifyReply> {
     return reply.adminView('admin/parties/details', {
       title: 'Extra details',
@@ -286,15 +316,22 @@ function registerRoutes(
       values: page.values,
       errors: page.errors ?? {},
       kinds: EXTRA_DETAILS.map((detail) => ({ ...detail, box: afterYesName(detail.kind) })),
+      suggested: page.suggested ? 'Kids, Gifts and Parking' : null,
       maxLength: MAX_EXTRA_DETAIL_LENGTH,
     });
   }
 
-  app.get<PartyRoute>('/:slug/details', async (request, reply) => {
-    const party = await requireParty(pool, request.params.slug);
-    const values = extraDetailValues(await listExtraDetails(pool, party.id));
-    return extrasPage(reply, party, party.updatedAt, { values });
-  });
+  app.get<PartyRoute & { Querystring: { suggest?: string } }>(
+    '/:slug/details',
+    async (request, reply) => {
+      const party = await requireParty(pool, request.params.slug);
+      const values = extraDetailValues(await listExtraDetails(pool, party.id));
+      return extrasPage(reply, party, party.updatedAt, {
+        values,
+        suggested: request.query.suggest === 'birthday',
+      });
+    },
+  );
 
   app.post<PartyRoute>('/:slug/details', async (request, reply) => {
     const party = await requireOpenParty(pool, request.params.slug);
@@ -400,7 +437,12 @@ function registerRoutes(
 
 function formPage(
   reply: FastifyReply,
-  page: { party: Party | null; values: Record<string, unknown>; errors?: FormErrors },
+  page: {
+    party: Party | null;
+    startingPoint?: StartingPoint | undefined;
+    values: Record<string, unknown>;
+    errors?: FormErrors;
+  },
 ): FastifyReply {
   const { party, errors = {} } = page;
   // A repeated field arrives as an array, which no input can show.
@@ -415,6 +457,9 @@ function formPage(
     values,
     errors,
     timezones: [...zones].sort(),
+    startingPoints: STARTING_POINTS,
+    startingPoint: page.startingPoint,
+    maxHeadcount: MAX_HEADCOUNT,
     maxPlusOnes: MAX_PLUS_ONES,
   });
 }

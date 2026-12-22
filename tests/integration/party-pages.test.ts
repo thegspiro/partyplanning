@@ -7,6 +7,7 @@ import { migrate } from '../../src/db/migrator.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { findParty } from '../../src/parties/repository.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { listFields } from '../../src/rsvp/repository.ts';
 import { CSRF, fakeAdminAuth, SIGNED_IN } from '../support/fake-admin-auth.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 
@@ -107,6 +108,42 @@ describe('creating and editing', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('Thursday, July 15, 2027');
     expect(auth.audit.at(-1)).toMatchObject({ adminId: 1, action: 'party.create' });
+  });
+
+  test('a starting point sets the food and leads to the next page', async () => {
+    const dinner = (await get('/new?from=dinner')).body;
+    expect(dinner).toContain('name="startFrom" value="dinner"');
+    expect(dinner).not.toMatch(/name="offerMaybe"[^>]* checked/);
+    expect((await get('/new')).body).toMatch(/name="offerMaybe"[^>]* checked/);
+
+    const response = await post('', { ...form, title: 'From dinner', startFrom: 'dinner' });
+    expect(response.headers.location).toBe('/admin/parties/from-dinner/food');
+    expect(auth.audit.at(-1)?.details).toMatchObject({ startFrom: 'dinner' });
+    const party = await findParty(pool, 'from-dinner');
+    expect(party).toMatchObject({ servingStyle: 'plated', offerMaybe: false });
+    const fields = await listFields(pool, party?.id ?? 0);
+    expect(fields.map(({ label }) => label).slice(0, 3)).toEqual(['Starter', 'Main', 'Dessert']);
+    // Nothing unfinished reaches guests.
+    expect((await get('/from-dinner/preview')).body).not.toContain('Starter');
+
+    await post('', { ...form, title: 'From potluck', startFrom: 'potluck' });
+    const potluck = await findParty(pool, 'from-potluck');
+    expect(potluck).toMatchObject({ servingStyle: 'potluck', showPotluck: true });
+    expect((await listFields(pool, potluck?.id ?? 0))[0]).toMatchObject({
+      purpose: 'potluck',
+      isHidden: false,
+    });
+
+    const birthday = await post('', { ...form, title: 'From birthday', startFrom: 'birthday' });
+    const next = String(birthday.headers.location).slice('/admin/parties'.length);
+    expect((await get(next)).body).toContain('Suggested for this kind of party');
+  });
+
+  test('a mistake keeps the starting point, and an unknown one is refused', async () => {
+    const mistake = await post('', { ...form, title: '', startFrom: 'potluck' });
+    expect(mistake.statusCode).toBe(422);
+    expect(mistake.body).toContain('name="startFrom" value="potluck"');
+    expect((await post('', { ...form, startFrom: 'rave' })).statusCode).toBe(400);
   });
 
   test('a rejected form keeps what was typed and points at the problem', async () => {

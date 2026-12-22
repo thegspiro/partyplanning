@@ -63,7 +63,7 @@ export function inviteService(
 
   return {
     /** Gives each contact their own invite. Returns how many were not invited before. */
-    inviteEach: (adminId: number, party: PartyRef, contactIds: readonly number[]) =>
+    inviteEach: (adminId: number, party: PartyRef, contactIds: readonly number[], tier: number) =>
       change(party, async (connection) => {
         const invited = await repository.invitedContactIds(connection, party.id);
         const chosen = await repository.invitableContactIds(connection, contactIds);
@@ -72,8 +72,9 @@ export function inviteService(
           const id = await repository.insertInvite(connection, party.id, links.create(), {
             contactIds: [contactId],
             householdName: null,
+            tier,
           });
-          await audit(connection, adminId, party, 'invite.create', id);
+          await audit(connection, adminId, party, 'invite.create', id, { tier });
         }
         return added.length;
       }),
@@ -84,6 +85,7 @@ export function inviteService(
       party: PartyRef,
       contactIds: readonly number[],
       householdName: string | null,
+      tier: number,
     ) =>
       change(party, async (connection) => {
         const invited = await repository.invitedContactIds(connection, party.id);
@@ -100,8 +102,12 @@ export function inviteService(
         const id = await repository.insertInvite(connection, party.id, links.create(), {
           contactIds: chosen,
           householdName,
+          tier,
         });
-        await audit(connection, adminId, party, 'invite.create', id, { people: chosen.length });
+        await audit(connection, adminId, party, 'invite.create', id, {
+          people: chosen.length,
+          tier,
+        });
       }),
 
     /** Turns several invites into one household. The oldest keeps its link. */
@@ -116,6 +122,7 @@ export function inviteService(
         if (target === undefined || others.length === 0) {
           throw new RequestError(422, 'Choose at least two invites to combine.');
         }
+        const held = new Set<boolean>();
         for (const id of [target, ...others]) {
           const invite = await lock(connection, party, id);
           if (invite.revokedAt !== null) {
@@ -125,6 +132,13 @@ export function inviteService(
             );
           }
           await refuseIfReplied(connection, invite);
+          held.add(repository.isHeld(invite));
+        }
+        if (held.size > 1) {
+          throw new RequestError(
+            409,
+            'An invite that is waiting to be released cannot be combined with one that is not. Release it first.',
+          );
         }
         await repository.mergeInvites(connection, { id: target, householdName }, others);
         await audit(connection, adminId, party, 'invite.group', target, { merged: others });
@@ -146,6 +160,8 @@ export function inviteService(
           await repository.insertInvite(connection, party.id, links.create(), {
             contactIds: [contactId],
             householdName: null,
+            tier: invite.tier,
+            releasedAt: invite.releasedAt,
           });
         }
         await audit(connection, adminId, party, 'invite.split', inviteId);
@@ -164,6 +180,32 @@ export function inviteService(
           householdName: kind === 'household' ? settings.householdName : null,
         });
         await audit(connection, adminId, party, 'invite.update', inviteId);
+      }),
+
+    /** Makes the links of second-tier invites work. Returns how many were waiting. */
+    release: (adminId: number, party: PartyRef, inviteIds: readonly number[]) =>
+      change(party, async (connection) => {
+        let released = 0;
+        for (const id of new Set(inviteIds)) {
+          const invite = await lock(connection, party, id);
+          if (invite.revokedAt !== null || !repository.isHeld(invite)) continue;
+          await repository.releaseInvite(connection, id);
+          await audit(connection, adminId, party, 'invite.release', id);
+          released += 1;
+        }
+        return released;
+      }),
+
+    /** Holds an invite back as second tier. Refused once someone has replied. */
+    hold: (adminId: number, party: PartyRef, inviteId: number) =>
+      change(party, async (connection) => {
+        const invite = await lock(connection, party, inviteId);
+        if (repository.isHeld(invite)) return;
+        if (await findRsvp(connection, inviteId)) {
+          throw new RequestError(409, 'This guest already replied, so the invite stays released.');
+        }
+        await repository.holdInvite(connection, inviteId);
+        await audit(connection, adminId, party, 'invite.hold', inviteId);
       }),
 
     revoke: (adminId: number, party: PartyRef, inviteId: number) =>

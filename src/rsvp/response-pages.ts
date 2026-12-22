@@ -2,7 +2,7 @@ import { stringify } from 'csv-stringify/sync';
 import type { Pool } from 'mysql2/promise';
 import type { AdminPages } from '../admin/area.ts';
 import { escapeFormula } from '../contacts/csv.ts';
-import { inviteName, listInvites, type Invite } from '../invites/repository.ts';
+import { inviteName, isHeld, listInvites, type Invite } from '../invites/repository.ts';
 import { requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { courseTotals } from './courses.ts';
@@ -26,7 +26,9 @@ const REPLY_NAMES: Record<RsvpResponse, string> = { yes: 'Yes', no: 'No', maybe:
 /** The answers of a party's guests, on a page and as a CSV file. */
 export function responsePages(pool: Pool): AdminPages {
   async function load(party: Party) {
-    const invites = (await listInvites(pool, party.id)).filter(({ revokedAt }) => !revokedAt);
+    const invites = (await listInvites(pool, party.id)).filter(
+      (invite) => !invite.revokedAt && !isHeld(invite),
+    );
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const replies = invites.flatMap((invite): Reply[] => {
       const rsvp = rsvps.get(invite.id);

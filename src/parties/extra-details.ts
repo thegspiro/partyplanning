@@ -5,7 +5,7 @@ type Database = Pool | Connection;
 
 /** Every optional detail, in the order guests see them. Keep in step with migration 0102. */
 export const EXTRA_DETAILS = [
-  { kind: 'dress_code', title: 'Dress code', hint: 'For example "Garden party casual".' },
+  { kind: 'dress_code', title: 'Dress code', hint: 'For example “Garden party casual”.' },
   { kind: 'schedule', title: 'Schedule', hint: 'One line for each time works well.' },
   { kind: 'parking', title: 'Parking', hint: null },
   { kind: 'hotels', title: 'Where to stay', hint: 'Hotels nearby, with links.' },
@@ -14,7 +14,7 @@ export const EXTRA_DETAILS = [
     title: 'Kids',
     hint: 'Whether children are welcome, and what there is for them.',
   },
-  { kind: 'gift_registry', title: 'Gifts', hint: 'A registry link, or "No gifts, please".' },
+  { kind: 'gift_registry', title: 'Gifts', hint: 'A registry link, or “No gifts, please”.' },
   { kind: 'rain_plan', title: 'If it rains', hint: null },
   { kind: 'host_contact', title: 'Contact the host', hint: 'A phone number or email address.' },
 ] as const;

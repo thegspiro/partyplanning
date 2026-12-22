@@ -25,6 +25,9 @@ export interface Invite {
   status: 'not_sent' | 'sent' | 'opened' | 'responded';
   createdAt: Date;
   revokedAt: Date | null;
+  tier: number;
+  /** When a second-tier invite was let through. */
+  releasedAt: Date | null;
   /** The primary member first. */
   members: InviteMember[];
 }
@@ -32,6 +35,11 @@ export interface Invite {
 /** What to call the people an invite is for. */
 export function inviteName({ householdName, members }: Invite): string {
   return householdName ?? new Intl.ListFormat('en-US').format(members.map(({ name }) => name));
+}
+
+/** A second-tier invite that is not released yet. Its link must not work. */
+export function isHeld({ tier, releasedAt }: Pick<Invite, 'tier' | 'releasedAt'>): boolean {
+  return tier > 1 && releasedAt === null;
 }
 
 async function loadInvites(
@@ -44,7 +52,7 @@ async function loadInvites(
     `SELECT i.id, i.party_id AS partyId, i.kind, i.household_name AS householdName,
             i.token_enc AS sealedToken, i.plus_ones_override AS plusOnesOverride,
             i.personal_message AS personalMessage, i.status, i.created_at AS createdAt,
-            i.revoked_at AS revokedAt
+            i.revoked_at AS revokedAt, i.tier, i.released_at AS releasedAt
        FROM invites i WHERE ${where} ORDER BY i.id ${lock}`,
     values,
   );
@@ -145,17 +153,30 @@ export async function insertInvite(
   connection: Connection,
   partyId: number,
   token: SealedToken,
-  { contactIds, householdName }: { contactIds: readonly number[]; householdName: string | null },
+  {
+    contactIds,
+    householdName,
+    tier,
+    releasedAt = null,
+  }: {
+    contactIds: readonly number[];
+    householdName: string | null;
+    tier: number;
+    releasedAt?: Date | null;
+  },
 ): Promise<number> {
   const [result] = await connection.execute<ResultSetHeader>(
-    `INSERT INTO invites (party_id, kind, household_name, token_hash, token_enc, created_at)
-     VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
+    `INSERT INTO invites
+       (party_id, kind, household_name, token_hash, token_enc, tier, released_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
     [
       partyId,
       contactIds.length > 1 ? 'household' : 'individual',
       householdName,
       token.hash,
       token.sealed,
+      tier,
+      releasedAt,
     ],
   );
   for (const [index, contactId] of contactIds.entries()) {
@@ -177,6 +198,16 @@ export async function updateInvite(
       WHERE id = ?`,
     [settings.householdName, settings.plusOnesOverride, settings.personalMessage, id],
   );
+}
+
+/** Makes the link of a held invite work. */
+export async function releaseInvite(database: Database, id: number): Promise<void> {
+  await database.execute('UPDATE invites SET released_at = UTC_TIMESTAMP(3) WHERE id = ?', [id]);
+}
+
+/** Puts an invite in the second tier, so its link stops working until it is released. */
+export async function holdInvite(database: Database, id: number): Promise<void> {
+  await database.execute('UPDATE invites SET tier = 2, released_at = NULL WHERE id = ?', [id]);
 }
 
 /** Returns false if the invite was already revoked. */

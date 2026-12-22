@@ -1,7 +1,9 @@
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { inTransaction } from '../db/transaction.ts';
+import { placesFor, placesText } from '../invites/headcount.ts';
 import {
   inviteName,
+  isHeld,
   lockGuestList,
   lockInvite,
   markResponded,
@@ -27,6 +29,7 @@ import {
 import {
   addHistory,
   findRsvp,
+  listRsvps,
   listFields,
   saveRsvp,
   type Rsvp,
@@ -60,7 +63,8 @@ export type RsvpAuthor =
     };
 
 export type SubmitResult =
-  | { outcome: 'saved' }
+  /** overBy is how many people more than the maximum are now coming, for admins. */
+  | { outcome: 'saved'; overBy: number }
   | { outcome: 'closed'; reason: ClosedReason }
   /** The invite or party was taken away while the form was open. */
   | { outcome: 'gone' }
@@ -84,6 +88,7 @@ export function submitRsvp(
     const invite = await lockInvite(connection, partyId, id);
     const party = await findPartyById(connection, partyId);
     if (!invite || !party || invite.revokedAt !== null) return { outcome: 'gone' };
+    if (isHeld(invite)) return { outcome: 'gone' };
     if (byGuest && party.status !== 'active') return { outcome: 'gone' };
 
     const fields = await listFields(connection, partyId);
@@ -97,6 +102,17 @@ export function submitRsvp(
     }
     const parsed = parseRsvpForm(spec, submitted, previous);
     if (!parsed.ok) return { outcome: 'invalid', errors: parsed.errors };
+
+    // The lock on the party makes replies take turns, so two cannot take the last place.
+    let overBy = 0;
+    const places = placesFor(party, await listRsvps(connection, partyId), id);
+    if (places !== null && parsed.content.response === 'yes') {
+      const coming = parsed.content.attendees.filter(({ attending }) => attending).length;
+      overBy = Math.max(coming - places, 0);
+      if (byGuest && overBy > 0) {
+        return { outcome: 'invalid', errors: { response: placesText(places) } };
+      }
+    }
 
     const rsvpId = await saveRsvp(connection, id, previous, parsed.content);
     await addHistory(
@@ -112,7 +128,7 @@ export function submitRsvp(
     } else {
       await author.audit(connection);
     }
-    return { outcome: 'saved' };
+    return { outcome: 'saved', overBy };
   });
 }
 

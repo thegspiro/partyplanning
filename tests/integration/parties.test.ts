@@ -44,6 +44,7 @@ const details: PartyDetails = {
   maybeLabel: null,
   noLabel: 'Sadly decline',
   allowRsvpEdits: false,
+  maxHeadcount: 40,
   defaultPlusOnes: 2,
   plusOneNames: 'required',
   guestListVisibility: 'count_only',

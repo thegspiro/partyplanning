@@ -92,6 +92,13 @@ a {
   text-align: center;
 }
 
+.extra ul,
+.extra ol {
+  display: inline-block;
+  margin: 0;
+  text-align: left;
+}
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

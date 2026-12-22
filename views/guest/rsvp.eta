@@ -15,6 +15,9 @@
 <% if (it.deadline) { %>
 <p>Please reply by <strong><%= it.deadline %></strong>.</p>
 <% } %>
+<% if (it.places) { %>
+<p class="notice"><%= it.places %></p>
+<% } %>
 <form class="rsvp-form" method="post" action="<%= it.path %>/rsvp">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
 <%~ include('/rsvp/form', it) %>

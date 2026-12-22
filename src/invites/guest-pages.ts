@@ -18,10 +18,12 @@ import { findRsvp, listFields, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
 import { csrfToken, csrfTokenMatches, randomToken } from '../security/tokens.ts';
 import { guestList, potluckDishes } from './guest-list.ts';
+import { placesFor, placesText } from './headcount.ts';
 import { qrSvg } from './qr.ts';
 import {
   findInviteByToken,
   inviteName,
+  isHeld,
   listInvites,
   recordEvent,
   type Invite,
@@ -84,7 +86,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       unknownLinkLimit.use(ip);
       throw new NoInviteError();
     }
-    if (party.status === 'draft') throw new NoInviteError();
+    if (party.status === 'draft' || isHeld(invite)) throw new NoInviteError();
     return party.status === 'ended' ? null : { invite, party, path: `/i/${token}` };
   }
 
@@ -153,6 +155,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     const rsvp = await findRsvp(pool, invite.id);
     const fields = await listFields(pool, party.id);
     const spec = rsvpFormSpec(party, invite, fields);
+    const places = placesFor(party, await listRsvps(pool, party.id), invite.id);
+    const people = spec.members.length + spec.plusOnes;
     const saved = rsvp ? rsvpFormValues(spec, rsvp) : {};
     return html(
       reply,
@@ -165,6 +169,8 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         replyLabels: replyLabels(party),
         saved: rsvp && readableRsvp(invite, spec.fields, rsvp),
         deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
+        // Only worth saying when it limits this guest.
+        places: places !== null && places < people ? placesText(places) : null,
         ...rsvpFormView(spec, {
           version: rsvp?.version ?? 0,
           values: submitted?.values ?? saved,

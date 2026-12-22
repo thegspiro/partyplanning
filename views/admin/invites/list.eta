@@ -22,6 +22,20 @@
 <% if (it.invites.length === 0) { %>
 <p>Nobody is invited yet.</p>
 <% } else { %>
+<% const { headcount } = it; %>
+<dl class="totals">
+  <div><dt>People coming</dt><dd><%= headcount.coming %></dd></div>
+<% if (headcount.placesLeft !== null) { %>
+  <div><dt>Places left of <%= it.party.maxHeadcount %></dt><dd><%= headcount.placesLeft %></dd></div>
+<% } %>
+  <div><dt>Invites without a reply</dt><dd><%= headcount.waitingInvites %></dd></div>
+<% if (headcount.heldInvites > 0) { %>
+  <div><dt>Second tier, not released</dt><dd><%= headcount.heldInvites %></dd></div>
+<% } %>
+</dl>
+<% if (headcount.overBy > 0) { %>
+<p class="notice"><%= headcount.overBy %> more <%= headcount.overBy === 1 ? 'person is' : 'people are' %> coming than your maximum.</p>
+<% } %>
 <form method="post" action="<%= path %>/group">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <div class="table-scroll">
@@ -29,7 +43,7 @@
       <thead>
         <tr>
 <% if (open) { %>
-          <th scope="col">Combine</th>
+          <th scope="col">Select</th>
 <% } %>
           <th scope="col">Invite</th>
           <th scope="col">Status</th>
@@ -40,7 +54,7 @@
 <% for (const invite of it.invites) { %>
         <tr>
 <% if (open) { %>
-          <td><% if (!invite.reply && !invite.revokedAt) { %><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Combine <%= invite.name %>"><% } %></td>
+          <td><% if (!invite.reply && !invite.revokedAt) { %><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"><% } %></td>
 <% } %>
           <td>
             <a href="<%= path %>/<%= invite.id %>"><%= invite.name %></a>
@@ -48,13 +62,21 @@
             <span class="muted"><%= invite.members.map((member) => member.name).join(', ') %></span>
 <% } %>
           </td>
-          <td><%= invite.revokedAt ? 'Revoked' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : 'Not opened yet' %></td>
+          <td><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : 'Not opened yet' %></td>
           <td><%= invite.plusOnes %></td>
         </tr>
 <% } %>
       </tbody>
     </table>
   </div>
+<% if (open && headcount.heldInvites > 0) { %>
+  <h2>Release second-tier invites</h2>
+  <p class="hint">Releasing makes their links work. <% if (headcount.waitingInvites > 0) { %>Guests who have not replied yet could still bring up to <%= headcount.waitingPeople %> <%= headcount.waitingPeople === 1 ? 'person' : 'people' %>.<% } %></p>
+  <div class="actions">
+    <button type="submit" formaction="<%= path %>/release">Release selected</button>
+    <button class="button-secondary" type="submit" formaction="<%= path %>/release" name="all" value="1">Release all <%= headcount.heldInvites %></button>
+  </div>
+<% } %>
 <% if (open && it.invites.length > 1) { %>
   <h2>Combine invites</h2>
   <p class="hint">Tick two or more invites above to give those people one shared link and one RSVP. Only invites without a reply can be combined. The oldest keeps its link; the other links stop working.</p>

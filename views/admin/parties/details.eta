@@ -11,6 +11,9 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
 <% } else if (Object.keys(errors).length > 0) { %>
 <p class="notice notice-error" role="alert">Nothing is saved yet. Fix the marked fields and save again.</p>
 <% } %>
+<% if (it.suggested) { %>
+<p class="notice">Suggested for this kind of party: <%= it.suggested %>.</p>
+<% } %>
 <p>Fill in what you need. Guests do not see the ones you leave blank. Links and Markdown work, such as **bold**.</p>
 <form method="post" action="<%= path %>/details">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">

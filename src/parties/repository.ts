@@ -41,6 +41,7 @@ const DETAIL_COLUMNS = {
   yesLabel: 'yes_label',
   maybeLabel: 'maybe_label',
   noLabel: 'no_label',
+  maxHeadcount: 'max_headcount',
   defaultPlusOnes: 'default_plus_ones',
   plusOneNames: 'plus_one_names',
   guestListVisibility: 'guest_list_visibility',
@@ -108,14 +109,19 @@ export async function findPartyById(database: Database, id: number): Promise<Par
   return rows[0] ? toParty(rows[0]) : null;
 }
 
-/** Saves a draft with the usual RSVP questions and returns its slug. */
+/**
+ * Saves a draft with the usual RSVP questions and returns its slug. `finish` can add to it
+ * before it is returned.
+ */
 export async function createParty(
   database: Database,
   details: PartyDetails,
   adminId: number,
+  finish?: (partyId: number) => Promise<void>,
 ): Promise<string> {
   const { id, slug } = await insertParty(database, details, adminId);
   await addBuiltinFields(database, id);
+  await finish?.(id);
   return slug;
 }
 

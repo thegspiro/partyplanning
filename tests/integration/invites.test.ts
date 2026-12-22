@@ -86,6 +86,7 @@ const details: PartyDetails = {
   maybeLabel: null,
   noLabel: null,
   allowRsvpEdits: true,
+  maxHeadcount: null,
   defaultPlusOnes: 1,
   plusOneNames: 'optional',
   guestListVisibility: 'hidden',
@@ -784,6 +785,146 @@ describe('food', () => {
     const response = await addCourse(target, '', 'Keep me');
     expect(response.statusCode).toBe(422);
     expect(response.body).toContain('Keep me');
+  });
+});
+
+describe('maximum headcount', () => {
+  async function pair(changes: Partial<PartyDetails>) {
+    const target = await party(changes);
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('no invites');
+    return { target, ana, ben, browser: new Browser(app, ORIGIN) };
+  }
+
+  test('refuses a yes past the maximum, and frees places again', async () => {
+    const { target, ana, ben, browser } = await pair({ maxHeadcount: 2 });
+    await reply(browser, pathOf(ana), { response: 'yes' });
+    expect((await browser.get(`${pathOf(ben)}/rsvp`)).body).toContain('Only 1 place is left');
+
+    const tooMany = await reply(browser, pathOf(ben), { response: 'yes', coming_g1: 'on' });
+    expect(tooMany.statusCode).toBe(422);
+    expect(tooMany.body).toContain('Only 1 place is left for you.');
+    expect(await findRsvp(pool, ben.id)).toBeNull();
+    await reply(browser, pathOf(ana), { response: 'yes', coming_g1: 'on' });
+
+    expect((await reply(browser, pathOf(ben), { response: 'yes' })).body).toContain(
+      'party is full',
+    );
+    expect((await reply(browser, pathOf(ben), { response: 'maybe' })).statusCode).toBe(303);
+    await reply(browser, pathOf(ana), { response: 'no' });
+    expect((await reply(browser, pathOf(ben), { response: 'yes' })).statusCode).toBe(303);
+    expect((await admin(`${target.slug}/guests`)).body).toMatch(/Places left of 2<\/dt><dd>1</);
+  });
+
+  test('two guests cannot both take the last place', async () => {
+    const { target, ana, ben } = await pair({ maxHeadcount: 1 });
+    const statuses = await Promise.all(
+      [ana, ben].map(async (guest) => {
+        const browser = new Browser(app, ORIGIN);
+        return (await reply(browser, pathOf(guest), { response: 'yes' })).statusCode;
+      }),
+    );
+    expect(statuses.sort()).toEqual([303, 422]);
+    expect((await admin(`${target.slug}/guests`)).body).toMatch(/People coming<\/dt><dd>1</);
+  });
+
+  test('a lowered maximum takes nobody’s place, and stops them adding more', async () => {
+    const { target, ana, browser } = await pair({ maxHeadcount: 5, defaultPlusOnes: 2 });
+    await reply(browser, pathOf(ana), { response: 'yes', coming_g1: 'on' });
+    await change(target, { maxHeadcount: 1 });
+    const same = { response: 'yes', coming_g1: 'on' };
+    const more = await reply(browser, pathOf(ana), { ...same, coming_g2: 'on' });
+    expect(more.statusCode).toBe(422);
+    const saved = await reply(browser, pathOf(ana), { ...same, message: 'Still coming' });
+    expect(saved.statusCode).toBe(303);
+  });
+
+  test('an admin can go over, with a warning', async () => {
+    const { target, ana, ben, browser } = await pair({ maxHeadcount: 1 });
+    await reply(browser, pathOf(ana), { response: 'yes' });
+    const path = `${target.slug}/guests/${ben.id}/rsvp`;
+    const form = hidden((await admin(path)).body);
+    const saved = await post(path, [...Object.entries(form), ['response', 'yes']]);
+    expect(saved.headers.location).toContain('done=over');
+    expect((await admin(`${target.slug}/guests`)).body).toContain('1 more person is coming');
+  });
+});
+
+describe('second-tier invites', () => {
+  async function held(target: Party, names: string[]): Promise<Invite[]> {
+    const ids = await Promise.all(names.map((name) => contact(name)));
+    const response = await post(`${target.slug}/guests`, [
+      ...ids.map((id): [string, string] => ['contact_ids', String(id)]),
+      ['mode', 'each'],
+      ['tier', '2'],
+    ]);
+    expect(response.headers.location).toContain('done=held');
+    return (await listInvites(pool, target.id)).filter(({ tier }) => tier === 2);
+  }
+
+  test('do not work or count anywhere until released', async () => {
+    const target = await party();
+    const [ana, ben] = await held(target, ['Ana', 'Ben']);
+    if (!ana || !ben) throw new Error('no invites');
+    const browser = new Browser(app, ORIGIN);
+    for (const page of ['', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
+      expect((await browser.get(`${pathOf(ana)}${page}`)).statusCode).toBe(404);
+    }
+    for (const page of ['responses', 'tracking', 'guests/qr-sheet']) {
+      expect((await admin(`${target.slug}/${page}`)).body).not.toContain('Ana');
+    }
+    expect((await admin(`${target.slug}/guests`)).body).toContain('Second tier, not released');
+
+    const chosen = await post(`${target.slug}/guests/release`, [['invite_ids', String(ana.id)]]);
+    expect(chosen.statusCode).toBe(303);
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'invite.release', entityId: ana.id });
+    expect((await reply(browser, pathOf(ana), { response: 'yes' })).statusCode).toBe(303);
+    expect((await browser.get(`${pathOf(ben)}/party`)).statusCode).toBe(404);
+
+    await post(`${target.slug}/guests/release`, [['all', '1']]);
+    expect((await browser.get(`${pathOf(ben)}/party`)).statusCode).toBe(200);
+    expect((await post(`${target.slug}/guests/release`, [['all', '1']])).statusCode).toBe(422);
+  });
+
+  test('an invite can be held back until its guest replies', async () => {
+    const target = await party();
+    const ana = first(await invite(target, [await contact('Ana')]));
+    const browser = new Browser(app, ORIGIN);
+    const opened = hidden((await browser.get(`${pathOf(ana)}/rsvp`)).body);
+    await post(`${target.slug}/guests/${ana.id}/hold`);
+    const late = await browser.submit(`${pathOf(ana)}/rsvp`, { ...opened, response: 'yes' });
+    expect(late.statusCode).toBe(404);
+    expect((await post(`${target.slug}/guests/${ana.id}/rsvp`)).statusCode).toBe(409);
+
+    await post(`${target.slug}/guests/${ana.id}/release`);
+    await reply(browser, pathOf(ana), { response: 'no' });
+    expect((await post(`${target.slug}/guests/${ana.id}/hold`)).statusCode).toBe(409);
+  });
+
+  test('stay held when split, and do not combine with released ones', async () => {
+    const target = await party();
+    const [ana, ben] = await held(target, ['Ana', 'Ben']);
+    const cy = first(
+      (await invite(target, [await contact('Cy')])).filter(({ tier }) => tier === 1),
+    );
+    if (!ana || !ben) throw new Error('no invites');
+    const group = (...ids: number[]) =>
+      post(`${target.slug}/guests/group`, [
+        ...ids.map((id): [string, string] => ['invite_ids', String(id)]),
+        ['household_name', ''],
+      ]);
+    expect((await group(ana.id, cy.id)).statusCode).toBe(409);
+    expect((await group(ana.id, ben.id)).statusCode).toBe(303);
+    await post(`${target.slug}/guests/${ana.id}/split`);
+    const tiers = (await listInvites(pool, target.id)).map(({ tier, releasedAt }) => [
+      tier,
+      releasedAt,
+    ]);
+    expect(tiers.sort()).toEqual([
+      [1, null],
+      [2, null],
+      [2, null],
+    ]);
   });
 });
 

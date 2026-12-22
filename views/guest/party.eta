@@ -80,7 +80,7 @@
 </section>
 <% } %>
 <% for (const { kind, title, html } of it.extras) { %>
-<section class="description" aria-labelledby="<%= kind %>">
+<section class="extra" aria-labelledby="<%= kind %>">
   <h2 id="<%= kind %>"><%= title %></h2>
   <%~ html %>
 </section>

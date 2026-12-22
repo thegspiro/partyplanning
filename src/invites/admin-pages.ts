@@ -14,12 +14,14 @@ import { rsvpFormView } from '../rsvp/form-view.ts';
 import { rsvpFormValues, type FormValues } from '../rsvp/form.ts';
 import { findRsvp, listFields, listHistory, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
+import { headcount } from './headcount.ts';
 import { qrPng, qrSvg } from './qr.ts';
 import {
   countOpens,
   findInvite,
   invitedContactIds,
   inviteName,
+  isHeld,
   listEvents,
   listInvites,
   type Invite,
@@ -40,6 +42,11 @@ const addForm = z.strictObject({
   contact_ids: idList,
   mode: z.enum(['each', 'together'], { error: 'Choose how to invite them.' }),
   household_name: optionalText(200, cleanLine),
+  tier: z.enum(['1', '2'], { error: 'Choose when to invite them.' }).default('1').transform(Number),
+});
+const releaseForm = z.object({
+  invite_ids: idList,
+  all: z.literal('1').optional(),
 });
 const groupForm = z.strictObject({
   invite_ids: idList,
@@ -68,6 +75,10 @@ const NOTICES = {
   revoked: 'Invite revoked. Its link no longer works.',
   link: 'This invite has a new link. The old one no longer works.',
   rsvp: 'RSVP saved.',
+  over: 'RSVP saved. More people are now coming than the maximum headcount.',
+  held: 'Invites added to the second tier. Their links work once you release them.',
+  released: 'Released. Their links work now, so you can send them.',
+  hold: 'Moved to the second tier. The link does not work until you release it.',
 } as const;
 type Notice = keyof typeof NOTICES;
 const noticeQuery = z.object({
@@ -147,6 +158,7 @@ function registerRoutes(
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const invites = await listInvites(pool, party.id);
     return reply.adminView('admin/invites/list', {
+      headcount: headcount(party, invites, [...rsvps.values()]),
       title: 'Guests',
       party,
       notice: notice(request),
@@ -156,6 +168,7 @@ function registerRoutes(
         return {
           ...invite,
           name: inviteName(invite),
+          held: isHeld(invite),
           reply: rsvp ? replyText(rsvp) : null,
           plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
         };
@@ -216,10 +229,11 @@ function registerRoutes(
         values: request.body as FormValues,
       });
     }
-    let done: Notice = 'added';
+    const { tier } = form.data;
+    let done: Notice = tier > 1 ? 'held' : 'added';
     if (form.data.mode === 'together') {
-      await service.inviteTogether(adminId, party, contactIds, form.data.household_name);
-    } else if ((await service.inviteEach(adminId, party, contactIds)) === 0) {
+      await service.inviteTogether(adminId, party, contactIds, form.data.household_name, tier);
+    } else if ((await service.inviteEach(adminId, party, contactIds, tier)) === 0) {
       done = 'none';
     }
     return reply.redirect(`${guestsPath(party)}?done=${done}`, 303);
@@ -236,11 +250,27 @@ function registerRoutes(
     return reply.redirect(`${guestsPath(party)}/${id}?done=grouped`, 303);
   });
 
+  app.post<PartyRoute>('/:slug/guests/release', async (request, reply) => {
+    const party = await requireOpenParty(pool, request.params.slug);
+    const form = parseForm(releaseForm, request.body);
+    const chosen = form.success ? form.data.invite_ids : [];
+    const ids =
+      form.success && form.data.all
+        ? (await listInvites(pool, party.id)).filter(isHeld).map(({ id }) => id)
+        : chosen;
+    if ((await service.release(currentAdmin(request).id, party, ids)) === 0) {
+      const problem = 'Tick at least one second-tier invite to release.';
+      return guestsPage(request, reply.code(422), party, problem);
+    }
+    return reply.redirect(`${guestsPath(party)}?done=released`, 303);
+  });
+
   app.get<PartyRoute>('/:slug/guests/qr-sheet', async (request, reply) => {
     const party = await requireParty(pool, request.params.slug);
     const cards = [];
     for (const invite of await listInvites(pool, party.id)) {
-      const url = invite.revokedAt === null ? linkOf(request, invite) : null;
+      const usable = invite.revokedAt === null && !isHeld(invite);
+      const url = usable ? linkOf(request, invite) : null;
       if (url === null) continue;
       const image = `data:image/svg+xml,${encodeURIComponent(await qrSvg(url))}`;
       cards.push({ name: inviteName(invite), url, image });
@@ -274,12 +304,14 @@ function registerRoutes(
           text: `RSVP entered by ${adminName ?? 'an admin'}`,
         })),
       { at: invite.createdAt, text: 'Invite created' },
+      ...(invite.releasedAt ? [{ at: invite.releasedAt, text: 'Invite released' }] : []),
       ...(invite.revokedAt ? [{ at: invite.revokedAt, text: 'Invite revoked' }] : []),
     ].sort((a, b) => b.at.getTime() - a.at.getTime());
     return reply.adminView('admin/invites/show', {
       title: inviteName(invite),
       party,
       invite,
+      held: isHeld(invite),
       url: invite.revokedAt === null ? linkOf(request, invite) : null,
       notice: notice(request),
       values: submitted?.values ?? {
@@ -325,6 +357,12 @@ function registerRoutes(
     ['revoke', service.revoke, 'revoked'],
     ['new-link', service.newLink, 'link'],
     ['split', service.split, 'split'],
+    ['hold', service.hold, 'hold'],
+    [
+      'release',
+      (adminId: number, party: Party, id: number) => service.release(adminId, party, [id]),
+      'released',
+    ],
   ] as const) {
     app.post<InviteRoute>(`/:slug/guests/:id/${path}`, async (request, reply) => {
       const party = await requireOpenParty(pool, request.params.slug);
@@ -394,7 +432,10 @@ function registerRoutes(
     });
     switch (result.outcome) {
       case 'saved':
-        return reply.redirect(`${guestsPath(party)}/${invite.id}?done=rsvp`, 303);
+        return reply.redirect(
+          `${guestsPath(party)}/${invite.id}?done=${result.overBy > 0 ? 'over' : 'rsvp'}`,
+          303,
+        );
       case 'invalid':
         return rsvpPage(reply.code(422), party, invite, { values, errors: result.errors });
       case 'changed':
@@ -405,13 +446,18 @@ function registerRoutes(
         });
       case 'closed':
       case 'gone':
-        throw new RequestError(409, 'This invite is revoked. Give it a new link first.');
+        throw new RequestError(
+          409,
+          'This invite is revoked or not released yet, so nobody can reply to it.',
+        );
     }
   });
 
   app.get<PartyRoute>('/:slug/tracking', async (request, reply) => {
     const party = await requireParty(pool, request.params.slug);
-    const invites = (await listInvites(pool, party.id)).filter(({ revokedAt }) => !revokedAt);
+    const invites = (await listInvites(pool, party.id)).filter(
+      (invite) => !invite.revokedAt && !isHeld(invite),
+    );
     const opens = await countOpens(pool, party.id);
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const when = (at: Date | undefined) => (at ? momentText(at, party.timezone) : null);

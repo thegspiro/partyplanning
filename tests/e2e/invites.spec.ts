@@ -4,6 +4,7 @@ import { addPasskeyDevice, expectUsable, signIn } from './helpers.ts';
 /** Fills in the party form with a party in the far future and turns it on. */
 async function createParty(page: Page) {
   await page.goto('/admin/parties/new');
+  await expectUsable(page);
   await page.getByLabel('Title').fill('Midsummer dinner');
   await page.getByLabel('Starts').fill('2099-06-21T18:30');
   await page.getByLabel('Venue').fill('Our garden');
@@ -11,6 +12,7 @@ async function createParty(page: Page) {
   await page.getByLabel('Show the address and map link only').check();
   await page.getByLabel('Message to guests').fill('Bring a **blanket**.');
   await page.getByLabel('Plus-ones per invite').fill('2');
+  await page.getByLabel('Maximum headcount').fill('2');
   await page.getByLabel('What guests see').selectOption('opted_in_names');
   await page.getByRole('button', { name: 'Create party' }).click();
   await page.getByRole('button', { name: 'Turn on' }).click();
@@ -64,8 +66,13 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await page.getByLabel('Ben').check();
   await page.getByLabel('One invite for all of them').check();
   await page.getByLabel('Household name').fill('Ana and Ben');
+  await page.getByLabel('Second tier').check();
   await page.getByRole('button', { name: 'Add invites' }).click();
-  await expect(page.getByRole('status')).toContainText('Invites added');
+  await expect(page.getByRole('status')).toContainText('Invites added to the second tier');
+  await expectUsable(page);
+  await page.getByLabel('Select Ana and Ben').check();
+  await page.getByRole('button', { name: 'Release selected' }).click();
+  await expect(page.getByRole('status')).toContainText('Released');
   await expectUsable(page);
   await page.getByRole('link', { name: 'Ana and Ben' }).click();
   await expectUsable(page);
@@ -80,6 +87,7 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await expectUsable(guest);
   await guest.getByRole('link', { name: 'Reply now' }).click();
 
+  await expect(guest.getByText('Only 2 places are left for you.')).toBeVisible();
   // Only what applies is on the page.
   await expect(guest.getByLabel('Main course').first()).toBeHidden();
   await guest.getByLabel('Yes', { exact: true }).check();

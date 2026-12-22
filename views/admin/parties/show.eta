@@ -51,6 +51,8 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
   <dd><%= party.allowRsvpEdits ? 'Allowed' : 'Not allowed' %></dd>
   <dt>Replies</dt>
   <dd><%= it.replies.join(', ') %></dd>
+  <dt>Maximum headcount</dt>
+  <dd><%= party.maxHeadcount ?? 'None' %></dd>
   <dt>Plus-ones</dt>
   <dd><%= party.defaultPlusOnes %> per invite, <%= plusOneNames[party.plusOneNames] %></dd>
   <dt>Guest list</dt>

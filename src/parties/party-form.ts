@@ -4,6 +4,7 @@ import { isTimeZone, localToUtc, utcToLocal } from '../party-time.ts';
 import { GUEST_LIST_VISIBILITIES, PLUS_ONE_NAMES, type PartyDetails } from './party.ts';
 
 export const MAX_PLUS_ONES = 20;
+export const MAX_HEADCOUNT = 10_000;
 
 /** Field name to message. `form` holds problems that belong to no single field. */
 export type FormErrors = Record<string, string>;
@@ -54,6 +55,16 @@ const schema = z.strictObject({
   yesLabel: optionalLine(60),
   maybeLabel: optionalLine(60),
   noLabel: optionalLine(60),
+  maxHeadcount: z
+    .string(singleValue)
+    .trim()
+    .regex(/^\d{0,5}$/, 'Enter a whole number')
+    .default('')
+    .transform((value) => (value === '' ? null : Number(value)))
+    .refine(
+      (value) => value === null || (value >= 1 && value <= MAX_HEADCOUNT),
+      `Enter a number from 1 to ${MAX_HEADCOUNT.toLocaleString('en-US')}`,
+    ),
   defaultPlusOnes: z
     .string({ error: 'Enter a number' })
     .regex(/^\d{1,3}$/, 'Enter a whole number')
@@ -125,6 +136,7 @@ export function partyFormValues(details: PartyDetails): Record<string, string> {
     yesLabel: details.yesLabel ?? '',
     maybeLabel: details.maybeLabel ?? '',
     noLabel: details.noLabel ?? '',
+    maxHeadcount: details.maxHeadcount === null ? '' : String(details.maxHeadcount),
     defaultPlusOnes: String(details.defaultPlusOnes),
     plusOneNames: details.plusOneNames,
     guestListVisibility: details.guestListVisibility,

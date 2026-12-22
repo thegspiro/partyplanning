@@ -35,6 +35,7 @@
 <% } %>
   <div class="actions">
     <button class="button-secondary" type="submit">Invite <%= it.contacts.length === 1 ? 'this person' : 'all ' + it.contacts.length + ' people' %> listed below, one invite each</button>
+    <button class="button-secondary" type="submit" name="tier" value="2">Add them to the second tier</button>
   </div>
 </form>
 <% } %>
@@ -50,6 +51,11 @@
     <legend>How</legend>
     <label class="check"><input type="radio" name="mode" value="each"<%= it.values.mode === 'together' ? '' : ' checked' %>> One invite each</label>
     <label class="check"><input type="radio" name="mode" value="together"<%= it.values.mode === 'together' ? ' checked' : '' %>> One invite for all of them, as a household with one link and one RSVP</label>
+  </fieldset>
+  <fieldset>
+    <legend>When</legend>
+    <label class="check"><input type="radio" name="tier" value="1"<%= it.values.tier === '2' ? '' : ' checked' %>> Invite now</label>
+    <label class="check"><input type="radio" name="tier" value="2"<%= it.values.tier === '2' ? ' checked' : '' %>> Second tier: hold back until I release them</label>
   </fieldset>
   <div class="field">
     <label for="household_name">Household name (optional)</label>

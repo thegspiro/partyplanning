@@ -41,6 +41,8 @@ export interface PartyDetails {
   yesLabel: string | null;
   maybeLabel: string | null;
   noLabel: string | null;
+  /** The most people who can say yes, or null for no maximum. */
+  maxHeadcount: number | null;
   defaultPlusOnes: number;
   plusOneNames: (typeof PLUS_ONE_NAMES)[number];
   guestListVisibility: (typeof GUEST_LIST_VISIBILITIES)[number];
