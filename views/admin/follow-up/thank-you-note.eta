@@ -29,12 +29,16 @@
 <% } %>
 <% } %>
 <% for (const contact of it.withoutEmail) { %>
+<% if (contact.text === null) { %>
+<p class="notice notice-error" id="text-<%= contact.contactId %>">The note for <%= contact.name %> cannot be copied, because their personal link cannot be read. <a href="/admin/parties/<%= it.party.slug %>/guests/<%= it.id %>">Make a new link</a> first.</p>
+<% } else { %>
 <div class="field">
   <label for="text-<%= contact.contactId %>">Note to copy for <%= contact.name %></label>
   <p class="hint" id="text-<%= contact.contactId %>-hint">The saved note, ready to paste into a text message.</p>
   <textarea id="text-<%= contact.contactId %>" rows="6" readonly aria-describedby="text-<%= contact.contactId %>-hint">
 <%= contact.text %></textarea>
 </div>
+<% } %>
 <% } %>
 <% if (it.rsvp) { %>
 <h2>What they told you</h2>

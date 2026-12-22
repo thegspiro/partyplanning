@@ -93,7 +93,7 @@ const app = buildApp({
       responsePages(pool),
       partyEmailPages(email),
       attendancePages(pool),
-      thankYouPages(pool, email.outbox, photos),
+      thankYouPages(pool, email.outbox, links, photos),
       contactPages(pool),
       tagPages(pool),
       emailStatusPage(email),

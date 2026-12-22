@@ -75,7 +75,7 @@ async function main(): Promise<void> {
         responsePages(pool),
         partyEmailPages(emailOptions),
         attendancePages(pool),
-        thankYouPages(pool, outbox, photos),
+        thankYouPages(pool, outbox, links, photos),
         contactPages(pool),
         tagPages(pool),
         emailStatusPage(emailOptions),
