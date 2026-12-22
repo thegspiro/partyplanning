@@ -1,4 +1,4 @@
-import mysql, { type Pool } from 'mysql2/promise';
+import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createAdmin } from '../../src/admin/admins.ts';
 import { buildApp } from '../../src/app.ts';
@@ -7,8 +7,11 @@ import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
+import { listEmails } from '../../src/email/messages.ts';
+import { BODY_CONTEXT, createOutbox } from '../../src/email/outbox.ts';
 import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
 import { listAttendance } from '../../src/follow-up/attendance.ts';
+import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
 import { inviteService } from '../../src/invites/service.ts';
 import { listInvites } from '../../src/invites/repository.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
@@ -19,10 +22,8 @@ import { saveRsvp } from '../../src/rsvp/repository.ts';
 import { CSRF, fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 
-const links = inviteLinks(
-  new URL('https://party.example.com'),
-  createSecretBox(Buffer.alloc(32, 7)),
-);
+const secrets = createSecretBox(Buffer.alloc(32, 7));
+const links = inviteLinks(new URL('https://party.example.com'), secrets);
 const auth = fakeAdminAuth();
 
 let database: TestDatabase;
@@ -45,12 +46,17 @@ afterAll(async () => {
   await database.drop();
 });
 
-beforeEach(() => {
-  app = buildApp({
+function appWith(emailEnabled: boolean) {
+  const outbox = createOutbox({ secrets, enabled: emailEnabled });
+  return buildApp({
     logger: false,
     checkReadiness: () => Promise.resolve({ ready: true }),
-    admin: { auth, pages: [attendancePages(pool)] },
+    admin: { auth, pages: [attendancePages(pool), thankYouPages(pool, outbox)] },
   });
+}
+
+beforeEach(() => {
+  app = appWith(true);
   return () => app.close();
 });
 
@@ -246,5 +252,197 @@ describe('attendance', () => {
       'attendance or a thank-you note',
     );
     expect(await listInvites(pool, target.id)).toHaveLength(2);
+  });
+});
+
+describe('thank-you notes', () => {
+  const tick = (ids: number[]) => ids.map((id): [string, string] => ['invite_ids', String(id)]);
+  const emails = async (target: Party) =>
+    (await listEmails(pool, { partyId: target.id, kind: 'thank_you' })).reverse();
+
+  async function bodies(target: Party): Promise<string[]> {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      'SELECT body_enc AS body FROM email_messages WHERE party_id = ? ORDER BY id',
+      [target.id],
+    );
+    return rows.map((row) => secrets.open(row['body'] as Buffer, BODY_CONTEXT));
+  }
+
+  /** Opens the review page for some invites and returns what its Send button submits. */
+  async function review(target: Party, ids: number[]): Promise<[string, string][]> {
+    const page = await post(target, 'thank-you/review', tick(ids));
+    expect(page.statusCode).toBe(200);
+    const fingerprint = /name="review" value="([^"]+)"/.exec(page.body)?.[1] ?? '';
+    return [['review', fingerprint], ...tick(ids)];
+  }
+
+  test('go out as reviewed: one email per person, with their own note or the usual one', async () => {
+    const target = await party();
+    const [ana = 0, ben = 0] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    await service.inviteTogether(
+      TEST_ADMIN.id,
+      target,
+      [await contact('Cleo'), await contact('Dev'), await contact('Eli', false)],
+      'The Does',
+      1,
+    );
+    const household = (await listInvites(pool, target.id)).at(-1)?.id ?? 0;
+
+    await post(target, 'thank-you', [
+      ['subject', 'Thanks from {{party_title}}'],
+      ['body', 'Hello {{guest_first_name}}, thanks!'],
+    ]);
+    await post(target, `thank-you/${ana}`, [['body', 'Dear Ana, the **cake** was great.']]);
+
+    const page = await post(target, 'thank-you/review', tick([ana, household]));
+    expect(page.body).toContain('This sends 3 emails');
+    expect(page.body).toContain('Thanks from Garden party');
+    expect(page.body).toContain('the <strong>cake</strong> was great');
+    expect(page.body).toContain('Hello Dev, thanks!');
+    expect(page.body).not.toContain('Ben');
+    expect(await emails(target)).toEqual([]);
+
+    const sent = await post(target, 'thank-you/send', await review(target, [ana, household]));
+    expect(sent.headers.location).toBe(`/admin/parties/${target.slug}/thank-you?sent=3`);
+    expect((await emails(target)).map(({ inviteId, status }) => [inviteId, status])).toEqual([
+      [ana, 'queued'],
+      [household, 'queued'],
+      [household, 'queued'],
+    ]);
+    expect(await bodies(target)).toEqual([
+      'Dear Ana, the **cake** was great.',
+      'Hello {{guest_first_name}}, thanks!',
+      'Hello {{guest_first_name}}, thanks!',
+    ]);
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'thank_you.send', details: { queued: 3 } });
+    expect(ben).not.toBe(0);
+  });
+
+  test('nobody is thanked twice, even when Send is pressed twice at once', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    const form = await review(target, [ana]);
+    const responses = await Promise.all([
+      post(target, 'thank-you/send', form),
+      post(target, 'thank-you/send', form),
+    ]);
+    expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([303, 422]);
+    expect(await emails(target)).toHaveLength(1);
+    expect((await post(target, 'thank-you/review', tick([ana]))).statusCode).toBe(422);
+    expect((await post(target, `thank-you/${ana}`, [['body', 'Late change']])).statusCode).toBe(
+      409,
+    );
+  });
+
+  test('an email that failed can be sent again', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    await post(target, 'thank-you/send', await review(target, [ana]));
+    await pool.query(
+      "UPDATE email_messages SET status = 'failed', last_error = 'No such mailbox' WHERE party_id = ?",
+      [target.id],
+    );
+    expect((await get(target, 'thank-you')).body).toContain('No such mailbox');
+    await post(target, 'thank-you/send', await review(target, [ana]));
+    expect((await emails(target)).map(({ status }) => status)).toEqual(['failed', 'queued']);
+  });
+
+  test('nothing is sent when a note changed after the review', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    const form = await review(target, [ana]);
+    await post(target, `thank-you/${ana}`, [['body', 'A better note']]);
+    const response = await post(target, 'thank-you/send', form);
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toContain('Nothing was sent');
+    expect(response.body).toContain('A better note');
+    expect(await emails(target)).toEqual([]);
+  });
+
+  test('ticks who came, or who said yes until attendance is marked', async () => {
+    const target = await party();
+    const [ana = 0, ben = 0, cleo = 0] = await invite(target, [
+      await contact('Ana'),
+      await contact('Ben'),
+      await contact('Cleo', false),
+    ]);
+    for (const id of [ana, ben, cleo]) await reply(id, 'yes');
+    const ticked = async () =>
+      [...(await get(target, 'thank-you')).body.matchAll(/value="(\d+)"[^>]* checked/g)].map(
+        (match) => Number(match[1]),
+      );
+    expect(await ticked()).toEqual([ana, ben]);
+    await post(target, 'attendance', [
+      [`came_${ana}`, '0'],
+      [`came_${ben}`, '1'],
+    ]);
+    expect(await ticked()).toEqual([ben]);
+  });
+
+  test('a note shows what the guest wrote and can go back to the usual message', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    await reply(ana, 'yes');
+    await post(target, `thank-you/${ana}`, [['body', 'Just for Ana']]);
+    const page = await get(target, `thank-you/${ana}`);
+    expect(page.body).toContain('We are bringing the lemon cake');
+    expect(page.body).toContain('Just for Ana');
+    await post(target, `thank-you/${ana}/reset`);
+    expect((await get(target, `thank-you/${ana}`)).body).not.toContain('Just for Ana');
+  });
+
+  test('refuses blank messages and misspelled variables', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    const blank = await post(target, `thank-you/${ana}`, [['body', '  ']]);
+    expect(blank.statusCode).toBe(422);
+    const typo = await post(target, 'thank-you', [
+      ['subject', 'Thanks'],
+      ['body', 'Hi {{guest_frist_name}}'],
+    ]);
+    expect(typo.statusCode).toBe(422);
+    expect(typo.body).toContain('Hi {{guest_frist_name}}');
+    expect(typo.body).toContain('does not mean anything');
+  });
+
+  test('escapes what admins type', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    await post(target, `thank-you/${ana}`, [['body', '<script>alert(1)</script>']]);
+    expect((await get(target, `thank-you/${ana}`)).body).not.toContain('<script>alert');
+    const page = await post(target, 'thank-you/review', tick([ana]));
+    expect(page.body).not.toContain('<script>alert');
+  });
+
+  test('wait for the party to start, for email to be set up, and for a restored party', async () => {
+    const future = await party(new Date('2099-01-10T23:00:00Z'));
+    const [ana = 0] = await invite(future, [await contact('Ana')]);
+    expect((await get(future, 'thank-you')).body).toContain('once the party has started');
+    expect((await post(future, 'thank-you/review', tick([ana]))).statusCode).toBe(409);
+    expect((await post(future, `thank-you/${ana}`, [['body', 'Early']])).statusCode).toBe(303);
+
+    const past = await party();
+    const [ben = 0] = await invite(past, [await contact('Ben')]);
+    const form = await review(past, [ben]);
+    await app.close();
+    app = appWith(false);
+    expect((await get(past, 'thank-you')).body).toContain('Email is not set up');
+    expect((await post(past, 'thank-you/send', form)).statusCode).toBe(409);
+
+    await pool.query('UPDATE parties SET archived_at = NOW(3) WHERE id = ?', [past.id]);
+    for (const page of ['thank-you', `thank-you/${ben}`]) {
+      const response = await get(past, page);
+      expect(response.statusCode).toBe(200);
+      expect(response.body.match(/<form/g) ?? []).toHaveLength(1);
+    }
+    expect((await post(past, `thank-you/${ben}`, [['body', 'x']])).statusCode).toBe(409);
+  });
+
+  test('never reach the invites of another party', async () => {
+    const target = await party();
+    const other = await party();
+    const [ana = 0] = await invite(other, [await contact('Ana')]);
+    expect((await get(target, `thank-you/${ana}`)).statusCode).toBe(404);
+    expect((await post(target, 'thank-you/review', tick([ana]))).statusCode).toBe(422);
   });
 });

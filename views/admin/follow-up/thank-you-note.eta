@@ -14,11 +14,11 @@
 <p>Everyone on this invite with an email address was thanked, so their note can no longer change.</p>
 <% } else if (it.party.archivedAt) { %>
 <h2>Note</h2>
-<p class="note-body"><%= it.body %></p>
+<p class="note-body"><%= it.note %></p>
 <% } else { %>
 <form method="post" action="<%= path %>">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-<%~ include('/admin/field', { name: 'body', label: 'Note', value: it.body, error: it.errors.body, rows: 10, max: it.maxBody, hint: (it.personal ? 'Only this guest gets this note.' : 'This is the message for everyone. Change it here to write this guest their own note.') + ' Everyone on the invite with an email address gets their own copy.' }) %>
+<%~ include('/admin/field', { name: 'body', label: 'Note', value: it.note, error: it.errors.body, rows: 10, max: it.maxBody, hint: (it.personal ? 'Only this guest gets this note.' : 'This is the message for everyone. Change it here to write this guest their own note.') + ' Everyone on the invite with an email address gets their own copy.' }) %>
   <button type="submit">Save note</button>
 </form>
 <% if (it.personal) { %>

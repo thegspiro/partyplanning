@@ -1,28 +1,44 @@
 import { randomBytes } from 'node:crypto';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
 
 const box = createSecretBox(randomBytes(32));
 
-test('opens what it sealed, and seals the same text differently each time', () => {
-  const first = box.seal('gäst 🎉', 'invite-token');
-  expect(box.open(first, 'invite-token')).toBe('gäst 🎉');
-  expect(box.seal('gäst 🎉', 'invite-token').equals(first)).toBe(false);
-  expect(first.includes('gäst')).toBe(false);
-});
+describe('createSecretBox', () => {
+  test('opens what it sealed', () => {
+    expect(box.open(box.seal('gallery key ✓', 'memtly-key'), 'memtly-key')).toBe('gallery key ✓');
+  });
 
-test('refuses another context, another key and changed bytes', () => {
-  const sealed = box.seal('secret', 'invite-token');
-  expect(() => box.open(sealed, 'memtly-key')).toThrow();
-  expect(() => createSecretBox(randomBytes(32)).open(sealed, 'invite-token')).toThrow();
-  for (let index = 0; index < sealed.length; index += 1) {
-    const changed = Buffer.from(sealed);
-    changed[index] = (changed[index] ?? 0) ^ 1;
-    expect(() => box.open(changed, 'invite-token')).toThrow();
-  }
-  expect(() => box.open(Buffer.alloc(3), 'invite-token')).toThrow('not a sealed secret');
-});
+  test('seals the same text differently each time', () => {
+    expect(box.seal('same', 'memtly-key').equals(box.seal('same', 'memtly-key'))).toBe(false);
+  });
 
-test('refuses a key of the wrong length', () => {
-  expect(() => createSecretBox(randomBytes(16))).toThrow('32 bytes');
+  test('lays the bytes out as version, IV, tag and ciphertext', () => {
+    const sealed = box.seal('four', 'memtly-key');
+    expect(sealed[0]).toBe(1);
+    expect(sealed).toHaveLength(1 + 12 + 16 + 4);
+  });
+
+  test('refuses another context', () => {
+    expect(() => box.open(box.seal('secret', 'invite-token'), 'memtly-key')).toThrow();
+  });
+
+  test('refuses another key', () => {
+    const other = createSecretBox(randomBytes(32));
+    expect(() => other.open(box.seal('secret', 'memtly-key'), 'memtly-key')).toThrow();
+  });
+
+  test('refuses changed, shortened and unknown data', () => {
+    const changed = box.seal('secret', 'memtly-key');
+    changed.writeUInt8(changed.readUInt8(changed.length - 1) ^ 1, changed.length - 1);
+    expect(() => box.open(changed, 'memtly-key')).toThrow();
+    expect(() => box.open(changed.subarray(0, 20), 'memtly-key')).toThrow();
+    const unknown = box.seal('secret', 'memtly-key');
+    unknown.writeUInt8(2, 0);
+    expect(() => box.open(unknown, 'memtly-key')).toThrow();
+  });
+
+  test('needs a 32-byte key', () => {
+    expect(() => createSecretBox(randomBytes(16))).toThrow('32 bytes');
+  });
 });

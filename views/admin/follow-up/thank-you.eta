@@ -34,8 +34,10 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 <% } else if (!it.marked) { %>
 <p class="hint">Everyone who said yes is ticked. <a href="<%= path %>/attendance">Mark who came</a> to thank only them.</p>
 <% } %>
+<% if (!it.sendBlock) { %>
 <form method="post" action="<%= path %>/thank-you/review">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% } %>
   <div class="table-scroll">
     <table>
       <thead>
@@ -78,5 +80,7 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
     <button type="submit">Review and send</button>
   </div>
 <% } %>
+<% if (!it.sendBlock) { %>
 </form>
+<% } %>
 <% } %>

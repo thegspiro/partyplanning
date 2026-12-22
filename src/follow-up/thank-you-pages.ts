@@ -5,14 +5,20 @@ import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
 import { inTransaction } from '../db/transaction.ts';
 import type { EmailOutbox } from '../email/outbox.ts';
-import { saveTemplate } from '../email/templates.ts';
+import { renderGuestEmail } from '../email/guest-email.ts';
+import type { EmailTemplate } from '../email/render.ts';
+import {
+  MAX_BODY_LENGTH,
+  MAX_SUBJECT_LENGTH,
+  saveTemplate,
+  templateErrors,
+} from '../email/templates.ts';
 import { RequestError } from '../http/errors.ts';
 import { cleanLine, cleanText, idText, parseForm, type FieldErrors } from '../http/forms.ts';
 import { inviteName, lockGuestList } from '../invites/repository.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
-import type { FormValues } from '../rsvp/form.ts';
 import { listFields } from '../rsvp/repository.ts';
 import { readableRsvp } from '../rsvp/service.ts';
 import { deleteNote, saveNote } from './notes.ts';
@@ -26,41 +32,29 @@ import {
   type ThankYous,
 } from './thank-you.ts';
 
-const MAX_SUBJECT = 200;
-const MAX_BODY = 5000;
-
 /** Checkboxes with one name: one ticked box arrives as text, several as an array. */
 const idList = z.union([z.array(idText), idText.transform((id) => [id])]).default([]);
 const reviewForm = z.strictObject({ invite_ids: idList });
 const sendForm = z.strictObject({ invite_ids: idList, review: z.string().max(100) });
-const message = z
-  .string({ error: 'Write a message first.' })
-  .transform(cleanText)
-  .pipe(
-    z
-      .string()
-      .min(1, 'Write a message first.')
-      .max(MAX_BODY, `Use at most ${MAX_BODY} characters.`),
-  );
+/** Only their type is checked here. templateErrors has the rules. */
 const templateForm = z.strictObject({
-  subject: z
-    .string({ error: 'Enter a subject.' })
-    .transform(cleanLine)
-    .pipe(
-      z
-        .string()
-        .min(1, 'Enter a subject.')
-        .max(MAX_SUBJECT, `Use at most ${MAX_SUBJECT} characters.`),
-    ),
-  body: message,
+  subject: z.string().transform(cleanLine),
+  body: z.string().transform(cleanText),
 });
-const noteForm = z.strictObject({ body: message });
+const noteForm = z.strictObject({ body: z.string().transform(cleanText) });
 
 const NOTICES = {
   template: 'The message for everyone is saved.',
   note: 'The note is saved.',
   reset: 'This guest gets the message for everyone again.',
 } as const;
+
+/** What is wrong with a message, by form field, or null when it can be saved. */
+function messageErrors(template: EmailTemplate): FieldErrors | null {
+  const { subject, bodyMd } = templateErrors(template);
+  if (subject === undefined && bodyMd === undefined) return null;
+  return { subject, body: bodyMd };
+}
 
 interface PartyRoute {
   Params: { slug: string };
@@ -105,9 +99,9 @@ function registerRoutes(
       failed: 'Could not be sent',
       cancelled: 'Not sent',
     } as const;
-    return emails.map(({ contactId, to, status, sentAt, queuedAt, lastError }) => ({
+    return emails.map(({ contactId, to, status, sentAt, queuedAt, lastError, openedAt }) => ({
       name: invite.members.find((member) => member.contactId === contactId)?.name ?? to,
-      status: texts[status],
+      status: openedAt === null ? texts[status] : 'Sent, probably opened',
       when: momentText(sentAt ?? queuedAt, party.timezone),
       error: status === 'failed' || status === 'cancelled' ? lastError : null,
     }));
@@ -129,7 +123,7 @@ function registerRoutes(
     submitted: {
       notice?: string | undefined;
       error?: string;
-      values?: FormValues;
+      values?: { subject: string; body: string };
       errors?: FieldErrors;
       checked?: readonly number[];
     } = {},
@@ -144,8 +138,8 @@ function registerRoutes(
       error: submitted.error,
       errors: submitted.errors ?? {},
       values: submitted.values ?? { subject: template.subject, body: template.bodyMd },
-      maxSubject: MAX_SUBJECT,
-      maxBody: MAX_BODY,
+      maxSubject: MAX_SUBJECT_LENGTH,
+      maxBody: MAX_BODY_LENGTH,
       sendBlock: sendBlock(party),
       marked,
       guests: guests
@@ -193,11 +187,10 @@ function registerRoutes(
   app.post<PartyRoute>('/:slug/thank-you', async (request, reply) => {
     const party = await requireOpenParty(pool, request.params.slug);
     const form = parseForm(templateForm, request.body);
-    if (!form.success) {
-      const values = request.body as FormValues;
-      return listPage(reply.code(422), party, { values, errors: form.errors });
-    }
+    if (!form.success) throw new RequestError(400, 'This form is incomplete. Open it again.');
     const { subject, body } = form.data;
+    const errors = messageErrors({ subject, bodyMd: body });
+    if (errors !== null) return listPage(reply.code(422), party, { values: form.data, errors });
     await change(request, party, 'thank_you.template', null, (connection) =>
       saveTemplate(connection, party.id, 'thank_you', { subject, bodyMd: body }),
     );
@@ -207,11 +200,11 @@ function registerRoutes(
   function reviewPage(
     reply: FastifyReply,
     party: Party,
-    { template, guests }: ThankYous,
+    thankYous: ThankYous,
     inviteIds: readonly number[],
     changed: boolean,
   ) {
-    const chosen = chosenThankYous({ template, guests }, inviteIds);
+    const chosen = chosenThankYous(thankYous, inviteIds);
     if (chosen.length === 0) {
       return listPage(reply.code(422), party, {
         error: 'Tick at least one guest who has an email address and was not thanked yet.',
@@ -221,14 +214,19 @@ function registerRoutes(
       title: 'Check your thank-you notes',
       party,
       changed,
-      review: reviewFingerprint(template.subject, chosen),
+      review: reviewFingerprint(chosen),
       people: chosen.reduce((total, { recipients }) => total + recipients.length, 0),
-      notes: chosen.map(({ invite, bodyMd, recipients, personal }) => ({
+      notes: chosen.map(({ invite, rsvp, subject, bodyMd, recipients, personal }) => ({
         id: invite.id,
         name: inviteName(invite),
         personal,
-        to: recipients.map(({ name, email }) => `${name} (${email})`),
-        preview: previewEmail(party, invite, recipients[0], template.subject, bodyMd),
+        emails: recipients.map((member) => ({
+          to: `${member.name} (${member.email})`,
+          preview: renderGuestEmail(
+            { subject, bodyMd },
+            { party, invite, member, saidYes: rsvp?.response === 'yes' },
+          ),
+        })),
       })),
     });
   }
@@ -282,7 +280,7 @@ function registerRoutes(
     reply: FastifyReply,
     party: Party,
     note: ThankYou,
-    submitted: { notice?: string | undefined; body?: unknown; errors?: FieldErrors } = {},
+    submitted: { notice?: string | undefined; body?: string; errors?: FieldErrors } = {},
   ) {
     const { invite, rsvp } = note;
     return reply.adminView('admin/follow-up/thank-you-note', {
@@ -291,8 +289,8 @@ function registerRoutes(
       id: invite.id,
       notice: submitted.notice,
       errors: submitted.errors ?? {},
-      body: submitted.body ?? note.bodyMd,
-      maxBody: MAX_BODY,
+      note: submitted.body ?? note.bodyMd,
+      maxBody: MAX_BODY_LENGTH,
       personal: note.personal,
       withoutEmail: invite.members.filter(({ email }) => email === null),
       emails: emailTexts(note, party),
@@ -312,12 +310,14 @@ function registerRoutes(
     const note = await requireUnsentNote(party, request.params.id);
     const { id } = note.invite;
     const form = parseForm(noteForm, request.body);
-    if (!form.success) {
-      const { body } = (request.body ?? {}) as FormValues;
-      return notePage(reply.code(422), party, note, { body, errors: form.errors });
+    if (!form.success) throw new RequestError(400, 'This form is incomplete. Open it again.');
+    const { body } = form.data;
+    const errors = messageErrors({ subject: note.subject, bodyMd: body });
+    if (errors?.['body'] !== undefined) {
+      return notePage(reply.code(422), party, note, { body, errors });
     }
     await change(request, party, 'thank_you.note', id, (connection) =>
-      saveNote(connection, currentAdmin(request).id, id, form.data.body),
+      saveNote(connection, currentAdmin(request).id, id, body),
     );
     return reply.redirect(`${pathOf(party)}/${id}?done=note`, 303);
   });

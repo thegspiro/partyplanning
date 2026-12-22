@@ -6,6 +6,7 @@ import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
 import { inTransaction } from '../db/transaction.ts';
 import { renderPartyPage } from '../guest/pages.ts';
 import { RequestError } from '../http/errors.ts';
+import type { PhotoGalleries } from '../photos/galleries.ts';
 import { formatPartyTime, utcToLocal } from '../party-time.ts';
 import type { FieldErrors } from '../http/forms.ts';
 import { foodView } from '../rsvp/courses.ts';
@@ -78,12 +79,16 @@ interface NoteRoute {
 }
 
 /** The Parties section of the admin area. */
-export function partyPages(pool: Pool, defaultTimezone: string): AdminPages {
+export function partyPages(
+  pool: Pool,
+  defaultTimezone: string,
+  photos?: PhotoGalleries,
+): AdminPages {
   return {
     path: '/parties',
     navLabel: 'Parties',
     register: (app, auth) => {
-      registerRoutes(app, auth, pool, defaultTimezone);
+      registerRoutes(app, auth, pool, defaultTimezone, photos);
     },
   };
 }
@@ -93,6 +98,7 @@ function registerRoutes(
   auth: AdminAuth,
   pool: Pool,
   defaultTimezone: string,
+  photos: PhotoGalleries | undefined,
 ): void {
   function audit(
     connection: Connection,
@@ -135,6 +141,7 @@ function registerRoutes(
       const slug = await work(connection);
       const party = await findParty(connection, slug);
       if (party === null) throw new Error(`Party ${slug} is missing right after it was saved`);
+      await photos?.request(connection, party.id);
       await audit(connection, request, action, party, details);
       return slug;
     });
@@ -212,6 +219,7 @@ function registerRoutes(
         written: utcToLocal(entry.createdAt, party.timezone).slice(0, 10),
       })),
       replies: offeredReplies(party).map(({ label }) => label),
+      photos: await photos?.state(pool, party.id),
       noteError: note.error,
       noteBody: note.body,
     });

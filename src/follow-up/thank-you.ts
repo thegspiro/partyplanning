@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import type { Connection, Pool } from 'mysql2/promise';
 import type { AdminAuth } from '../admin/auth.ts';
 import { inTransaction } from '../db/transaction.ts';
-import { listEmails, type EmailRecord } from '../email/messages.ts';
+import { listEmails, type EmailMessage } from '../email/messages.ts';
 import type { EmailOutbox } from '../email/outbox.ts';
+import type { EmailTemplate } from '../email/render.ts';
 import { findTemplate } from '../email/templates.ts';
 import { lockGuestList, type InviteMember } from '../invites/repository.ts';
 import type { Party } from '../parties/party.ts';
@@ -19,20 +20,21 @@ export interface ThankYou extends Guest {
   presence: Presence;
   /** Whether it has a message of its own instead of the party's. */
   personal: boolean;
+  subject: string;
   bodyMd: string;
   /** Newest first. */
-  emails: EmailRecord[];
+  emails: EmailMessage[];
   /** Members with an email address who have no thank-you on its way or delivered. */
   recipients: InviteMember[];
 }
 
 export interface ThankYous {
-  template: { subject: string; bodyMd: string };
+  template: EmailTemplate;
   guests: ThankYou[];
 }
 
 /** An email that failed or was dropped may be sent again. Any other may not. */
-function counts({ status }: EmailRecord): boolean {
+function counts({ status }: EmailMessage): boolean {
   return status !== 'failed' && status !== 'cancelled';
 }
 
@@ -57,6 +59,7 @@ export async function listThankYous(database: Database, partyId: number): Promis
         ...guest,
         presence: presence(guest),
         personal: note !== undefined,
+        subject: template.subject,
         bodyMd: note ?? template.bodyMd,
         emails: own,
         recipients: guest.invite.members.filter(
@@ -75,15 +78,14 @@ export function chosenThankYous({ guests }: ThankYous, inviteIds: readonly numbe
 }
 
 /** Stands for exactly these messages to these people, so only what was reviewed is sent. */
-export function reviewFingerprint(subject: string, chosen: readonly ThankYou[]): string {
-  const messages = chosen.map(({ invite, bodyMd, recipients }) => [
+export function reviewFingerprint(chosen: readonly ThankYou[]): string {
+  const messages = chosen.map(({ invite, subject, bodyMd, recipients }) => [
     invite.id,
+    subject,
     bodyMd,
     recipients.map(({ contactId, name, email }) => [contactId, name, email]),
   ]);
-  return createHash('sha256')
-    .update(JSON.stringify([subject, messages]))
-    .digest('base64url');
+  return createHash('sha256').update(JSON.stringify(messages)).digest('base64url');
 }
 
 /** Guests are thanked for a party that has at least begun. */
@@ -111,11 +113,10 @@ export function sendThankYous(
     await lockGuestList(connection, party.id);
     const thankYous = await listThankYous(connection, party.id);
     const chosen = chosenThankYous(thankYous, inviteIds);
-    const { subject } = thankYous.template;
-    if (chosen.length === 0 || reviewFingerprint(subject, chosen) !== fingerprint) return null;
+    if (chosen.length === 0 || reviewFingerprint(chosen) !== fingerprint) return null;
 
     let queued = 0;
-    for (const { invite, bodyMd, recipients } of chosen) {
+    for (const { invite, subject, bodyMd, recipients } of chosen) {
       for (const { contactId } of recipients) {
         const message = { partyId: party.id, inviteId: invite.id, contactId, subject, bodyMd };
         const id = await outbox.queueToGuest(connection, { ...message, kind: 'thank_you' });

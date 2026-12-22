@@ -23,6 +23,7 @@ function invite(id: number, names: string[], dietary: string | null = null): Inv
     members: names.map((name, index) => ({
       contactId: id * 10 + index,
       name,
+      firstName: name,
       email: null,
       dietary,
       accessibility: null,

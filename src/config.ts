@@ -11,6 +11,24 @@ export interface DatabaseConfig {
   password: string;
 }
 
+export interface MemtlyConfig {
+  /** Where guests reach Memtly. */
+  publicUrl: URL;
+  /** Null when galleries are only entered by hand. */
+  service: { internalUrl: URL; user: string; password: string } | null;
+}
+
+export interface EmailConfig {
+  host: string;
+  /** 465 means TLS from the start. Any other port has to offer STARTTLS. */
+  port: number;
+  user: string;
+  password: string;
+  from: { name: string; address: string };
+  /** Emails to guests stop at this many in 24 hours and go on when there is room again. */
+  dailyLimit: number;
+}
+
 export interface Config {
   port: number;
   logLevel: LogLevel;
@@ -25,13 +43,25 @@ export interface Config {
   /** Time zone a new party starts with. */
   defaultTimezone: string;
   db: DatabaseConfig;
+  /** Null turns photo galleries off. */
+  memtly: MemtlyConfig | null;
+  /** Null turns email off. */
+  email: EmailConfig | null;
 }
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /** Variables that may also be given as NAME_FILE, the path of a file holding the value. */
-const SECRETS = ['DB_PASSWORD', 'APP_SECRET_KEY', 'APP_ENCRYPTION_KEY'] as const;
+const SECRETS = [
+  'DB_PASSWORD',
+  'APP_SECRET_KEY',
+  'APP_ENCRYPTION_KEY',
+  'MEMTLY_SERVICE_PASSWORD',
+  'SMTP_PASSWORD',
+] as const;
+/** Secrets whose file may be empty, which means the feature is not set up. */
+const MAY_BE_EMPTY = new Set<string>(['SMTP_PASSWORD']);
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -62,6 +92,23 @@ const baseUrl = required.transform((value, context) => {
   return url;
 });
 
+const memtlyPublicUrl = z.string().transform((value, context) => {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (url?.protocol !== 'https:' || url.href !== `${url.origin}/`) {
+    context.addIssue('must be only https:// and a hostname, such as https://memtly.example.com');
+    return z.NEVER;
+  }
+  return url;
+});
+const memtlyInternalUrl = z.string().transform((value, context) => {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.href !== `${url.origin}/`) {
+    context.addIssue('must be only a scheme, host and port, such as http://memtly:5000');
+    return z.NEVER;
+  }
+  return url;
+});
+
 const base64Key = required
   .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'must be base64')
   .transform((value) => Buffer.from(value, 'base64'));
@@ -78,6 +125,21 @@ function isCidr(value: string): boolean {
   const family = isIP(address);
   return family !== 0 && Number(bits) <= (family === 4 ? 32 : 128);
 }
+
+const emailAddress = z.email('must be an email address').max(254);
+/** An address, or a name and an address: Our Parties <parties@example.com> */
+const mailbox = z.string().transform((value, context) => {
+  const [, name = '', address = ''] = /^(?:(.*?)\s*<([^<>]+)>|)$/.exec(value.trim()) ?? [];
+  const parsed = {
+    name: name.replace(/^"(.*)"$/, '$1').trim(),
+    address: address === '' ? value.trim() : address,
+  };
+  if (!emailAddress.safeParse(parsed.address).success || /[\r\n]/.test(parsed.name)) {
+    context.addIssue('must look like Our Parties <parties@example.com>');
+    return z.NEVER;
+  }
+  return parsed;
+});
 
 const databaseSchema = z.object({
   DB_HOST: required,
@@ -100,6 +162,20 @@ const schema = databaseSchema.extend({
     .string()
     .refine(isTimeZone, 'must be an IANA time zone such as America/New_York')
     .default('America/New_York'),
+  MEMTLY_PUBLIC_URL: memtlyPublicUrl.optional(),
+  MEMTLY_INTERNAL_URL: memtlyInternalUrl.optional(),
+  MEMTLY_SERVICE_USER: z.string().optional(),
+  MEMTLY_SERVICE_PASSWORD: z.string().optional(),
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  SMTP_PORT: port.default(465),
+  SMTP_USER: emailAddress.optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: mailbox.optional(),
+  EMAIL_DAILY_LIMIT: z
+    .string()
+    .regex(/^[1-9]\d{0,5}$/, 'must be a whole number above 0')
+    .transform(Number)
+    .default(400),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -113,7 +189,45 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     trustedProxies: parsed.TRUSTED_PROXY_CIDRS,
     defaultTimezone: parsed.APP_TIMEZONE_DEFAULT,
     db: databaseConfig(parsed),
+    memtly: memtlyConfig(parsed),
+    email: emailConfig(parsed),
   };
+}
+
+/** SMTP_USER switches email on, and then needs the password. */
+function emailConfig(parsed: z.output<typeof schema>): EmailConfig | null {
+  const { SMTP_HOST: host, SMTP_USER: user, SMTP_PASSWORD: password } = parsed;
+  if (user === undefined) return null;
+  if (password === undefined) throw configError(['SMTP_PASSWORD is required with SMTP_USER']);
+  return {
+    host,
+    port: parsed.SMTP_PORT,
+    user,
+    // Google shows app passwords in groups of four letters, but the spaces are not part of them.
+    password: host === 'smtp.gmail.com' ? password.replaceAll(/\s/g, '') : password,
+    from: parsed.MAIL_FROM ?? { name: '', address: user },
+    dailyLimit: parsed.EMAIL_DAILY_LIMIT,
+  };
+}
+
+/** The service account's user name switches automatic galleries on, and then needs the rest. */
+function memtlyConfig(parsed: z.output<typeof schema>): MemtlyConfig | null {
+  const {
+    MEMTLY_PUBLIC_URL: publicUrl,
+    MEMTLY_INTERNAL_URL: internalUrl,
+    MEMTLY_SERVICE_USER: user,
+    MEMTLY_SERVICE_PASSWORD: password,
+  } = parsed;
+  if (user === undefined) return publicUrl === undefined ? null : { publicUrl, service: null };
+  if (publicUrl === undefined || internalUrl === undefined || password === undefined) {
+    const missing = Object.entries({
+      MEMTLY_PUBLIC_URL: publicUrl,
+      MEMTLY_INTERNAL_URL: internalUrl,
+      MEMTLY_SERVICE_PASSWORD: password,
+    }).flatMap(([name, value]) => (value === undefined ? [name] : []));
+    throw configError(missing.map((name) => `${name} is required with MEMTLY_SERVICE_USER`));
+  }
+  return { publicUrl, service: { internalUrl, user, password } };
 }
 
 /** For the command line, which should work even when the web settings are wrong. */
@@ -148,8 +262,8 @@ function parseEnvironment<T extends z.ZodObject>(wanted: T, env: NodeJS.ProcessE
     }
     try {
       const content = readFileSync(path, 'utf8').replace(/\r?\n$/, '');
-      if (content === '') throw new Error('empty');
-      values[name] = content;
+      if (content !== '') values[name] = content;
+      else if (!MAY_BE_EMPTY.has(name)) throw new Error('empty');
     } catch {
       unreadable.add(name);
       problems.push(`${fileVariable} must point to a readable, non-empty file`);
@@ -164,7 +278,11 @@ function parseEnvironment<T extends z.ZodObject>(wanted: T, env: NodeJS.ProcessE
     }
   }
   if (!result.success || problems.length > 0) {
-    throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
+    throw configError(problems);
   }
   return result.data;
+}
+
+function configError(problems: readonly string[]): ConfigError {
+  return new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
 }

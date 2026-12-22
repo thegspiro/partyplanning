@@ -2,4 +2,7 @@
 <% if (it.codesLeft !== null) { %>
 <p class="notice notice-error">You have <%= it.codesLeft %> recovery <%= it.codesLeft === 1 ? 'code' : 'codes' %> left. <a href="/admin/account">Make new ones</a> so that losing your passkey does not lock you out.</p>
 <% } %>
+<% for (const party of it.failedGalleries) { %>
+<p class="notice notice-error">The photo gallery for <%= party.title %> could not be created. <a href="/admin/parties/<%= party.slug %>/photos">See why and try again</a>.</p>
+<% } %>
 <p>Welcome, <%= it.admin.displayName %>.</p>

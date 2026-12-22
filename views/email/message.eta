@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= it.subject %></title>
+    <style>
+      body { margin: 0; padding: 24px 12px; background: #f6f3f1; color: #262329; font: 16px/1.55 Georgia, 'Times New Roman', serif; }
+      .card { max-width: 560px; margin: 0 auto; padding: 28px 32px; background: #ffffff; border: 1px solid #e4dfe2; border-radius: 10px; }
+      a { color: #7a2e52; }
+      a.button { display: inline-block; padding: 12px 24px; border-radius: 6px; background: #7a2e52; color: #ffffff; text-decoration: none; font-weight: bold; }
+      blockquote { margin: 0; padding-left: 16px; border-left: 3px solid #e4dfe2; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+<%~ it.bodyHtml %>
+    </div>
+<% if (it.openUrl) { %>
+    <img src="<%= it.openUrl %>" width="1" height="1" alt="">
+<% } %>
+  </body>
+</html>

@@ -16,8 +16,11 @@
 <% for (const note of it.notes) { %>
 <article class="note">
   <h2><%= note.name %></h2>
-  <p class="muted">To <%= note.to.join(', ') %>. <a href="<%= path %>/<%= note.id %>"><%= note.personal ? 'Edit their note' : 'Write their own note' %><span class="visually-hidden"> for <%= note.name %></span></a></p>
-  <p><strong><%= note.preview.subject %></strong></p>
-<%~ note.preview.html %>
+  <p><a href="<%= path %>/<%= note.id %>"><%= note.personal ? 'Edit their note' : 'Write their own note' %><span class="visually-hidden"> for <%= note.name %></span></a></p>
+<% for (const { to, preview } of note.emails) { %>
+  <p class="muted">To <%= to %></p>
+  <p><strong><%= preview.subject %></strong></p>
+<%~ preview.bodyHtml %>
+<% } %>
 </article>
 <% } %>

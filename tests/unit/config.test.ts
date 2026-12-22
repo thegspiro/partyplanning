@@ -42,6 +42,8 @@ describe('loadConfig', () => {
       trustedProxies: [],
       defaultTimezone: 'America/New_York',
       db: { host: 'db', port: 3306, name: 'party', user: 'party', password: 's3cret' },
+      memtly: null,
+      email: null,
     });
   });
 
@@ -156,9 +158,111 @@ describe('loadConfig', () => {
   );
 });
 
+describe('Memtly settings', () => {
+  const memtly = {
+    MEMTLY_PUBLIC_URL: 'https://memtly.example.com',
+    MEMTLY_INTERNAL_URL: 'http://memtly:5000',
+    MEMTLY_SERVICE_USER: 'party-app',
+    MEMTLY_SERVICE_PASSWORD: 'pa55',
+  };
+
+  test('are read together', () => {
+    expect(loadConfig({ ...valid, ...memtly }).memtly).toEqual({
+      publicUrl: new URL('https://memtly.example.com'),
+      service: { internalUrl: new URL('http://memtly:5000'), user: 'party-app', password: 'pa55' },
+    });
+  });
+
+  test('allow only the address, for galleries entered by hand', () => {
+    const config = loadConfig({ ...valid, ...memtly, MEMTLY_SERVICE_USER: '' });
+    expect(config.memtly).toEqual({
+      publicUrl: new URL('https://memtly.example.com'),
+      service: null,
+    });
+  });
+
+  test('turn photos off without the address', () => {
+    const { memtly: off } = loadConfig({
+      ...valid,
+      ...memtly,
+      MEMTLY_PUBLIC_URL: '',
+      MEMTLY_SERVICE_USER: '',
+    });
+    expect(off).toBeNull();
+  });
+
+  test.each(['MEMTLY_PUBLIC_URL', 'MEMTLY_INTERNAL_URL', 'MEMTLY_SERVICE_PASSWORD'])(
+    'need %s when there is a service account',
+    (name) => {
+      expect(messageFrom({ ...valid, ...memtly, [name]: '' })).toContain(name);
+    },
+  );
+
+  test.each([
+    ['MEMTLY_PUBLIC_URL', 'http://memtly.example.com'],
+    ['MEMTLY_PUBLIC_URL', 'https://example.com/memtly'],
+    ['MEMTLY_INTERNAL_URL', 'memtly:5000'],
+    ['MEMTLY_INTERNAL_URL', 'http://user:pw@memtly:5000'],
+  ])('reject %s %j', (name, value) => {
+    expect(messageFrom({ ...valid, ...memtly, [name]: value })).toContain(name);
+  });
+});
+
 describe('loadDatabaseConfig', () => {
   test('needs only the database settings, so the CLI works without the rest', () => {
     const databaseOnly = { ...valid, APP_BASE_URL: '', APP_SECRET_KEY: '', APP_ENCRYPTION_KEY: '' };
     expect(loadDatabaseConfig(databaseOnly).name).toBe('party');
+  });
+});
+
+describe('email settings', () => {
+  const email = { SMTP_USER: 'host@example.com', SMTP_PASSWORD: 'abcd efgh ijkl mnop' };
+
+  test('are off without SMTP_USER, even with an empty password file', () => {
+    const path = secretFile('');
+    expect(loadConfig({ ...valid, SMTP_PASSWORD_FILE: path }).email).toBeNull();
+    expect(() =>
+      loadConfig({ ...valid, SMTP_USER: 'host@example.com', SMTP_PASSWORD_FILE: path }),
+    ).toThrow('SMTP_PASSWORD is required with SMTP_USER');
+  });
+
+  test('default to Gmail and drop the spaces Google shows in app passwords', () => {
+    expect(loadConfig({ ...valid, ...email }).email).toEqual({
+      host: 'smtp.gmail.com',
+      port: 465,
+      user: 'host@example.com',
+      password: 'abcdefghijklmnop',
+      from: { name: '', address: 'host@example.com' },
+      dailyLimit: 400,
+    });
+  });
+
+  test('keep the password as it is for other servers', () => {
+    const config = loadConfig({
+      ...valid,
+      ...email,
+      SMTP_HOST: 'mail.example.com',
+      SMTP_PORT: '587',
+    });
+    expect(config.email).toMatchObject({ port: 587, password: 'abcd efgh ijkl mnop' });
+  });
+
+  test.each([
+    [
+      '"Our Parties" <parties@example.com>',
+      { name: 'Our Parties', address: 'parties@example.com' },
+    ],
+    ['Our Parties <parties@example.com>', { name: 'Our Parties', address: 'parties@example.com' }],
+    ['parties@example.com', { name: '', address: 'parties@example.com' }],
+  ])('read MAIL_FROM %s', (MAIL_FROM, from) => {
+    expect(loadConfig({ ...valid, ...email, MAIL_FROM }).email?.from).toEqual(from);
+  });
+
+  test.each([
+    ['MAIL_FROM', 'Our Parties'],
+    ['SMTP_USER', 'host'],
+    ['EMAIL_DAILY_LIMIT', '0'],
+  ])('refuse %s=%s', (name, value) => {
+    expect(() => loadConfig({ ...valid, ...email, [name]: value })).toThrow(name);
   });
 });
