@@ -14,7 +14,7 @@ test('an admin designs an invitation and a guest opens it', async ({ page, brows
   await page.getByLabel('First name').fill('Dora');
   await page.getByRole('button', { name: 'Add contact' }).click();
   await page.goto('/admin/parties/new');
-  await page.getByLabel('Title').fill('Harvest supper');
+  await page.getByLabel('Title').fill('Lantern supper');
   await page.getByLabel('Starts').fill('2099-10-03T18:00');
   await page.getByLabel('Venue').fill('The barn');
   await page.getByRole('button', { name: 'Create party' }).click();
@@ -41,7 +41,7 @@ test('an admin designs an invitation and a guest opens it', async ({ page, brows
 
   // Preview: with motion, then by keyboard with reduced motion.
   await page.getByRole('link', { name: 'Preview the invitation' }).click();
-  const title = page.getByRole('heading', { name: 'Harvest supper' });
+  const title = page.getByRole('heading', { name: 'Lantern supper' });
   await expect(title).toBeHidden();
   await expect(page.getByText('Alex & Sam')).toBeVisible();
   await page.getByRole('button', { name: 'Open your invitation' }).press('Enter');
@@ -55,7 +55,7 @@ test('an admin designs an invitation and a guest opens it', async ({ page, brows
   await page.getByRole('button', { name: 'Open your invitation' }).click();
   await expect(title).toBeFocused();
 
-  await page.goto('/admin/parties/harvest-supper/guests');
+  await page.goto('/admin/parties/lantern-supper/guests');
   await page.getByRole('link', { name: 'Invite people' }).click();
   await page.getByLabel('Dora').check();
   await page.getByRole('button', { name: 'Add invites' }).click();
@@ -65,14 +65,14 @@ test('an admin designs an invitation and a guest opens it', async ({ page, brows
   // Without JavaScript the page itself comes up at once.
   const basic = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await basic.goto(link);
-  await expect(basic.getByRole('heading', { name: 'Harvest supper' })).toBeVisible();
+  await expect(basic.getByRole('heading', { name: 'Lantern supper' })).toBeVisible();
   await expect(basic.getByRole('button', { name: 'Open your invitation' })).toBeHidden();
 
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(link);
   const reported = guest.waitForResponse((response) => response.url().endsWith('/viewed'));
   await guest.getByRole('button', { name: 'Skip animation' }).click();
-  await expect(guest.getByRole('heading', { name: 'Harvest supper' })).toBeFocused();
+  await expect(guest.getByRole('heading', { name: 'Lantern supper' })).toBeFocused();
   expect((await reported).status()).toBe(204);
   await guest.getByRole('link', { name: 'Reply now' }).click();
   await expectUsable(guest);
@@ -80,7 +80,7 @@ test('an admin designs an invitation and a guest opens it', async ({ page, brows
   await guest.getByRole('link', { name: 'Open the invitation again' }).click();
   await expect(guest.getByRole('button', { name: 'Open your invitation' })).toBeVisible();
 
-  await page.goto('/admin/parties/harvest-supper/tracking');
+  await page.goto('/admin/parties/lantern-supper/tracking');
   await expect(page.getByText('Not yet')).toHaveCount(1);
   expect(problems).toEqual([]);
 });
