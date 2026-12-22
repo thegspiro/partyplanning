@@ -11,6 +11,7 @@ export const VARIABLES = {
   venue: 'The name of the place',
   address: 'The address, once this guest may see it',
   invite_link: 'The guest’s personal link',
+  photos_link: 'The guest’s link to the photos, once there is a gallery',
   rsvp_deadline: 'When replies are due',
   rsvp_reply: 'What they replied, such as “Yes, 2 people”',
   personal_message: 'The personal message on the invite',
@@ -34,6 +35,8 @@ export interface RenderedEmail {
 
 /** The room email_messages.subject has. */
 const MAX_FILLED_SUBJECT = 200;
+/** Personal links. They work like a password. */
+export const LINKS: ReadonlySet<VariableName> = new Set(['invite_link', 'photos_link']);
 const VARIABLE = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const markdown = new MarkdownIt(markdownOptions).disable('image');
 
@@ -70,7 +73,7 @@ function escapeMarkdown(value: string): string {
 export function fillTemplate(bodyMd: string, values: VariableValues): string {
   // Angle brackets make an address a link both on its own and as [text](address).
   return fill(bodyMd, values, (name, value) =>
-    name === 'invite_link' ? `<${value}>` : escapeMarkdown(value),
+    LINKS.has(name) ? `<${value}>` : escapeMarkdown(value),
   );
 }
 

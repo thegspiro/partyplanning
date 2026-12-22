@@ -95,6 +95,9 @@ identifier and key of a gallery you made in Memtly yourself. Parties from before
 gallery from the same page. Memtly holds back guests' photos until you approve them under
 **Reviews**, unless you change that in its settings.
 
+Once the gallery is ready, guests find it on their party page, and still do after you end the party.
+To tell them about the photos, write the **Photos** email on the party's **Email** page.
+
 Memtly has no official way for other programs to use it, so its version is pinned and does not
 update at night.
 

@@ -66,6 +66,7 @@ const email = {
   outbox: createOutbox({ secrets, enabled: true }),
   from: catcher.config.from,
   dailyLimit: 400,
+  photos,
 };
 const app = buildApp({
   logger: { level: 'warn' },
@@ -76,7 +77,7 @@ const app = buildApp({
       partyPages(pool, 'America/New_York', photos),
       photoPages(pool, photos),
       invitePages(pool, links),
-      linkPages(pool, links),
+      linkPages(pool, links, photos),
       fieldPages(pool),
       foodPages(pool),
       responsePages(pool),
@@ -87,13 +88,14 @@ const app = buildApp({
     ],
     emailProblems: () => emailProblems(pool),
   }),
-  inviteGuestPages: inviteGuestPages({ ...site, outbox: email.outbox }),
+  inviteGuestPages: inviteGuestPages({ ...site, outbox: email.outbox, photos }),
   emailTracking: emailTracking(pool, []),
 });
 const { guestJobs, adminJobs } = emailSender({
   ...site,
   mailer,
   links,
+  photos,
   secrets,
   dailyLimit: email.dailyLimit,
   logger: app.log,

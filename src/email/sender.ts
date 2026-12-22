@@ -9,25 +9,26 @@ import { findInvite, isHeld } from '../invites/repository.ts';
 import { hashToken, type InviteLinks } from '../invites/token.ts';
 import { PostponeJob, type JobHandler, type JobHandlers } from '../jobs/runner.ts';
 import { findPartyById } from '../parties/repository.ts';
+import type { PhotoGalleries } from '../photos/galleries.ts';
 import { findRsvp } from '../rsvp/repository.ts';
 import { renderGuestEmail } from './guest-email.ts';
 import { MailError, type Mailer } from './mailer.ts';
 import { limitedUntil, type EmailStatus } from './messages.ts';
 import { ADMIN_JOB, BODY_CONTEXT, GUEST_JOB } from './outbox.ts';
 import { renderEmail, type EmailTemplate, type RenderedEmail } from './render.ts';
-import type { GuestEmailKind } from './templates.ts';
+import { AFTER_THE_PARTY, type GuestEmailKind } from './templates.ts';
 
 /** How long nothing is sent after the mail server turned the whole account away. */
 const ACCOUNT_PAUSE_MS = 15 * 60 * 1000;
 const DEFAULT_SPACING_MS = 2000;
 const APP_ERROR = 'Something went wrong in this app. Its log has the details.';
-/** Everything else is about a party that is still to come. */
-const AFTER_THE_PARTY = new Set<GuestEmailKind>(['thank_you', 'photos']);
 
 export interface EmailSenderOptions {
   pool: Pool;
   mailer: Mailer;
   links: InviteLinks;
+  /** Null while photo galleries are not set up. */
+  photos: PhotoGalleries | null;
   secrets: SecretBox;
   baseUrl: URL;
   /** Makes tokens and message ids that stay the same when a try is repeated. */
@@ -75,6 +76,7 @@ export function emailSender({
   pool,
   mailer,
   links,
+  photos,
   secrets,
   baseUrl,
   secretKey,
@@ -133,6 +135,12 @@ export function emailSender({
     if (party.status !== 'active' && !AFTER_THE_PARTY.has(message.kind as GuestEmailKind)) {
       throw new NotNeeded('The party was not turned on.');
     }
+    const hasPhotos = (await photos?.isReady(pool, party.id)) ?? false;
+    if (message.kind === 'photos') {
+      // The link in it does not work while the party is a draft.
+      if (party.status === 'draft') throw new NotNeeded('The party was not turned on.');
+      if (!hasPhotos) throw new NotNeeded('The party has no photo gallery.');
+    }
     if (invite.revokedAt !== null) throw new NotNeeded('The invite was revoked.');
     if (isHeld(invite)) throw new NotNeeded('The invite is waiting to be released.');
     const member = invite.members.find(({ contactId }) => contactId === message.contactId);
@@ -142,7 +150,7 @@ export function emailSender({
     if (message.kind === 'reminder' && rsvp) throw new NotNeeded('They had already replied.');
     const email = renderGuestEmail(
       template,
-      { party, invite, member, rsvp, saidYes: rsvp?.response === 'yes' },
+      { party, invite, member, rsvp, hasPhotos, saidYes: rsvp?.response === 'yes' },
       links.url(invite.sealedToken),
     );
     return { ...email, to: member.email };

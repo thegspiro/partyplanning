@@ -8,9 +8,12 @@ import { mapUrl, partyForGuest, type Party } from '../parties/party.ts';
 import type { FoodView } from '../rsvp/courses.ts';
 import { formatPartyTime } from '../party-time.ts';
 
-/** What guests see at any address of a party that is over. */
-export function renderEndedPage(): string {
-  return renderView('guest/ended', { title: 'This event has ended' });
+/**
+ * What guests see at any address of a party that is over. Guests with an invite can still go to
+ * the photos from here.
+ */
+export function renderEndedPage(photosPath: string | null = null): string {
+  return renderView('guest/ended', { title: 'This event has ended', photosPath });
 }
 
 /** What the party page shows only to a guest with an invite. */
@@ -25,6 +28,8 @@ export interface GuestView {
   reply: string | null;
   deadline: string | null;
   closed: boolean;
+  /** Null while there is no photo gallery. */
+  photosPath: string | null;
   guestList: GuestList | null;
 }
 
