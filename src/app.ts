@@ -15,6 +15,8 @@ export interface AppOptions {
   loginPages?: (app: FastifyInstance) => Promise<void>;
   /** The pages behind guests' personal links, /i/:token. */
   inviteGuestPages?: (app: FastifyInstance) => Promise<void>;
+  /** The picture in emails that shows they were opened. */
+  emailTracking?: (app: FastifyInstance) => Promise<void>;
 }
 
 export function buildApp({
@@ -23,6 +25,7 @@ export function buildApp({
   admin,
   loginPages,
   inviteGuestPages,
+  emailTracking,
 }: AppOptions): FastifyInstance {
   const app = Fastify({ logger });
 
@@ -56,6 +59,7 @@ export function buildApp({
   void app.register(fastifyStatic, { root: ASSETS_DIR, prefix: '/assets/', index: false });
   void app.register(guestPages);
   if (inviteGuestPages) void app.register(inviteGuestPages);
+  if (emailTracking) void app.register(emailTracking);
   if (admin) void app.register(adminArea, { ...admin, prefix: '/admin' });
   if (loginPages) void app.register(loginPages, { prefix: '/admin' });
 

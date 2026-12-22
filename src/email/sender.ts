@@ -43,7 +43,7 @@ export interface EmailSender {
   guestJobs: JobHandlers;
   adminJobs: JobHandlers;
   /**
-   * Call once at startup, before any job runs. An email that was being sent when the app
+   * Runs once, at the latest before the first job. An email that was being sent when the app
    * stopped may or may not have arrived, so it is not sent again without an admin's say.
    */
   recover: () => Promise<void>;
@@ -79,6 +79,8 @@ export function emailSender({
 }: EmailSenderOptions): EmailSender {
   let pausedUntil = 0;
   let nextGuestEmailAt = 0;
+
+  let recovered: Promise<void> | null = null;
 
   const derive = (purpose: string, id: number) =>
     createHmac('sha256', secretKey)
@@ -231,8 +233,29 @@ export function emailSender({
     logger.info({ messageId: id, kind: message.kind }, 'email sent');
   }
 
+  function recover(): Promise<void> {
+    recovered ??= failInterrupted().catch((error: unknown) => {
+      recovered = null;
+      throw error;
+    });
+    return recovered;
+  }
+
+  async function failInterrupted(): Promise<void> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE email_messages
+          SET status = 'failed', body_enc = IF(kind = 'admin', NULL, body_enc),
+              last_error = 'The app stopped while sending this, so it may or may not have arrived.'
+        WHERE status = 'sending'`,
+    );
+    if (result.affectedRows > 0) {
+      logger.warn({ emails: result.affectedRows }, 'the app stopped while sending email');
+    }
+  }
+
   const handler: JobHandler = async (payload, { isLastAttempt }) => {
     const { messageId } = jobPayload.parse(payload);
+    await recover();
     try {
       await deliver(messageId, isLastAttempt);
     } catch (error) {
@@ -247,16 +270,6 @@ export function emailSender({
   return {
     guestJobs: { [GUEST_JOB]: handler },
     adminJobs: { [ADMIN_JOB]: handler },
-    recover: async () => {
-      const [result] = await pool.execute<ResultSetHeader>(
-        `UPDATE email_messages
-            SET status = 'failed', body_enc = IF(kind = 'admin', NULL, body_enc),
-                last_error = 'The app stopped while sending this, so it may or may not have arrived.'
-          WHERE status = 'sending'`,
-      );
-      if (result.affectedRows > 0) {
-        logger.warn({ emails: result.affectedRows }, 'the app stopped while sending email');
-      }
-    },
+    recover,
   };
 }

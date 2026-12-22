@@ -135,9 +135,10 @@ secret values.
 | `APP_SECRET_KEY` / `_FILE` | yes | 32+ random bytes, base64 | HMAC key for session and CSRF tokens. |
 | `APP_ENCRYPTION_KEY` / `_FILE` | yes | 32 random bytes, base64 | AES-256-GCM key for stored secrets (invite tokens, Memtly gallery keys). |
 | `SMTP_HOST`, `SMTP_PORT` | no (defaults `smtp.gmail.com`, `465`) | | Gmail SMTP. |
-| `SMTP_USER` | yes | the Gmail address | |
-| `SMTP_PASSWORD` / `_FILE` | yes | Gmail app password | |
-| `MAIL_FROM` | yes | `"Our Parties" <user@gmail.com>` | Must match the Gmail account or a verified alias. |
+| `SMTP_USER` | no | the Gmail address | Email is off if unset, so an update never needs it. |
+| `SMTP_PASSWORD` / `_FILE` | with `SMTP_USER` | Gmail app password | An empty file counts as unset. |
+| `MAIL_FROM` | no (default `SMTP_USER`) | `"Our Parties" <user@gmail.com>` | Must match the Gmail account or a verified alias. |
+| `EMAIL_DAILY_LIMIT` | no (default `400`) | | Emails to guests in 24 hours before the rest wait. |
 | `MEMTLY_INTERNAL_URL` | with a service user | `http://memtly:5000` | Where the app calls Memtly. |
 | `MEMTLY_PUBLIC_URL` | no | `https://memtly.example.com` | Base for guest gallery links. Memtly gets its own hostname (Q3). Photo features are off if unset. |
 | `MEMTLY_SERVICE_USER`, `MEMTLY_SERVICE_PASSWORD` / `_FILE` | no | | Memtly service account. If unset, galleries are only entered by hand. |
@@ -260,9 +261,13 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Email**
 
-- `email_templates` — `id, party_id NULL (NULL = global default), kind ENUM('invite','update','reminder','thank_you','photos','custom'), subject, body_md, updated_at`.
-- `email_messages` — `id, party_id, invite_id NULL, admin_recipient_id NULL, kind, to_address, subject, open_token_hash, status ENUM('queued','sending','sent','failed'), attempts, last_error, smtp_message_id, queued_at, sent_at`.
-- `email_batches` — `id, party_id, kind, created_by, audience JSON, created_at` (one admin action such as "send update to all who said yes").
+- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom'), subject, body_md, updated_at`.
+- `email_messages` — `id, batch_id NULL, party_id NULL, invite_id NULL, contact_id NULL, admin_recipient_id NULL, kind, to_address, subject, body_enc, open_token_hash, status ENUM('queued','sending','sent','failed','cancelled'), last_error, smtp_message_id, queued_at, sent_at, expires_at`.
+  - `body_enc` is the encrypted Markdown with its variables not filled in, so an
+    invite link is never stored readable. For emails to admins, which can hold a
+    link that works like a password, it is erased once the email is sent or
+    given up on. Attempts are counted in `jobs`.
+- `email_batches` — `id, party_id, kind, created_by, audience JSON, send_key (unique, so pressing Send twice sends once), created_at` (one admin action such as "send update to all who said yes").
 
 **Infrastructure**
 
@@ -301,7 +306,8 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 - RSVP writes use a transaction plus the `version` check.
 - Email sends are idempotent per `email_messages.id`: a row moves
   `queued → sending` in one `UPDATE ... WHERE status='queued'` before SMTP is
-  called.
+  called. A message still `sending` when the app starts was cut off by a crash.
+  It may have arrived, so it is marked `failed` for an admin to decide.
 
 ---
 
@@ -476,7 +482,13 @@ Only names, never emails or answers, are ever shown to other guests.
 - `nodemailer` over SMTPS to `smtp.gmail.com:465` with the app password.
 - Every message has a plain-text part and an HTML part rendered from Markdown
   templates with variables (`{{guest_first_name}}`, `{{party_title}}`,
-  `{{invite_link}}`, `{{rsvp_deadline}}`, ...). Variables are escaped.
+  `{{invite_link}}`, `{{rsvp_deadline}}`, ...). Variables are escaped, and a line
+  whose variable has no value for a guest is left out.
+- Just before sending, the message is checked again: revoked and held invites,
+  parties that are not active (except thank-you and photo emails), and reminders
+  to guests who have replied are cancelled.
+- When Gmail turns the whole account away (wrong password, its own limit),
+  sending pauses for 15 minutes without using up attempts.
 - Sending goes through the `jobs` queue: throttled (default one message every
   2 seconds), retried with backoff on temporary SMTP errors (4xx), marked
   failed on permanent ones (5xx) and shown on the dashboard.
@@ -746,7 +758,7 @@ backup after confirmation.
 | Unit | Validation schemas, plus-one and deadline rules, visibility rules, token handling, `.ics` output, CSV parsing and formula escaping, theme manifest validation, email rendering | Vitest, no I/O. |
 | Integration | Repository layer and transactions, migration runner (fresh DB, re-run is a no-op, checksum mismatch refused, each `down` script reverses its `up`), job queue locking, RSVP optimistic locking, CSV import end to end | Vitest against a real MySQL 8.4 container (compose test profile in CI and locally). |
 | HTTP | Every route: auth required, CSRF rejected without token, rate limits trigger, wrong-party token isolation, ended party behaviour, security headers present | Fastify `inject` with a test DB. |
-| Email | Messages queued, rendered and delivered | Mailpit container as SMTP sink in tests. |
+| Email | Messages queued, rendered and delivered | A real SMTP server inside the test process (`smtp-server`), which can also refuse mail. |
 | End to end | Admin login with password + passkey (Playwright virtual WebAuthn authenticator), create party, invite, open link, envelope reveal, RSVP, edit RSVP, deadline lock, tracking timeline shows events | Playwright against the full compose stack. |
 | Memtly | Adapter login, anti-forgery handling, gallery creation, link format | Contract tests against the pinned Memtly image. |
 | Scripts | ShellCheck; backup and update scripts run against a disposable compose project in CI, including forced migration failure and forced health-check failure to prove rollback | CI job with Docker. |

@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { SENDER } from './admin.ts';
+import { addPasskeyDevice, expectUsable, signIn } from './helpers.ts';
+
+test('an admin previews an invitation, sends it and sees that it went out', async ({ page }) => {
+  await addPasskeyDevice(page);
+  await signIn(page, SENDER);
+  await page.goto('/admin/contacts/new');
+  await page.getByLabel('First name').fill('Zoë');
+  await page.getByLabel('Email').fill('zoe@example.com');
+  await page.getByRole('button', { name: 'Add contact' }).click();
+
+  await page.goto('/admin/parties/new');
+  await page.getByLabel('Title').fill('Harvest supper');
+  await page.getByLabel('Starts').fill('2099-09-21T18:30');
+  await page.getByRole('button', { name: 'Create party' }).click();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await page.getByRole('link', { name: 'Guests' }).click();
+  await page.getByRole('link', { name: 'Invite people' }).click();
+  await page.getByLabel('Zoë').check();
+  await page.getByRole('button', { name: 'Add invites' }).click();
+
+  await page.getByLabel('Party').getByRole('link', { name: 'Email' }).click();
+  await expectUsable(page);
+  await page.getByRole('link', { name: 'Invitation' }).click();
+  await expectUsable(page);
+  await page.getByLabel('Subject').fill('Supper with {{guest_nmae}}');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByText('{{guest_nmae}} does not mean anything')).toBeVisible();
+  await page.getByLabel('Subject').fill('Supper with {{guest_first_name}}');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByText('Supper with Zoë')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open your invitation' })).toBeVisible();
+  await expectUsable(page);
+
+  await page.getByRole('button', { name: 'Send to 1 person' }).click();
+  await expect(page.getByText('Your emails are on their way')).toBeVisible();
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('cell', { name: /^Sent/ })).toBeVisible();
+  }).toPass();
+  await expectUsable(page);
+
+  await page.getByRole('link', { name: 'Tracking' }).click();
+  await expect(page.getByRole('row', { name: /Zoë/ })).toContainText('Yes');
+  await expectUsable(page);
+
+  await page.goto('/admin/email');
+  await expect(page.getByText('1 of at most 400')).toBeVisible();
+  await expectUsable(page);
+});

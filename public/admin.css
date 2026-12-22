@@ -328,6 +328,16 @@ td {
   margin: 0.25rem 0;
 }
 
+.email-preview {
+  max-width: 36rem;
+  margin: 1rem 0;
+  padding: 0.25rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
 .qr {
   background: #fff;
 }

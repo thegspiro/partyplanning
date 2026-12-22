@@ -10,3 +10,10 @@ export const INVITER = {
   name: 'Inviter',
   password: 'another horse battery',
 };
+
+/** For the email test, because each test sets up its own passkey. */
+export const SENDER = {
+  email: 'sender@example.com',
+  name: 'Sam Sender',
+  password: 'a third long passphrase',
+};

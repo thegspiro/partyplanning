@@ -271,7 +271,7 @@ export async function keepPrimaryMember(connection: Connection, id: number): Pro
   );
 }
 
-export type InviteEventType = 'link_opened' | 'rsvp_submitted' | 'rsvp_updated';
+export type InviteEventType = 'link_opened' | 'rsvp_submitted' | 'rsvp_updated' | 'email_opened';
 
 /** Records what a guest did, and moves the invite's status forward, never back. */
 export async function recordEvent(

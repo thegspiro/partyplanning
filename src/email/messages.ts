@@ -56,8 +56,21 @@ export async function alreadyEmailed(
   return new Set(rows.map((row) => row['id'] as number));
 }
 
-/** Tries a party's failed emails again. Returns how many there were. */
+/**
+ * Tries a party's failed emails again and returns how many. Leaves out one whose guest has been
+ * sent a newer email of the same kind, unless that may well have said something else.
+ */
 export async function retryFailed(connection: Connection, partyId: number): Promise<number> {
+  await connection.execute(
+    `UPDATE email_messages old
+       JOIN email_messages newer
+         ON newer.party_id = old.party_id AND newer.contact_id = old.contact_id
+        AND newer.kind = old.kind AND newer.id > old.id
+        AND newer.status IN ('queued', 'sending', 'sent')
+        SET old.status = 'cancelled', old.last_error = 'A newer email replaced it.'
+      WHERE old.party_id = ? AND old.status = 'failed' AND old.kind NOT IN ('update', 'custom')`,
+    [partyId],
+  );
   const [rows] = await connection.execute<RowDataPacket[]>(
     `SELECT id FROM email_messages WHERE party_id = ? AND status = 'failed' ORDER BY id FOR UPDATE`,
     [partyId],

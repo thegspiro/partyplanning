@@ -14,4 +14,6 @@ done
 for name in memtly_admin_password memtly_service_password; do
   printf 'Aa1!%s' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" >"$name"
 done
+# Empty while email is not set up.
+: >smtp_password
 chmod 644 ./*
