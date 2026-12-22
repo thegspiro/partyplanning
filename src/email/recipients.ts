@@ -1,6 +1,6 @@
 import type { Connection, Pool } from 'mysql2/promise';
 import { isHeld, listInvites, type Invite, type InviteMember } from '../invites/repository.ts';
-import { listRsvps } from '../rsvp/repository.ts';
+import { listRsvps, type Rsvp } from '../rsvp/repository.ts';
 import { alreadyEmailed } from './messages.ts';
 
 /** Who an email goes to. Revoked invites and ones waiting to be released are never included. */
@@ -24,6 +24,7 @@ export interface Recipient {
   invite: Invite;
   member: InviteMember;
   saidYes: boolean;
+  rsvp: Rsvp | null;
 }
 
 export interface Recipients {
@@ -40,12 +41,10 @@ export async function findRecipients(
   const invites = (await listInvites(database, partyId)).filter(
     (invite) => invite.revokedAt === null && !isHeld(invite),
   );
-  const replies = new Map(
-    (await listRsvps(database, partyId)).map((rsvp) => [rsvp.inviteId, rsvp.response]),
-  );
+  const rsvps = new Map((await listRsvps(database, partyId)).map((rsvp) => [rsvp.inviteId, rsvp]));
   const invited = await alreadyEmailed(database, partyId, 'invite');
   const included = (invite: Invite, member: InviteMember): boolean => {
-    const reply = replies.get(invite.id);
+    const reply = rsvps.get(invite.id)?.response;
     switch (who) {
       case 'all':
         return true;
@@ -63,7 +62,10 @@ export async function findRecipients(
   const everyone = invites.flatMap((invite) =>
     invite.members
       .filter((member) => included(invite, member))
-      .map((member) => ({ invite, member, saidYes: replies.get(invite.id) === 'yes' })),
+      .map((member) => {
+        const rsvp = rsvps.get(invite.id) ?? null;
+        return { invite, member, rsvp, saidYes: rsvp?.response === 'yes' };
+      }),
   );
   return {
     people: everyone.filter(({ member }) => member.email !== null),

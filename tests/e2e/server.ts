@@ -87,7 +87,7 @@ const app = buildApp({
     ],
     emailProblems: () => emailProblems(pool),
   }),
-  inviteGuestPages: inviteGuestPages(site),
+  inviteGuestPages: inviteGuestPages({ ...site, outbox: email.outbox }),
   emailTracking: emailTracking(pool, []),
 });
 const { guestJobs, adminJobs } = emailSender({

@@ -12,6 +12,7 @@ export const VARIABLES = {
   address: 'The address, once this guest may see it',
   invite_link: 'The guest’s personal link',
   rsvp_deadline: 'When replies are due',
+  rsvp_reply: 'What they replied, such as “Yes, 2 people”',
   personal_message: 'The personal message on the invite',
 } as const;
 export type VariableName = keyof typeof VARIABLES;

@@ -15,6 +15,7 @@ log() {
   line="$(date '+%Y-%m-%d %H:%M:%S %Z') $*"
   printf '%s\n' "$line"
   if [ -n "$log_file" ]; then printf '%s\n' "$line" >>"$log_file"; fi
+  if [ -n "${PARTY_RUN_LOG:-}" ]; then printf '%s\n' "$line" >>"$PARTY_RUN_LOG"; fi
 }
 
 die() {

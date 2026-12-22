@@ -31,6 +31,9 @@ function cliWithInput(input: string, ...args: string[]) {
       DB_NAME: config.name,
       DB_USER: config.user,
       DB_PASSWORD: config.password,
+      APP_BASE_URL: 'https://party.example.com',
+      APP_SECRET_KEY: Buffer.alloc(32, 1).toString('base64'),
+      APP_ENCRYPTION_KEY: Buffer.alloc(32, 2).toString('base64'),
     },
   });
 }
@@ -120,6 +123,17 @@ describe('cli reset-passkeys', () => {
     cli('migrate');
     expect(cli('reset-passkeys', '--email', 'nobody@example.com').status).toBe(1);
     expect(cli('reset-passkeys').status).toBe(2);
+  });
+});
+
+describe('cli report-failure', () => {
+  test('says so when email is not set up, and wants to know what failed', () => {
+    const run = cliWithInput('ERROR: disk full\n', 'report-failure', 'backup');
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe('email is not set up, so nobody was told\n');
+    expect(cli('report-failure').status).toBe(2);
+    expect(cli('report-failure', 'party').status).toBe(2);
   });
 });
 

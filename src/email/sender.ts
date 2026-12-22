@@ -136,7 +136,7 @@ export function emailSender({
     if (message.kind === 'reminder' && rsvp) throw new NotNeeded('They had already replied.');
     return renderGuestEmail(
       template,
-      { party, invite, member, saidYes: rsvp?.response === 'yes' },
+      { party, invite, member, rsvp, saidYes: rsvp?.response === 'yes' },
       links.url(invite.sealedToken),
     );
   }

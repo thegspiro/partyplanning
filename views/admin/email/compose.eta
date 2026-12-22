@@ -16,7 +16,10 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <input type="hidden" name="kind" value="<%= draft.kind %>">
   <input type="hidden" name="invite" value="<%= draft.invite ?? '' %>">
-<% if (single) { %>
+<% if (it.automatic) { %>
+  <p>This goes out on its own as soon as a guest replies, to everyone on the invite who has an email address. Here you choose what it says.</p>
+  <input type="hidden" name="who" value="<%= draft.who %>">
+<% } else if (single) { %>
   <p><strong>To:</strong> <%= it.inviteName ?? it.audiences[0].label %></p>
   <input type="hidden" name="who" value="<%= it.audiences[0].who %>">
 <% } else { %>
@@ -51,11 +54,12 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <% if (preview) { %>
 <h2 id="preview">Preview</h2>
 <% if (preview.email) { %>
-<p>This is what <%= preview.firstName %> gets.</p>
+<p>This is what <%= preview.firstName %> <%= it.automatic ? 'would get after saying yes' : 'gets' %>.</p>
 <div class="email-preview">
   <p><strong><%= preview.email.subject %></strong></p>
 <%~ preview.email.bodyHtml %>
 </div>
+<% if (!it.automatic) { %>
 <details class="field">
   <summary>Goes to <%= people(preview.people.length) %></summary>
   <ul>
@@ -64,17 +68,18 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <% } %>
   </ul>
 </details>
+<% } %>
 <% } else { %>
-<p class="notice">Nobody would get this email.</p>
+<p class="notice"><%= it.automatic ? 'Invite somebody first to see a preview.' : 'Nobody would get this email.' %></p>
 <% } %>
 <% if (preview.withoutAddress.length > 0) { %>
 <p class="notice">No email address, so these guests are left out:
 <% preview.withoutAddress.forEach((member, index) => { %><%= index > 0 ? ', ' : ' ' %><a href="/admin/contacts/<%= member.contactId %>"><%= member.name %></a><% }); %>.</p>
 <% } %>
-<% if (preview.delayed > 0) { %>
+<% if (preview.delayed > 0 && !it.automatic) { %>
 <p class="notice">At most <%= preview.dailyLimit %> emails go out in 24 hours, so Gmail does not block your account. <%= people(preview.delayed) %> will get this later, as soon as there is room.</p>
 <% } %>
-<% if (preview.email) { %>
+<% if (preview.email && !it.automatic) { %>
 <% if (!it.enabled) { %>
 <p class="notice">Email is not set up yet, so this cannot be sent. <a href="/admin/email">See what is needed</a>.</p>
 <% } else if (party.status !== 'active') { %>

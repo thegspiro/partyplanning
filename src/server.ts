@@ -80,6 +80,7 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
+      outbox,
     }),
     emailTracking: emailTracking(pool, config.trustedProxies),
   });
