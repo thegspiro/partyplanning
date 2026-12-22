@@ -86,6 +86,15 @@ export function jobQueue(pool: Pool) {
       );
     },
 
+    /** Puts the job back until a later time, without counting this attempt. */
+    postpone: async (job: ClaimedJob, until: Date): Promise<void> => {
+      await pool.execute<ResultSetHeader>(
+        `UPDATE jobs SET run_at = ?, attempts = attempts - 1, locked_by = NULL, locked_until = NULL
+          WHERE id = ? AND locked_by = ?`,
+        [until, job.id, worker],
+      );
+    },
+
     fail: async (job: ClaimedJob, message: string): Promise<void> => {
       const wait = RETRY_SECONDS[Math.min(job.attempts, RETRY_SECONDS.length) - 1] ?? 0;
       await pool.execute<ResultSetHeader>(

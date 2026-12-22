@@ -43,6 +43,7 @@ describe('loadConfig', () => {
       defaultTimezone: 'America/New_York',
       db: { host: 'db', port: 3306, name: 'party', user: 'party', password: 's3cret' },
       memtly: null,
+      email: null,
     });
   });
 
@@ -211,5 +212,57 @@ describe('loadDatabaseConfig', () => {
   test('needs only the database settings, so the CLI works without the rest', () => {
     const databaseOnly = { ...valid, APP_BASE_URL: '', APP_SECRET_KEY: '', APP_ENCRYPTION_KEY: '' };
     expect(loadDatabaseConfig(databaseOnly).name).toBe('party');
+  });
+});
+
+describe('email settings', () => {
+  const email = { SMTP_USER: 'host@example.com', SMTP_PASSWORD: 'abcd efgh ijkl mnop' };
+
+  test('are off without SMTP_USER, even with an empty password file', () => {
+    const path = secretFile('');
+    expect(loadConfig({ ...valid, SMTP_PASSWORD_FILE: path }).email).toBeNull();
+    expect(() =>
+      loadConfig({ ...valid, SMTP_USER: 'host@example.com', SMTP_PASSWORD_FILE: path }),
+    ).toThrow('SMTP_PASSWORD is required with SMTP_USER');
+  });
+
+  test('default to Gmail and drop the spaces Google shows in app passwords', () => {
+    expect(loadConfig({ ...valid, ...email }).email).toEqual({
+      host: 'smtp.gmail.com',
+      port: 465,
+      user: 'host@example.com',
+      password: 'abcdefghijklmnop',
+      from: { name: '', address: 'host@example.com' },
+      dailyLimit: 400,
+    });
+  });
+
+  test('keep the password as it is for other servers', () => {
+    const config = loadConfig({
+      ...valid,
+      ...email,
+      SMTP_HOST: 'mail.example.com',
+      SMTP_PORT: '587',
+    });
+    expect(config.email).toMatchObject({ port: 587, password: 'abcd efgh ijkl mnop' });
+  });
+
+  test.each([
+    [
+      '"Our Parties" <parties@example.com>',
+      { name: 'Our Parties', address: 'parties@example.com' },
+    ],
+    ['Our Parties <parties@example.com>', { name: 'Our Parties', address: 'parties@example.com' }],
+    ['parties@example.com', { name: '', address: 'parties@example.com' }],
+  ])('read MAIL_FROM %s', (MAIL_FROM, from) => {
+    expect(loadConfig({ ...valid, ...email, MAIL_FROM }).email?.from).toEqual(from);
+  });
+
+  test.each([
+    ['MAIL_FROM', 'Our Parties'],
+    ['SMTP_USER', 'host'],
+    ['EMAIL_DAILY_LIMIT', '0'],
+  ])('refuse %s=%s', (name, value) => {
+    expect(() => loadConfig({ ...valid, ...email, [name]: value })).toThrow(name);
   });
 });

@@ -18,6 +18,17 @@ export interface MemtlyConfig {
   service: { internalUrl: URL; user: string; password: string } | null;
 }
 
+export interface EmailConfig {
+  host: string;
+  /** 465 means TLS from the start. Any other port has to offer STARTTLS. */
+  port: number;
+  user: string;
+  password: string;
+  from: { name: string; address: string };
+  /** Emails to guests stop at this many in 24 hours and go on when there is room again. */
+  dailyLimit: number;
+}
+
 export interface Config {
   port: number;
   logLevel: LogLevel;
@@ -34,6 +45,8 @@ export interface Config {
   db: DatabaseConfig;
   /** Null turns photo galleries off. */
   memtly: MemtlyConfig | null;
+  /** Null turns email off. */
+  email: EmailConfig | null;
 }
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -45,7 +58,10 @@ const SECRETS = [
   'APP_SECRET_KEY',
   'APP_ENCRYPTION_KEY',
   'MEMTLY_SERVICE_PASSWORD',
+  'SMTP_PASSWORD',
 ] as const;
+/** Secrets whose file may be empty, which means the feature is not set up. */
+const MAY_BE_EMPTY = new Set<string>(['SMTP_PASSWORD']);
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -110,6 +126,21 @@ function isCidr(value: string): boolean {
   return family !== 0 && Number(bits) <= (family === 4 ? 32 : 128);
 }
 
+const emailAddress = z.email('must be an email address').max(254);
+/** An address, or a name and an address: Our Parties <parties@example.com> */
+const mailbox = z.string().transform((value, context) => {
+  const [, name = '', address = ''] = /^(?:(.*?)\s*<([^<>]+)>|)$/.exec(value.trim()) ?? [];
+  const parsed = {
+    name: name.replace(/^"(.*)"$/, '$1').trim(),
+    address: address === '' ? value.trim() : address,
+  };
+  if (!emailAddress.safeParse(parsed.address).success || /[\r\n]/.test(parsed.name)) {
+    context.addIssue('must look like Our Parties <parties@example.com>');
+    return z.NEVER;
+  }
+  return parsed;
+});
+
 const databaseSchema = z.object({
   DB_HOST: required,
   DB_PORT: port,
@@ -135,6 +166,16 @@ const schema = databaseSchema.extend({
   MEMTLY_INTERNAL_URL: memtlyInternalUrl.optional(),
   MEMTLY_SERVICE_USER: z.string().optional(),
   MEMTLY_SERVICE_PASSWORD: z.string().optional(),
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  SMTP_PORT: port.default(465),
+  SMTP_USER: emailAddress.optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: mailbox.optional(),
+  EMAIL_DAILY_LIMIT: z
+    .string()
+    .regex(/^[1-9]\d{0,5}$/, 'must be a whole number above 0')
+    .transform(Number)
+    .default(400),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -149,6 +190,23 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     defaultTimezone: parsed.APP_TIMEZONE_DEFAULT,
     db: databaseConfig(parsed),
     memtly: memtlyConfig(parsed),
+    email: emailConfig(parsed),
+  };
+}
+
+/** SMTP_USER switches email on, and then needs the password. */
+function emailConfig(parsed: z.output<typeof schema>): EmailConfig | null {
+  const { SMTP_HOST: host, SMTP_USER: user, SMTP_PASSWORD: password } = parsed;
+  if (user === undefined) return null;
+  if (password === undefined) throw configError(['SMTP_PASSWORD is required with SMTP_USER']);
+  return {
+    host,
+    port: parsed.SMTP_PORT,
+    user,
+    // Google shows app passwords in groups of four letters, but the spaces are not part of them.
+    password: host === 'smtp.gmail.com' ? password.replaceAll(/\s/g, '') : password,
+    from: parsed.MAIL_FROM ?? { name: '', address: user },
+    dailyLimit: parsed.EMAIL_DAILY_LIMIT,
   };
 }
 
@@ -204,8 +262,8 @@ function parseEnvironment<T extends z.ZodObject>(wanted: T, env: NodeJS.ProcessE
     }
     try {
       const content = readFileSync(path, 'utf8').replace(/\r?\n$/, '');
-      if (content === '') throw new Error('empty');
-      values[name] = content;
+      if (content !== '') values[name] = content;
+      else if (!MAY_BE_EMPTY.has(name)) throw new Error('empty');
     } catch {
       unreadable.add(name);
       problems.push(`${fileVariable} must point to a readable, non-empty file`);

@@ -7,6 +7,7 @@ type Database = Pool | Connection;
 export interface InviteMember {
   contactId: number;
   name: string;
+  firstName: string;
   email: string | null;
   /** What admins noted on the contact. Guests never see these. */
   dietary: string | null;
@@ -73,6 +74,7 @@ async function loadInvites(
     invites.get(row['inviteId'] as number)?.members.push({
       contactId: row['contactId'] as number,
       name: contactName(row as unknown as Parameters<typeof contactName>[0]),
+      firstName: row['first_name'] as string,
       email: row['email'] as string | null,
       dietary: row['dietary'] as string | null,
       accessibility: row['accessibility'] as string | null,
@@ -231,7 +233,7 @@ export async function replaceToken(
   );
 }
 
-/** Moves every member and tracking event of some invites into another, then removes them. */
+/** Moves every member, email and tracking event of some invites into another, then removes them. */
 export async function mergeInvites(
   connection: Connection,
   target: { id: number; householdName: string | null },
@@ -243,6 +245,10 @@ export async function mergeInvites(
       [target.id, id],
     );
     await connection.execute('UPDATE invite_events SET invite_id = ? WHERE invite_id = ?', [
+      target.id,
+      id,
+    ]);
+    await connection.execute('UPDATE email_messages SET invite_id = ? WHERE invite_id = ?', [
       target.id,
       id,
     ]);
