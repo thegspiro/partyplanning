@@ -80,11 +80,25 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
 
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(link);
+  const envelope = guest.getByRole('button', { name: 'Open your invitation' });
+  await expect(envelope).toBeVisible();
+  await expect(guest.getByText('Our garden')).toBeHidden();
+  await expectUsable(guest);
+  // It never stands still, which a click would wait for.
+  await envelope.press('Enter');
   await expect(guest.getByRole('heading', { name: 'Midsummer dinner' })).toBeVisible();
   await expect(guest.getByText('Our garden')).toBeVisible();
   await expect(guest.getByText('You will see the address once you say yes.')).toBeVisible();
   await expect(guest.getByText('Use gate 4')).toBeHidden();
+  await expect(envelope).toBeHidden();
+  await expect(guest).toHaveURL(/\/party$/);
   await expectUsable(guest);
+  await guest.getByRole('link', { name: 'Reply now' }).click();
+  // Neither Back nor the link itself plays the opening a second time.
+  await guest.goBack();
+  await expect(guest.getByText('Our garden')).toBeVisible();
+  await guest.goto(link);
+  await expect(guest.getByText('Our garden')).toBeVisible();
   await guest.getByRole('link', { name: 'Reply now' }).click();
 
   await expect(guest.getByText('Only 2 places are left for you.')).toBeVisible();

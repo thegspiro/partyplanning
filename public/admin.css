@@ -384,3 +384,14 @@ td {
     display: none;
   }
 }
+
+.theme-form:has([name='template'][value='none']:checked) .theme-elements {
+  display: none;
+}
+
+.theme-picture {
+  display: block;
+  max-width: 14rem;
+  max-height: 10rem;
+  border: 1px solid var(--border);
+}

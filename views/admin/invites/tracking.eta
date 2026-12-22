@@ -6,14 +6,15 @@
   <div><dt>Invites</dt><dd><%= it.totals.invites %></dd></div>
   <div><dt>Sent</dt><dd><%= it.totals.sent %></dd></div>
   <div><dt>Opened the link</dt><dd><%= it.totals.opened %></dd></div>
+  <div><dt>Saw the invitation</dt><dd><%= it.totals.viewed %></dd></div>
   <div><dt>Replied</dt><dd><%= it.totals.replied %></dd></div>
 </dl>
-<p class="hint">Chat apps open links on their own to show a preview. The ones we recognize are not counted, but others may show up as opened.</p>
+<p class="hint">Chat apps open links on their own to show a preview. The ones we recognize are not counted, but others may show up as opened. Seeing the invitation counts once the envelope is open, and is not noticed in browsers without JavaScript.</p>
 <% if (it.invites.length > 0) { %>
 <div class="table-scroll">
   <table>
     <thead>
-      <tr><th scope="col">Invite</th><th scope="col">Sent</th><th scope="col">Opened</th><th scope="col">Reply</th></tr>
+      <tr><th scope="col">Invite</th><th scope="col">Sent</th><th scope="col">Opened</th><th scope="col">Seen</th><th scope="col">Reply</th></tr>
     </thead>
     <tbody>
 <% for (const invite of it.invites) { %>
@@ -43,6 +44,7 @@
 <% } %>
 <% } %>
         </td>
+        <td><%= invite.viewed ?? 'Not yet' %></td>
         <td>
           <%= invite.reply ?? 'Not yet' %>
 <% if (invite.replied) { %>

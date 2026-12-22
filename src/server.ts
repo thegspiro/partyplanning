@@ -29,6 +29,7 @@ import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 import { photoPages } from './photos/admin-pages.ts';
 import { photoGalleries } from './photos/galleries.ts';
+import { themePages } from './themes/theme-pages.ts';
 import { databaseReadiness } from './readiness.ts';
 
 async function main(): Promise<void> {
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
         linkPages(pool, links),
         fieldPages(pool),
         foodPages(pool),
+        themePages(pool, config.uploadDir),
         responsePages(pool),
         partyEmailPages(emailOptions),
         attendancePages(pool),
@@ -84,6 +86,7 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
+      uploadDir: config.uploadDir,
     }),
     emailTracking: emailTracking(pool, config.trustedProxies),
   });

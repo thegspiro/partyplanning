@@ -41,6 +41,7 @@ describe('loadConfig', () => {
       encryptionKey: Buffer.alloc(32, 8),
       trustedProxies: [],
       defaultTimezone: 'America/New_York',
+      uploadDir: '/data/uploads',
       db: { host: 'db', port: 3306, name: 'party', user: 'party', password: 's3cret' },
       memtly: null,
       email: null,

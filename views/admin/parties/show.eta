@@ -62,6 +62,9 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
 <% if (!party.archivedAt) { %>
   <a class="button" href="<%= path %>/edit">Edit details</a>
 <% } %>
+<% if (party.theme.template) { %>
+  <a class="button button-secondary" href="<%= path %>/preview?opening=1">Preview the invitation</a>
+<% } %>
   <a class="button button-secondary" href="<%= path %>/preview">Preview guest page</a>
   <a class="button button-secondary" href="<%= path %>/preview?reply=yes">Preview after a yes</a>
   <form method="post" action="<%= path %>/duplicate">

@@ -7,6 +7,9 @@ import { EXTRA_DETAILS, type ExtraDetail } from '../parties/extra-details.ts';
 import { mapUrl, partyForGuest, type Party } from '../parties/party.ts';
 import type { FoodView } from '../rsvp/courses.ts';
 import { formatPartyTime } from '../party-time.ts';
+import { THEME_STYLESHEET } from '../themes/files.ts';
+import type { ThemeKey } from '../themes/templates.ts';
+import { themeValues } from '../themes/theme.ts';
 
 /** What guests see at any address of a party that is over. */
 export function renderEndedPage(): string {
@@ -34,20 +37,69 @@ export interface PartyPageOptions {
   extraDetails: readonly ExtraDetail[];
   saidYes: boolean;
   food: FoodView | null;
+  /** The address the theme's stylesheet and pictures are under. */
+  themePath: string;
   guest?: GuestView | null;
+  /** Puts the theme's opening, such as the envelope, in front of the page. */
+  opening?: Opening | null;
+  /** Lets the page report that the guest has seen it. */
+  viewed?: ViewedReport | null;
+}
+
+export interface Opening {
+  /** Who the invitation is addressed to. */
+  guestName: string;
+  /** Where the browser says it is once the page is open, so that Back does not play it again. */
+  partyUrl: string | null;
+}
+
+export interface ViewedReport {
+  url: string;
+  csrfToken: string;
+}
+
+/** What the views need to show a party's theme. */
+export interface ThemeView {
+  key: ThemeKey;
+  stylesheet: string;
+  /** Every setting of the template. */
+  values: Record<string, string>;
+}
+
+/** Null for a party with the plain page. */
+export function themeView({ theme }: Party, themePath: string): ThemeView | null {
+  if (theme.template === null) return null;
+  return {
+    key: theme.template,
+    stylesheet: `${themePath}/${THEME_STYLESHEET}`,
+    values: themeValues(theme),
+  };
 }
 
 /** The party info page. An ended party gives the ended page instead. */
 export function renderPartyPage(
   party: Party,
-  { calendarUrl, extraDetails, saidYes, food, guest = null }: PartyPageOptions,
+  {
+    calendarUrl,
+    extraDetails,
+    saidYes,
+    food,
+    themePath,
+    guest = null,
+    opening = null,
+    viewed = null,
+  }: PartyPageOptions,
 ): string {
   if (party.status === 'ended') return renderEndedPage();
   const { address, mapUrlOverride } = partyForGuest(party, saidYes);
   const shown = extraDetails.filter(({ afterYes }) => saidYes || !afterYes);
   const map = mapUrl({ address, mapUrlOverride });
+  const theme = themeView(party, themePath);
   return renderView('guest/party', {
     title: party.title,
+    theme,
+    opening: theme && opening,
+    viewed,
     when: formatPartyTime(party.startsAt, party.endsAt, party.timezone),
     venueName: party.venueName,
     address,

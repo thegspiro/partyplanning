@@ -70,9 +70,9 @@ const noteId = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 interface PartyRoute {
   Params: { slug: string };
 }
-/** With ?reply=yes, what a guest who said yes gets. */
+/** With ?reply=yes, what a guest who said yes gets. With ?opening=1, the invitation's opening. */
 interface PreviewRoute extends PartyRoute {
-  Querystring: { reply?: string };
+  Querystring: { reply?: string; opening?: string };
 }
 interface NoteRoute {
   Params: { slug: string; noteId: string };
@@ -378,6 +378,8 @@ function registerRoutes(
         extraDetails: await listExtraDetails(pool, party.id),
         saidYes,
         food: foodView(party, await listFields(pool, party.id)),
+        themePath: `${PARTIES}/${party.slug}/theme`,
+        opening: request.query.opening === '1' ? { guestName: 'Alex & Sam', partyUrl: null } : null,
       }),
     );
   });

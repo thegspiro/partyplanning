@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import mysql from 'mysql2/promise';
 import { createAdmin } from '../../src/admin/admins.ts';
 import { hashPassword } from '../../src/admin/passwords.ts';
@@ -26,19 +29,21 @@ import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
 import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { themePages } from '../../src/themes/theme-pages.ts';
 import { photoPages } from '../../src/photos/admin-pages.ts';
 import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createJobRunner } from '../../src/jobs/runner.ts';
 import { startMailCatcher } from '../support/mail-catcher.ts';
 import { createTestDatabase } from '../integration/database.ts';
-import { ADMIN, INVITER, SENDER, THANKER } from './admin.ts';
+import { ADMIN, DESIGNER, INVITER, SENDER, THANKER } from './admin.ts';
 
 // Serves the real app on a new database, which is dropped when Playwright stops it.
+const uploadDir = mkdtempSync(join(tmpdir(), 'party-uploads-'));
 const port = Number(process.argv[2]);
 const database = await createTestDatabase();
 const connection = await mysql.createConnection(connectionOptions(database.config));
 await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
-for (const { email, name, password } of [ADMIN, INVITER, SENDER, THANKER]) {
+for (const { email, name, password } of [ADMIN, INVITER, SENDER, THANKER, DESIGNER]) {
   await createAdmin(connection, {
     email,
     displayName: name,
@@ -54,6 +59,7 @@ const site = {
   baseUrl: new URL(`http://localhost:${port}`),
   secretKey: Buffer.alloc(32, 1),
   trustedProxies: [],
+  uploadDir,
 };
 const links = inviteLinks(site.baseUrl, secrets);
 const photos = photoGalleries({
@@ -81,6 +87,7 @@ const app = buildApp({
       linkPages(pool, links),
       fieldPages(pool),
       foodPages(pool),
+      themePages(pool, uploadDir),
       responsePages(pool),
       partyEmailPages(email),
       attendancePages(pool),

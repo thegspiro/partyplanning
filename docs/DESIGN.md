@@ -321,9 +321,10 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 
 | Route | Purpose |
 |---|---|
-| `GET /i/:token` | Entry from email link or QR. Records `link_opened`, sets a guest cookie, redirects to `/i/:token/invite` (to `/i/:token/party` until Phase 5 adds the reveal). Unknown or revoked token → generic 404 (no detail leaked). Party `draft` → the same 404. Party `ended` → "This event has ended". |
-| `GET /i/:token/invite` | The themed reveal (envelope opening first). Ends on the party info page. |
-| `POST /i/:token/viewed` | Beacon sent when the reveal finishes or is skipped. Records `invite_viewed` once per day per invite. |
+| `GET /i/:token` | Entry from email link or QR. Records `link_opened`, sets a guest cookie, redirects to `/i/:token/invite` the first time, and to `/i/:token/party` once this browser has opened the invitation or when the party has no theme. Unknown or revoked token → generic 404 (no detail leaked). Party `draft` → the same 404. Party `ended` → "This event has ended". |
+| `GET /i/:token/invite` | The themed reveal (envelope opening first) in front of the party info page. Without JavaScript only the party info page shows. |
+| `GET /i/:token/theme/:file` | The theme's generated stylesheet (`theme.css`) and its uploaded pictures. |
+| `POST /i/:token/viewed` | Beacon sent when the reveal finishes or is skipped, or when a party page without a theme is shown. Records `invite_viewed` once per day per invite, and sets the cookie that stops the reveal from playing again. |
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
 | `GET /i/:token/rsvp` | RSVP form built from `rsvp_fields`, pre-filled when editing. Shows deadline. Read-only after deadline or lock. |
 | `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email if enabled. |
@@ -350,7 +351,7 @@ The map link is built from the address as
 | Tags | list, create, rename, delete (removes associations only) |
 | Parties | list, create, edit details, `POST /admin/parties/:id/status` (draft / active / ended), start from a ready-made kind of party (`src/parties/starting-points.ts`), duplicate a past party (copies settings, fields, theme, not guests, notes, RSVP deadline or lock), archive and restore (not while active), `GET /admin/parties/:id/preview` (the guest info page, or the ended page). `:id` in party routes is the slug. |
 | Extra details | `GET/POST /admin/parties/:id/details` — dress code, parking and other optional information, each for everyone or only for guests who said yes |
-| Theme | `GET /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/theme/preview` |
+| Theme | `GET/POST /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/preview?opening=1` (the reveal) |
 | RSVP form | `GET /admin/parties/:id/fields`, add / edit / reorder / hide fields |
 | Food | `GET/POST /admin/parties/:id/food` — serving style, potluck sign-up and whether guests see it; `.../food/courses` — add, edit, reorder, remove courses |
 | Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, second tier and release, places left, revoke, show link, download QR (SVG/PNG), printable QR sheet |
@@ -459,20 +460,26 @@ Only names, never emails or answers, are ever shown to other guests.
 
 ### 6.6 Themes and templates
 
-- A template is a folder in the repo, `templates/<key>/`, with
-  `manifest.json`, `reveal.eta`, `theme.css`, `reveal.js` and default assets.
-- `manifest.json` declares editable elements with types the admin UI renders
-  generically: `color`, `image`, `text`, `font` (from a bundled list),
-  `choice`. Example for the envelope:
-  `envelopeColor`, `linerPattern` (image), `sealColor`, `sealInitials` (text,
-  ≤ 3 chars), `cardBackground` (image), `headline`, `font`.
+- A template is an entry in `src/themes/templates.ts` (its manifest), the view
+  `views/themes/<key>.eta` and the folder `public/themes/<key>/` with
+  `theme.css` and default assets. `public/opening.js` and
+  `public/themes/opening.css` hold what every reveal shares.
+- `parties.theme_template` is `NULL` for the plain page without a reveal.
+  Parties made before themes keep it; new parties start with the envelope.
+- The manifest declares editable elements with types the admin UI renders
+  generically: `color`, `image`, `text`, `choice`. Examples for the envelope:
+  `envelopeColor`, `liner` (choice) or `linerImage`, `sealColor`,
+  `sealInitials` (text, ≤ 3 chars), `cardImage`, `headline`, `lettering`
+  (choice of bundled font pairs).
 - `parties.theme_settings` holds the chosen values, validated against the
   manifest on save. Colors are validated as hex; text is escaped on output;
   values reach CSS only as custom properties set from validated hex, never as
-  raw CSS.
+  raw CSS. They come in a stylesheet of their own, because the security policy
+  forbids inline styles. Text colors are adjusted until they are readable.
 - Images: PNG, JPEG or WebP, ≤ 10 MB, content-sniffed (not trusted by
   extension), re-encoded by `sharp` to WebP, resized to ≤ 2400 px, metadata
-  stripped, stored under `UPLOAD_DIR/parties/<id>/` with random filenames.
+  stripped, stored under `UPLOAD_DIR/themes/` with random filenames. Replaced
+  images are kept: a copied party may use them, and so may a restored database.
 - First template: **envelope** (envelope on a surface; tap or click opens the
   flap, card slides out, card becomes the party info page). The design keeps
   the door open for a second template such as **scratch-off** (canvas reveal
