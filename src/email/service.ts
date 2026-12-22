@@ -4,12 +4,12 @@ import { isDuplicateKey } from '../db/duplicate-key.ts';
 import { inTransaction } from '../db/transaction.ts';
 import { RequestError } from '../http/errors.ts';
 import { lockGuestList } from '../invites/repository.ts';
-import type { Party } from '../parties/party.ts';
+import type { Party, PartyStatus } from '../parties/party.ts';
 import { findPartyById } from '../parties/repository.ts';
 import type { EmailOutbox } from './outbox.ts';
 import { findRecipients, type Audience } from './recipients.ts';
 import type { EmailTemplate } from './render.ts';
-import type { GuestEmailKind } from './templates.ts';
+import { AFTER_THE_PARTY, type GuestEmailKind } from './templates.ts';
 
 export interface Batch {
   kind: GuestEmailKind;
@@ -22,6 +22,11 @@ export interface Batch {
 }
 
 export type SendResult = 'queued' | 'already_queued' | 'list_changed';
+
+/** Whether a party's guests can be sent this now. */
+export function canSend(kind: GuestEmailKind, status: PartyStatus): boolean {
+  return status === 'active' || (status === 'ended' && AFTER_THE_PARTY.has(kind));
+}
 
 /** Queues one email to everyone in an audience, with its audit entry. */
 export async function sendBatch(
@@ -36,7 +41,7 @@ export async function sendBatch(
     return await inTransaction<SendResult>(pool, async (connection) => {
       await lockGuestList(connection, partyId);
       const party = await findPartyById(connection, partyId);
-      if (party?.status !== 'active' || party.archivedAt !== null) {
+      if (!party || !canSend(kind, party.status) || party.archivedAt !== null) {
         throw new RequestError(409, 'Turn the party on before emailing its guests.');
       }
       // Before looking at the audience, which the first press of Send has already changed.

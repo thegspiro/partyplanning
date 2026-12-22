@@ -51,7 +51,7 @@ function appWith(emailEnabled: boolean) {
   return buildApp({
     logger: false,
     checkReadiness: () => Promise.resolve({ ready: true }),
-    admin: { auth, pages: [attendancePages(pool), thankYouPages(pool, outbox)] },
+    admin: { auth, pages: [attendancePages(pool), thankYouPages(pool, outbox, null)] },
   });
 }
 

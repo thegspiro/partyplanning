@@ -11,6 +11,7 @@ import { findInvite, inviteName } from '../invites/repository.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
+import type { PhotoGalleries } from '../photos/galleries.ts';
 import type { Rsvp } from '../rsvp/repository.ts';
 import { renderGuestEmail } from './guest-email.ts';
 import {
@@ -29,7 +30,7 @@ import {
   type Recipient,
 } from './recipients.ts';
 import { VARIABLES } from './render.ts';
-import { sendBatch } from './service.ts';
+import { canSend, sendBatch } from './service.ts';
 import {
   findTemplate,
   GUEST_EMAILS,
@@ -45,6 +46,7 @@ const KINDS = {
   reminder: ['waiting'],
   update: ['all', 'yes', 'maybe', 'waiting'],
   custom: ['all', 'yes', 'maybe', 'waiting'],
+  photos: ['yes', 'all'],
   confirmation: ['all'],
 } as const satisfies Partial<Record<keyof typeof GUEST_EMAILS, readonly AudienceName[]>>;
 type Kind = keyof typeof KINDS;
@@ -102,6 +104,8 @@ export interface EmailPagesOptions {
   /** Who emails come from, or null while email is not set up. */
   from: { name: string; address: string } | null;
   dailyLimit: number;
+  /** Null while photo galleries are not set up. */
+  photos: PhotoGalleries | null;
 }
 
 /** A party's emails: writing, previewing and sending them, and what became of them. */
@@ -118,8 +122,11 @@ export function partyEmailPages(options: EmailPagesOptions): AdminPages {
 function registerPartyRoutes(
   app: FastifyInstance,
   auth: AdminAuth,
-  { pool, outbox, dailyLimit }: EmailPagesOptions,
+  { pool, outbox, dailyLimit, photos }: EmailPagesOptions,
 ): void {
+  const kinds = (Object.keys(KINDS) as Kind[]).filter((kind) => kind !== 'photos' || photos);
+  const hasPhotos = async (party: Party) => (await photos?.isReady(pool, party.id)) ?? false;
+
   const emailPath = (party: Party) => `/admin/parties/${party.slug}/email`;
 
   app.get<PartyRoute>('/:slug/email', async (request, reply) => {
@@ -134,7 +141,10 @@ function registerPartyRoutes(
       party,
       notice: notice(request),
       enabled: outbox.enabled,
-      kinds: Object.keys(KINDS).map((kind) => ({ kind, label: GUEST_EMAILS[kind as Kind].label })),
+      kinds: kinds
+        // Before the party everything can be written, to be sent later.
+        .filter((kind) => party.status !== 'ended' || canSend(kind, party.status))
+        .map((kind) => ({ kind, label: GUEST_EMAILS[kind].label })),
       totals: {
         sent: count('sent'),
         waiting: count('queued', 'sending'),
@@ -176,6 +186,9 @@ function registerPartyRoutes(
     draft: Draft,
     { preview = false, errors = {} }: { preview?: boolean; errors?: Record<string, string> } = {},
   ) {
+    if (!kinds.includes(draft.kind)) {
+      throw new RequestError(404, 'Photo galleries are not set up.');
+    }
     const invite = draft.invite === null ? null : await findInvite(pool, party.id, draft.invite);
     if (draft.invite !== null && !invite) {
       throw new RequestError(404, 'This invite does not exist.');
@@ -188,6 +201,8 @@ function registerPartyRoutes(
       notice: notice(request),
       enabled: outbox.enabled,
       automatic: draft.kind === AUTOMATIC,
+      sendable: canSend(draft.kind, party.status),
+      needsGallery: draft.kind === 'photos' && !(await hasPhotos(party)),
       inviteName: invite && inviteName(invite),
       audiences: (invite ? ['one'] : KINDS[draft.kind]).map((who) => ({
         who,
@@ -215,7 +230,12 @@ function registerPartyRoutes(
       email: first
         ? renderGuestEmail(
             { subject: draft.subject, bodyMd: draft.body },
-            { party, ...first, ...(draft.kind === AUTOMATIC && exampleReply(first)) },
+            {
+              party,
+              ...first,
+              hasPhotos: await hasPhotos(party),
+              ...(draft.kind === AUTOMATIC && exampleReply(first)),
+            },
           )
         : null,
     };
@@ -294,6 +314,9 @@ function registerPartyRoutes(
     const { party, data } = form;
     if (data.kind === AUTOMATIC) {
       throw new RequestError(409, 'This email is sent on its own when a guest replies.');
+    }
+    if (data.kind === 'photos' && !(await hasPhotos(party))) {
+      throw new RequestError(409, 'This party has no photo gallery yet.');
     }
     const result = await sendBatch(
       pool,

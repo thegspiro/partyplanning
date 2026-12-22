@@ -17,7 +17,7 @@ import { emailProblems, listEmails, retryFailed } from '../../src/email/messages
 import { reportFailure } from '../../src/email/failure-report.ts';
 import { createOutbox } from '../../src/email/outbox.ts';
 import { emailSender } from '../../src/email/sender.ts';
-import { findTemplate } from '../../src/email/templates.ts';
+import { findTemplate, saveTemplate } from '../../src/email/templates.ts';
 import { emailTracking } from '../../src/email/tracking.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
 import { linkPages } from '../../src/invites/link-pages.ts';
@@ -40,6 +40,7 @@ import {
   setPartyStatus,
 } from '../../src/parties/repository.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { photoGalleries, type PhotoGalleries } from '../../src/photos/galleries.ts';
 import { Browser } from '../support/browser.ts';
 import { fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
 import { smtpError, startMailCatcher, type MailCatcher } from '../support/mail-catcher.ts';
@@ -49,6 +50,11 @@ const ORIGIN = 'https://party.example.com';
 const secrets = createSecretBox(Buffer.alloc(32, 7));
 const links = inviteLinks(new URL(ORIGIN), secrets);
 const outbox = createOutbox({ secrets, enabled: true });
+const photos = photoGalleries({
+  publicUrl: new URL('https://memtly.example.com'),
+  secrets,
+  memtly: null,
+});
 const auth = fakeAdminAuth();
 const logger = pino({ level: 'silent' });
 
@@ -90,12 +96,13 @@ beforeEach(async () => {
   };
 });
 
-function site(enabled = true) {
+function site(enabled = true, galleries: PhotoGalleries | null = photos) {
   const options = {
     pool,
     outbox: createOutbox({ secrets, enabled }),
     from: enabled ? catcher.config.from : null,
     dailyLimit: 2,
+    photos: galleries,
   };
   return buildApp({
     logger: false,
@@ -107,7 +114,7 @@ function site(enabled = true) {
         invitePages(pool, links),
         partyEmailPages(options),
         emailStatusPage(options),
-        linkPages(pool, links),
+        linkPages(pool, links, galleries),
       ],
     },
     emailTracking: emailTracking(pool, []),
@@ -118,6 +125,7 @@ function site(enabled = true) {
       secretKey: Buffer.alloc(32, 1),
       trustedProxies: [],
       outbox: options.outbox,
+      photos: galleries,
     }),
   });
 }
@@ -134,6 +142,7 @@ function worker(options: { mailer?: Mailer; dailyLimit?: number; spacingMs?: num
     dailyLimit: 100,
     logger,
     spacingMs: 0,
+    photos,
     ...options,
   });
   const handlers = { ...sender.guestJobs, ...sender.adminJobs };
@@ -214,7 +223,11 @@ async function reply(inviteId: number, response: 'yes' | 'no' | 'maybe') {
 async function queue(
   party: Party,
   to: { id: number; contactIds: number[] },
-  changes: { kind?: 'invite' | 'reminder' | 'thank_you'; subject?: string; bodyMd?: string } = {},
+  changes: {
+    kind?: 'invite' | 'reminder' | 'thank_you' | 'photos';
+    subject?: string;
+    bodyMd?: string;
+  } = {},
 ): Promise<number> {
   const id = await outbox.queueToGuest(await freshConnection(), {
     partyId: party.id,
@@ -238,6 +251,11 @@ async function message(id: number): Promise<RowDataPacket> {
   if (!rows[0]) throw new Error(`no message ${id}`);
   return rows[0];
 }
+
+const addGallery = (party: Party) =>
+  inTransaction(pool, (connection) =>
+    photos.enter(connection, party.id, { identifier: 'a'.repeat(32), key: 'gallery-key' }),
+  );
 
 const recipients = () => catcher.emails.map(({ to }) => (Array.isArray(to) ? '' : to?.text));
 
@@ -340,6 +358,22 @@ describe('sending', () => {
     await queue(party, ana, { kind: 'thank_you' });
     await worker().runDue();
     expect(catcher.emails).toHaveLength(1);
+  });
+
+  test.each([
+    ['has no gallery', 'The party has no photo gallery.'],
+    ['is a draft again', 'The party was not turned on.'],
+  ])('a photos email is cancelled when the party %s', async (reason, lastError) => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    if (reason === 'is a draft again') {
+      await addGallery(party);
+      await setPartyStatus(pool, party.id, 'draft');
+    }
+    const id = await queue(party, ana, { kind: 'photos' });
+    await worker().runDue();
+    expect(catcher.emails).toHaveLength(0);
+    expect(await message(id)).toMatchObject({ status: 'cancelled', last_error: lastError });
   });
 
   test('a refused address fails at once and does not hold up the others', async () => {
@@ -854,6 +888,63 @@ describe('the email pages', () => {
     expect((await preview(party)).body).not.toContain('Send to');
   });
 
+  test('the photos email takes guests to the gallery, also after the party', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await reply(ana.id, 'yes');
+    await addGallery(party);
+    await setPartyStatus(pool, party.id, 'ended');
+    const overview = (await admin.get(page(party))).body;
+    expect(overview).toContain('/email/new?kind=photos');
+    expect(overview).not.toContain('/email/new?kind=reminder');
+
+    const wording = (await findTemplate(pool, party.id, 'photos')) as { bodyMd: string };
+    const photosDraft = { kind: 'photos', who: 'yes', body: wording.bodyMd };
+    const { body, send } = await preview(party, photosDraft);
+    expect(body).toContain('their-personal-link/photos');
+    expect(body).toContain('Send to 1 person');
+    const sent = await admin.submit(page(party, '/send'), send);
+    expect(sent.headers.location).toBe(page(party, '?done=sent'));
+    await worker().runDue();
+
+    const link = `${await inviteUrl(party, ana.id)}/photos`;
+    expect(catcher.emails[0]?.text).toContain(`See the photos (${link})`);
+    expect(catcher.emails[0]?.html).toContain(`href="${link}"`);
+    expect(catcher.emails[0]?.html).not.toContain('gallery-key');
+    const opened = await app.inject(new URL(link).pathname);
+    expect(opened.headers.location).toBe(await photos.guestUrl(pool, party.id));
+  });
+
+  test('the photos email waits for a gallery, and other emails for an active party', async () => {
+    const party = await newParty();
+    await reply((await invite(party, 'Ana')).id, 'yes');
+    const early = await preview(party, { kind: 'photos', who: 'yes' });
+    expect(early.body).toContain('This party has no photo gallery yet');
+    expect(early.body).not.toContain('Send to 1 person');
+    const forced = { ...early.send, send_key: crypto.randomUUID(), expected: '1' };
+    expect((await admin.submit(page(party, '/send'), forced)).statusCode).toBe(409);
+
+    await addGallery(party);
+    await setPartyStatus(pool, party.id, 'draft');
+    expect((await admin.submit(page(party, '/send'), forced)).statusCode).toBe(409);
+
+    await setPartyStatus(pool, party.id, 'ended');
+    const update = await preview(party, { kind: 'update', who: 'all' });
+    expect(update.body).not.toContain('Send to 1 person');
+    const forcedUpdate = { ...update.send, send_key: crypto.randomUUID(), expected: '1' };
+    expect((await admin.submit(page(party, '/send'), forcedUpdate)).statusCode).toBe(409);
+    expect(await listEmails(pool, { partyId: party.id })).toHaveLength(0);
+  });
+
+  test('photos are not mentioned where galleries are not set up', async () => {
+    const without = site(true, null);
+    const browser = new Browser(without, ORIGIN, SIGNED_IN);
+    const party = await newParty();
+    expect((await browser.get(page(party))).body).not.toContain('kind=photos');
+    expect((await browser.get(page(party, '/new?kind=photos'))).statusCode).toBe(404);
+    await without.close();
+  });
+
   test('without a mail server, everything but sending works', async () => {
     const off = site(false);
     const browser = new Browser(off, ORIGIN, SIGNED_IN);
@@ -954,6 +1045,20 @@ describe('sending links yourself', () => {
     expect(wrong.statusCode).toBe(422);
     await admin.submit(page(party, '/wording'), { ...wording, text: 'Psst {{invite_link}}' });
     expect((await admin.get(page(party, '?show=waiting'))).body).toContain(`Psst ${ORIGIN}/i/`);
+  });
+
+  test('a message can include the link to the photos', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    await saveTemplate(pool, party.id, 'text_invite', {
+      subject: '',
+      bodyMd: 'Hi! {{invite_link}}\nPhotos: {{photos_link}}',
+    });
+    expect((await admin.get(page(party))).body).not.toContain('Photos: http');
+    await addGallery(party);
+    expect((await admin.get(page(party))).body).toContain(
+      `Photos: ${await inviteUrl(party, ana.id)}/photos`,
+    );
   });
 
   test('another party’s invite, a held one and a draft party are refused', async () => {

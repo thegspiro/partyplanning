@@ -14,15 +14,19 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <p class="notice">Email is not set up yet, so nothing can be sent. <a href="/admin/email">See what is needed</a>.</p>
 <% } %>
 <% if (open) { %>
-<% if (party.status !== 'active') { %>
-<p class="notice">Invite links work only while the party is on, so its guests cannot be emailed <%= party.status === 'draft' ? 'until you turn it on from the overview' : 'now that it has ended' %>.</p>
+<% if (party.status === 'draft') { %>
+<p class="notice">Invite links work only while the party is on, so its guests cannot be emailed until you turn it on from the overview.</p>
+<% } else if (party.status === 'ended') { %>
+<p class="notice">This party has ended, so its guests cannot be emailed about it any more<%= it.kinds.length > 0 ? ', except about the photos' : '' %>.</p>
 <% } %>
+<% if (it.kinds.length > 0) { %>
 <h2>Write an email</h2>
 <ul>
 <% for (const { kind, label } of it.kinds) { %>
   <li><a href="<%= path %>/new?kind=<%= kind %>"><%= label %></a></li>
 <% } %>
 </ul>
+<% } %>
 <% } %>
 
 <h2>Emails so far</h2>

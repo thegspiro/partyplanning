@@ -145,6 +145,15 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
       return rows[0] as GalleryState;
     },
 
+    /** Whether guests can be sent to the gallery. */
+    isReady: async (database: Database, partyId: number): Promise<boolean> => {
+      const [rows] = await database.execute<RowDataPacket[]>(
+        "SELECT id FROM parties WHERE id = ? AND memtly_status = 'ready'",
+        [partyId],
+      );
+      return rows.length > 0;
+    },
+
     /** The link that opens the gallery, or null while there is none. It contains the key. */
     guestUrl: async (database: Database, partyId: number): Promise<string | null> => {
       const [rows] = await database.execute<RowDataPacket[]>(

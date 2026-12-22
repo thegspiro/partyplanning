@@ -18,6 +18,7 @@ import { cleanLine, cleanText, idText, parseForm, type FieldErrors } from '../ht
 import { inviteName, lockGuestList } from '../invites/repository.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
+import type { PhotoGalleries } from '../photos/galleries.ts';
 import { momentText } from '../party-time.ts';
 import { listFields } from '../rsvp/repository.ts';
 import { readableRsvp } from '../rsvp/service.ts';
@@ -74,12 +75,16 @@ interface NoteRoute extends PartyRoute {
 }
 
 /** Where admins write, review and send the thank-you notes of a party. */
-export function thankYouPages(pool: Pool, outbox: EmailOutbox): AdminPages {
+export function thankYouPages(
+  pool: Pool,
+  outbox: EmailOutbox,
+  photos: PhotoGalleries | null,
+): AdminPages {
   return {
     path: '/parties',
     navLabel: null,
     register: (app, auth) => {
-      registerRoutes(app, auth, pool, outbox);
+      registerRoutes(app, auth, pool, outbox, photos);
     },
   };
 }
@@ -89,7 +94,9 @@ function registerRoutes(
   auth: AdminAuth,
   pool: Pool,
   outbox: EmailOutbox,
+  photos: PhotoGalleries | null,
 ): void {
+  const hasGallery = async (party: Party) => (await photos?.isReady(pool, party.id)) ?? false;
   const pathOf = (party: Party) => `/admin/parties/${party.slug}/thank-you`;
 
   function notice(request: FastifyRequest<PartyRoute>): string | undefined {
@@ -205,7 +212,7 @@ function registerRoutes(
     return reply.redirect(`${pathOf(party)}?done=template`, 303);
   });
 
-  function reviewPage(
+  async function reviewPage(
     reply: FastifyReply,
     party: Party,
     thankYous: ThankYous,
@@ -218,6 +225,7 @@ function registerRoutes(
         error: 'Tick at least one guest who has an email address and was not thanked yet.',
       });
     }
+    const hasPhotos = await hasGallery(party);
     const ticked = submitted.contactIds ?? usualRecipients(chosen);
     return reply.adminView('admin/follow-up/thank-you-review', {
       title: 'Check your thank-you notes',
@@ -235,7 +243,7 @@ function registerRoutes(
           checked: ticked.includes(member.contactId),
           preview: renderGuestEmail(
             { subject, bodyMd },
-            { party, invite, member, saidYes: rsvp?.response === 'yes' },
+            { party, invite, member, saidYes: rsvp?.response === 'yes', hasPhotos },
           ),
         })),
       })),
@@ -304,6 +312,7 @@ function registerRoutes(
     submitted: { notice?: string | undefined; body?: string; errors?: FieldErrors } = {},
   ) {
     const { invite, rsvp } = note;
+    const hasPhotos = await hasGallery(party);
     return reply.adminView('admin/follow-up/thank-you-note', {
       title: `Thank ${inviteName(invite)}`,
       party,
@@ -320,7 +329,7 @@ function registerRoutes(
           name: member.name,
           text: renderGuestEmail(
             { subject: note.subject, bodyMd: note.bodyMd },
-            { party, invite, member, saidYes: rsvp?.response === 'yes' },
+            { party, invite, member, saidYes: rsvp?.response === 'yes', hasPhotos },
           ).text,
         })),
       emails: emailTexts(note, party),

@@ -10,6 +10,7 @@ import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
+import { inTransaction } from '../../src/db/transaction.ts';
 import { createOutbox } from '../../src/email/outbox.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
@@ -24,6 +25,7 @@ import {
   updateParty,
 } from '../../src/parties/repository.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { photoGalleries } from '../../src/photos/galleries.ts';
 import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { findRsvp, listFields, listHistory } from '../../src/rsvp/repository.ts';
@@ -35,6 +37,11 @@ import { createTestDatabase, type TestDatabase } from './database.ts';
 
 const ORIGIN = 'https://party.example.com';
 const links = inviteLinks(new URL(ORIGIN), createSecretBox(Buffer.alloc(32, 7)));
+const photos = photoGalleries({
+  publicUrl: new URL('https://memtly.example.com'),
+  secrets: createSecretBox(Buffer.alloc(32, 7)),
+  memtly: null,
+});
 const auth = fakeAdminAuth();
 const uploadDir = mkdtempSync(join(tmpdir(), 'party-uploads-'));
 
@@ -78,6 +85,7 @@ beforeEach(() => {
       trustedProxies: [],
       uploadDir,
       outbox: createOutbox({ secrets: createSecretBox(Buffer.alloc(32, 7)), enabled: false }),
+      photos,
     }),
   });
   return () => app.close();
@@ -397,6 +405,85 @@ describe('a guest link', () => {
       expect(response.body).toContain('This event has ended');
       expect(response.body).not.toContain('garden');
     }
+  });
+
+  describe('to the photos', () => {
+    const gallery = { identifier: 'a'.repeat(32), key: 'gallery-key' };
+
+    /** A guest of a party, which has a gallery unless told otherwise. */
+    async function guest(hasGallery = true) {
+      const target = await party();
+      const ana = first(await invite(target, [await contact('Ana')]));
+      if (hasGallery) {
+        await inTransaction(pool, (connection) => photos.enter(connection, target.id, gallery));
+      }
+      return { target, ana, path: pathOf(ana) };
+    }
+
+    async function clicks(ana: Invite): Promise<number> {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        "SELECT id FROM invite_events WHERE invite_id = ? AND type = 'gallery_link_clicked'",
+        [ana.id],
+      );
+      return rows.length;
+    }
+
+    test('opens the gallery and is tracked, without the key on any page', async () => {
+      const { target, ana, path } = await guest();
+      const page = await app.inject(`${path}/party`);
+      expect(page.body).toContain(`href="${path}/photos"`);
+      expect(page.body).not.toContain(gallery.key);
+      expect(page.body).not.toContain('memtly');
+
+      const response = await app.inject(`${path}/photos`);
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe(await photos.guestUrl(pool, target.id));
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(await clicks(ana)).toBe(1);
+      expect((await admin(`${target.slug}/guests/${ana.id}`)).body).toContain('Opened the photos');
+    });
+
+    test('does not count link previews', async () => {
+      const { ana, path } = await guest();
+      await app.inject({ url: `${path}/photos`, headers: { 'user-agent': 'WhatsApp/2.23' } });
+      await app.inject({ method: 'HEAD', url: `${path}/photos` });
+      expect(await clicks(ana)).toBe(0);
+    });
+
+    test('keeps working once the party has ended', async () => {
+      const { target, ana, path } = await guest();
+      await setPartyStatus(pool, target.id, 'ended');
+      const page = await app.inject(`${path}/party`);
+      expect(page.body).toContain('This event has ended');
+      expect(page.body).toContain(`href="${path}/photos"`);
+      expect((await app.inject(`${path}/photos`)).headers.location).toBe(
+        await photos.guestUrl(pool, target.id),
+      );
+      expect(await clicks(ana)).toBe(1);
+    });
+
+    test('is not offered before there is a gallery', async () => {
+      const { target, ana, path } = await guest(false);
+      expect((await app.inject(`${path}/party`)).body).not.toContain('/photos');
+      const response = await app.inject(`${path}/photos`);
+      expect(response.statusCode).toBe(404);
+      expect(response.body).toContain('There are no photos to see yet.');
+      await setPartyStatus(pool, target.id, 'ended');
+      expect((await app.inject(`${path}/party`)).body).not.toContain('/photos');
+      expect((await app.inject(`${path}/photos`)).statusCode).toBe(404);
+      expect(await clicks(ana)).toBe(0);
+    });
+
+    test('is closed to revoked guests and while the party is a draft', async () => {
+      const { target, ana, path } = await guest();
+      await setPartyStatus(pool, target.id, 'draft');
+      expect((await app.inject(`${path}/photos`)).statusCode).toBe(404);
+      await setPartyStatus(pool, target.id, 'ended');
+      await post(`${target.slug}/guests/${ana.id}/revoke`);
+      const response = await app.inject(`${path}/photos`);
+      expect(response.statusCode).toBe(404);
+      expect(response.headers.location).toBeUndefined();
+    });
   });
 
   test('can be replaced, which also brings back a revoked invite', async () => {

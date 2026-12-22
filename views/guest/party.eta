@@ -116,6 +116,13 @@
 <% } %>
 </section>
 <% } %>
+<% if (guest?.photosPath) { %>
+<section aria-labelledby="photos">
+  <h2 id="photos">Photos</h2>
+  <p>See the photos from the party and add your own.</p>
+  <p><a class="button" href="<%= guest.photosPath %>">Open the photo gallery</a></p>
+</section>
+<% } %>
 <% if (guest) { %>
 <section aria-labelledby="code">
   <h2 id="code">Your invitation code</h2>

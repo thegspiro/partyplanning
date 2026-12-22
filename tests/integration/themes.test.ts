@@ -73,6 +73,7 @@ beforeEach(() => {
       secretKey: Buffer.alloc(32, 1),
       trustedProxies: [],
       uploadDir,
+      photos: null,
       outbox: createOutbox({ secrets: createSecretBox(Buffer.alloc(32, 7)), enabled: false }),
     }),
   });
