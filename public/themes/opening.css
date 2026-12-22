@@ -1,0 +1,157 @@
+/* What every theme's opening shares. The party page is always in the HTML. Only when opening.js
+   runs does it wait behind the stage, so nothing here applies without JavaScript. */
+.opening {
+  width: 100%;
+}
+
+#invitation {
+  display: grid;
+  justify-items: center;
+}
+
+/* Centers the title where the card of the opening ends up. Subtracts the space around it. */
+.opening .hero {
+  min-height: calc(100vh - 2 * (1.25rem + clamp(1.5rem, 6vw, 3rem)) - 2px);
+  min-height: calc(100svh - 2 * (1.25rem + clamp(1.5rem, 6vw, 3rem)) - 2px);
+}
+
+.stage {
+  display: none;
+}
+
+.js .stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  background: radial-gradient(
+    120% 80% at 50% 35%,
+    color-mix(in srgb, var(--background) 85%, #fff) 0%,
+    var(--background) 60%,
+    color-mix(in srgb, var(--background) 85%, #000) 100%
+  );
+}
+
+.js #invitation {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  align-content: start;
+  overflow: hidden;
+  padding: 1.25rem;
+  background: var(--background);
+  visibility: hidden;
+}
+
+.js.is-done .stage {
+  display: none;
+}
+
+.js.is-done #invitation {
+  position: static;
+  overflow: visible;
+  padding: 0;
+  animation: none;
+  visibility: visible;
+}
+
+.skip {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: 0.75rem;
+  z-index: 5;
+  padding: 0.6rem 0.9rem;
+  background: #fffffff2;
+  border: 1px solid #2b242066;
+  border-radius: 2rem;
+  color: #2b2420;
+  cursor: pointer;
+  font:
+    600 0.9rem/1 system-ui,
+    sans-serif;
+}
+
+/* A real button over the whole picture, so that keyboards and screen readers can open it. */
+.open {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.is-open .open {
+  pointer-events: none;
+}
+
+.stage :focus-visible {
+  outline-color: var(--on-background);
+}
+
+.opening-hint {
+  position: absolute;
+  right: 0;
+  bottom: max(1.75rem, env(safe-area-inset-bottom));
+  left: 0;
+  margin: 0;
+  color: var(--on-background);
+  text-align: center;
+  transition: opacity 0.3s;
+}
+
+.is-open .opening-hint {
+  opacity: 0;
+}
+
+/* Focus moves to the title once the page is open. It is not a control, so it needs no ring. */
+#invitation h1:focus {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js .stage * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .js.is-open:not(.is-done) .stage {
+    animation: stage-fade-out 0.45s ease forwards;
+  }
+
+  .js.is-open:not(.is-done) #invitation {
+    animation: invitation-fade-in 0.45s ease 0.2s both !important;
+  }
+}
+
+@keyframes stage-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes invitation-fade-in {
+  from {
+    opacity: 0;
+    visibility: visible;
+  }
+
+  to {
+    opacity: 1;
+    visibility: visible;
+  }
+}

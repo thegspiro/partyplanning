@@ -40,9 +40,9 @@ export async function enterPassword(page: Page, email: string, password: string)
 }
 
 /** Signs in as an admin who has no passkey yet. Needs addPasskeyDevice first. */
-export async function signIn(page: Page) {
-  await enterPassword(page, INVITER.email, INVITER.password);
+export async function signIn(page: Page, admin = INVITER) {
+  await enterPassword(page, admin.email, admin.password);
   await page.getByRole('button', { name: 'Create passkey' }).click();
   await page.getByRole('link', { name: 'I have saved them' }).click();
-  await expect(page.getByText(`Welcome, ${INVITER.name}`)).toBeVisible();
+  await expect(page.getByText(`Welcome, ${admin.name}`)).toBeVisible();
 }

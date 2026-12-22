@@ -3,9 +3,22 @@
 <% if (guest?.justSaved) { %>
 <p class="notice" role="status">Your RSVP is saved. Thank you!<% if (it.addressRevealed) { %> The address is below. If you already saved the party to your calendar, add it again to include the address.<% } %></p>
 <% } %>
+<% if (it.theme) { const { eyebrow, headline } = it.theme.values; %>
+<header class="hero">
+  <p class="eyebrow"><%= eyebrow %></p>
+  <h1><%= headline || it.title %></h1>
+  <p><%= it.when.date %></p>
+<% if (guest) { %>
+  <p class="muted">For <%= guest.name %></p>
+<% } %>
+</header>
+<% } else { %>
 <h1><%= it.title %></h1>
 <% if (guest) { %>
 <p class="muted">For <%= guest.name %></p>
+<% } %>
+<% } %>
+<% if (guest) { %>
 <% if (guest.personalMessage) { %>
 <p class="address"><%= guest.personalMessage %></p>
 <% } %>
@@ -111,4 +124,7 @@
     <img class="qr" src="<%= guest.path %>/qr.svg" alt="QR code of your personal invitation link" width="220" height="220" loading="lazy">
   </details>
 </section>
+<% } %>
+<% if (guest && it.theme && !it.opening) { %>
+<p><a href="<%= guest.path %>/invite">Open the invitation again</a></p>
 <% } %>

@@ -1,0 +1,69 @@
+<% layout('/admin/layout', it) %>
+<% const { party, values, errors, path } = it;
+const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (party.archivedAt) { %>
+<p class="notice">This party is archived. Restore it to make changes.</p>
+<% } %>
+<% if (it.saved) { %>
+<p class="notice" role="status">Saved. The preview shows it as guests will see it.</p>
+<% } %>
+<% if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert"><%= errors.form ?? 'Nothing is saved yet. Fix the marked fields, choose any new pictures again and save.' %></p>
+<% } %>
+<div class="actions">
+<% if (party.theme.template) { %>
+  <a class="button button-secondary" href="/admin/parties/<%= party.slug %>/preview?opening=1">Preview the invitation</a>
+<% } %>
+  <a class="button button-secondary" href="/admin/parties/<%= party.slug %>/preview">Preview the party page</a>
+</div>
+<form class="theme-form" method="post" action="<%= path %>" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="updatedAt" value="<%= it.updatedAt %>">
+  <fieldset>
+    <legend>What guests open</legend>
+<% for (const [key, name] of [...it.templates, ['none', 'Nothing, go straight to a plain party page']]) { %>
+    <label class="check"><input type="radio" name="template" value="<%= key %>"<%= text('template') === key ? ' checked' : '' %>> <%= name %></label>
+<% } %>
+  </fieldset>
+  <div class="theme-elements">
+    <p class="hint">Guests see the opening the first time they use their link, and can play it again from the party page.</p>
+<% for (const element of it.elements) { const { key, label, hint, kind } = element; const error = errors[key]; %>
+<% if (kind === 'text') { %>
+<%~ include('/admin/field', { name: key, label, hint, value: text(key), error, max: element.maxLength }) %>
+<% } else { const described = [hint && key + '-hint', error && key + '-error'].filter(Boolean).join(' '); %>
+    <div class="field">
+      <label for="<%= key %>"><%= label %></label>
+<% if (hint) { %>
+      <p class="hint" id="<%= key %>-hint"><%= hint %></p>
+<% } %>
+<% if (kind === 'choice') { %>
+      <select id="<%= key %>" name="<%= key %>">
+<% for (const [value, name] of Object.entries(element.options)) { %>
+        <option value="<%= value %>"<%= text(key) === value ? ' selected' : '' %>><%= name %></option>
+<% } %>
+      </select>
+<% } else if (kind === 'color') { %>
+      <input id="<%= key %>" name="<%= key %>" type="color" value="<%= text(key) %>"<% if (described) { %> aria-describedby="<%= described %>"<% } %>>
+<% } else { %>
+<% if (it.images[key]) { %>
+      <img class="theme-picture" src="<%= path %>/<%= it.images[key] %>" alt="Current <%= label.toLowerCase() %>">
+      <label class="check"><input type="checkbox" name="<%= element.removeBox %>"<%= values[element.removeBox] === 'on' ? ' checked' : '' %>> Remove this picture</label>
+<% } %>
+      <input id="<%= key %>" name="<%= key %>" type="file" accept="image/png,image/jpeg,image/webp"<% if (described) { %> aria-describedby="<%= described %>"<% } %><% if (error) { %> aria-invalid="true"<% } %>>
+<% } %>
+<% if (error) { %>
+      <p class="field-error" id="<%= key %>-error"><%= error %></p>
+<% } %>
+    </div>
+<% } %>
+<% } %>
+  </div>
+<% if (!party.archivedAt) { %>
+  <div class="actions">
+    <button type="submit">Save design</button>
+    <a href="/admin/parties/<%= party.slug %>">Cancel</a>
+  </div>
+<% } %>
+</form>
