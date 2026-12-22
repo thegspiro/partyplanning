@@ -362,6 +362,32 @@ describe('sending', () => {
     expect(await message(first)).toMatchObject({ status: 'sent', last_error: null });
   });
 
+  test('goes to the address the contact has by then, or not at all without one', async () => {
+    const party = await newParty();
+    const [ana, ben] = [await invite(party, 'Ana'), await invite(party, 'Ben')];
+    const [first, second] = [await queue(party, ana), await queue(party, ben)];
+    catcher.onRecipient = () => {
+      throw smtpError(550, '5.1.1 No such user');
+    };
+    await worker().runDue();
+    catcher.onRecipient = () => undefined;
+    const setAddress = (contactId: number | undefined, address: string | null) =>
+      pool.execute('UPDATE contacts SET email = ? WHERE id = ?', [address, contactId ?? 0]);
+    await setAddress(ana.contactIds[0], 'corrected@example.com');
+    await setAddress(ben.contactIds[0], null);
+    await inTransaction(pool, (c) => retryFailed(c, party.id));
+    await worker().runDue();
+    expect(recipients()).toEqual(['corrected@example.com']);
+    expect(await message(first)).toMatchObject({
+      status: 'sent',
+      to_address: 'corrected@example.com',
+    });
+    expect(await message(second)).toMatchObject({
+      status: 'cancelled',
+      last_error: 'This person no longer has an email address.',
+    });
+  });
+
   test('a failed email is not repeated after a newer one of its kind', async () => {
     const party = await newParty();
     const ana = await invite(party, 'Ana');
