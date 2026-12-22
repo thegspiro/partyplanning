@@ -1,3 +1,4 @@
+import { markdownToText } from '../http/markdown.ts';
 import type { Theme } from '../themes/theme.ts';
 import { buildCalendar } from './calendar.ts';
 
@@ -101,7 +102,7 @@ export function partyCalendar(party: Party, saidYes = false): string {
     uid: party.icsUid,
     sequence: party.icsSequence * 2 + (saidYes ? 1 : 0),
     title,
-    description: party.descriptionMd,
+    description: party.descriptionMd === null ? null : markdownToText(party.descriptionMd),
     location:
       [party.venueName, partyForGuest(party, saidYes).address]
         .filter((part) => part !== null)
