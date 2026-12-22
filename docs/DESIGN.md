@@ -590,7 +590,9 @@ this. The design contains that risk:
 - **Thank-you notes:** a `thank_you` email template per party, with an own note
   per invite where wanted. Guests who came are pre-selected (those who said yes
   until attendance is marked), and the admin can pick others. Everyone on an
-  invite with an email address gets a copy. Nothing is sent before a review page
+  invite with an email address gets a copy, except members whose own RSVP says
+  not coming while others came; the admin can tick or untick each person. A note
+  for someone without an email address can be copied as text. Nothing is sent before a review page
   that shows every email, before the party starts, or twice to the same person
   unless the first email failed. Tracked like any email.
 - **Photo sharing:** a `photos` email that links to `/i/:token/photos`.

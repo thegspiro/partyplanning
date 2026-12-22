@@ -5,7 +5,7 @@
 <p class="notice" role="status"><%= it.notice %></p>
 <% } %>
 <% for (const contact of it.withoutEmail) { %>
-<p class="notice"><%= contact.name %> has no email address. <a href="/admin/contacts/<%= contact.contactId %>">Add one</a> to thank them by email.</p>
+<p class="notice"><%= contact.name %> has no email address. <a href="/admin/contacts/<%= contact.contactId %>">Add one</a> to thank them by email, or copy <a href="#text-<%= contact.contactId %>">their note</a> into a text message.</p>
 <% } %>
 <% for (const email of it.emails) { %>
 <p><%= email.status %>: <%= email.name %> <span class="muted"><%= email.when %><%= email.error ? '. ' + email.error : '' %></span></p>
@@ -27,6 +27,14 @@
   <button class="button-secondary" type="submit">Use the message for everyone instead</button>
 </form>
 <% } %>
+<% } %>
+<% for (const contact of it.withoutEmail) { %>
+<div class="field">
+  <label for="text-<%= contact.contactId %>">Note to copy for <%= contact.name %></label>
+  <p class="hint" id="text-<%= contact.contactId %>-hint">The saved note, ready to paste into a text message.</p>
+  <textarea id="text-<%= contact.contactId %>" rows="6" readonly aria-describedby="text-<%= contact.contactId %>-hint">
+<%= contact.text %></textarea>
+</div>
 <% } %>
 <% if (it.rsvp) { %>
 <h2>What they told you</h2>

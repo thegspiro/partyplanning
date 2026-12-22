@@ -16,6 +16,11 @@ type Database = Pool | Connection;
 /** Whether an invite's guests were there, as far as anyone recorded. */
 export type Presence = 'came' | 'said_yes' | 'unmarked' | 'absent';
 
+export interface Recipient extends InviteMember {
+  /** Their household replied that others are coming but this person is not. */
+  notComing: boolean;
+}
+
 export interface ThankYou extends Guest {
   presence: Presence;
   /** Whether it has a message of its own instead of the party's. */
@@ -25,7 +30,7 @@ export interface ThankYou extends Guest {
   /** Newest first. */
   emails: EmailMessage[];
   /** Members with an email address who have no thank-you on its way or delivered. */
-  recipients: InviteMember[];
+  recipients: Recipient[];
 }
 
 export interface ThankYous {
@@ -43,6 +48,16 @@ function presence(guest: Guest): Presence {
   return guest.came > 0 ? 'came' : 'absent';
 }
 
+/**
+ * Members the reply says stayed home while others of the invite came. When it says that of
+ * everyone, it tells nobody apart, so nobody is in here.
+ */
+function notComing({ rsvp }: Guest): Set<number | null> {
+  const attendees = rsvp?.attendees ?? [];
+  if (!attendees.some(({ attending }) => attending)) return new Set();
+  return new Set(attendees.filter(({ attending }) => !attending).map(({ contactId }) => contactId));
+}
+
 /** The thank-you message of every invite, and who still has to get it. */
 export async function listThankYous(database: Database, partyId: number): Promise<ThankYous> {
   const template = await findTemplate(database, partyId, 'thank_you');
@@ -55,6 +70,7 @@ export async function listThankYous(database: Database, partyId: number): Promis
       const note = notes.get(guest.invite.id);
       const own = emails.filter(({ inviteId }) => inviteId === guest.invite.id);
       const done = new Set(own.filter(counts).map(({ contactId }) => contactId));
+      const absent = notComing(guest);
       return {
         ...guest,
         presence: presence(guest),
@@ -62,9 +78,9 @@ export async function listThankYous(database: Database, partyId: number): Promis
         subject: template.subject,
         bodyMd: note ?? template.bodyMd,
         emails: own,
-        recipients: guest.invite.members.filter(
-          ({ contactId, email }) => email !== null && !done.has(contactId),
-        ),
+        recipients: guest.invite.members
+          .filter(({ contactId, email }) => email !== null && !done.has(contactId))
+          .map((member) => ({ ...member, notComing: absent.has(member.contactId) })),
       };
     }),
   };
@@ -74,6 +90,13 @@ export async function listThankYous(database: Database, partyId: number): Promis
 export function chosenThankYous({ guests }: ThankYous, inviteIds: readonly number[]): ThankYou[] {
   return guests.filter(
     ({ invite, recipients }) => recipients.length > 0 && inviteIds.includes(invite.id),
+  );
+}
+
+/** Who gets an email unless the admin chooses otherwise. */
+export function usualRecipients(chosen: readonly ThankYou[]): number[] {
+  return chosen.flatMap(({ recipients }) =>
+    recipients.filter((member) => !member.notComing).map(({ contactId }) => contactId),
   );
 }
 
@@ -94,7 +117,7 @@ export function canThank(party: Pick<Party, 'startsAt'>, now: Date): boolean {
 }
 
 /**
- * Queues the reviewed messages, one email per person. Returns how many, or null if anything
+ * Queues the reviewed messages for the people the admin left ticked, one email each. Returns how many, or null if anything
  * changed since the review. Sending the same review twice finds nobody left to thank.
  */
 export function sendThankYous(
@@ -105,8 +128,15 @@ export function sendThankYous(
     adminId,
     party,
     inviteIds,
+    contactIds,
     fingerprint,
-  }: { adminId: number; party: Party; inviteIds: readonly number[]; fingerprint: string },
+  }: {
+    adminId: number;
+    party: Party;
+    inviteIds: readonly number[];
+    contactIds: readonly number[];
+    fingerprint: string;
+  },
 ): Promise<number | null> {
   return inTransaction(pool, async (connection) => {
     // Makes two admins who send at once take turns, so nobody is thanked twice.
@@ -118,6 +148,7 @@ export function sendThankYous(
     let queued = 0;
     for (const { invite, subject, bodyMd, recipients } of chosen) {
       for (const { contactId } of recipients) {
+        if (!contactIds.includes(contactId)) continue;
         const message = { partyId: party.id, inviteId: invite.id, contactId, subject, bodyMd };
         const id = await outbox.queueToGuest(connection, { ...message, kind: 'thank_you' });
         if (id !== null) queued += 1;
