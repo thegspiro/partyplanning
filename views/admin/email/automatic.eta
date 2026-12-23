@@ -1,0 +1,59 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party, settings } = it;
+const path = '/admin/parties/' + party.slug + '/email';
+const people = (count) => count + (count === 1 ? ' person' : ' people');
+const daysText = (days) => days + (days === 1 ? ' day' : ' days') + ' before';
+%>
+<% const daysField = (name, label, value, hint) => { %>
+  <div class="field">
+    <label for="<%= name %>"><%= label %></label>
+    <p class="hint" id="<%= name %>-hint"><%= hint %></p>
+    <select id="<%= name %>" name="<%= name %>" aria-describedby="<%= name %>-hint">
+      <option value="">Off</option>
+<% for (const days of it.days) { %>
+      <option value="<%= days %>"<%= days === value ? ' selected' : '' %>><%= daysText(days) %></option>
+<% } %>
+    </select>
+  </div>
+<% }; %>
+<% const plan = ({ from, isOver, people: count, withoutAddress }, kind) => { if (from) { %>
+  <p><% if (isOver) { %>The time for this has passed.<% } else { %>Starts <%= from %>. Right now, <%= people(count) %> with an email address <%= count === 1 ? 'is' : 'are' %> in this group<% if (withoutAddress > 0) { %>, and <%= people(withoutAddress) %> without one cannot be reminded<% } %>.<% } %></p>
+<% } %>
+  <p><a href="<%= path %>/new?kind=<%= kind %>">See or change what it says</a></p>
+<% }; %>
+<p><a href="<%= path %>">Back to emails for <%= party.title %></a></p>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (!it.enabled) { %>
+<p class="notice">Email is not set up yet, so nothing can be sent. <a href="/admin/email">See what is needed</a>.</p>
+<% } %>
+<form method="post" action="<%= path %>/automatic">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <h2>Reminders to guests</h2>
+  <p>These go out between 10 AM and 8 PM in the party’s time zone, while the party is on. Each guest gets each reminder once, and not within two days of their invitation, another reminder or their own reply. If you move the date, they are reminded of the new one too.</p>
+<% daysField('reply_days', 'Ask guests who have not replied', settings.replyDays, 'Days before the date replies are due.'); %>
+<% if (!party.rsvpDeadlineAt) { %>
+  <p class="notice">This party has no date for replies, so this reminder is not sent. <a href="/admin/parties/<%= party.slug %>/edit">Add one</a>.</p>
+<% } else if (party.rsvpLocked) { %>
+  <p class="notice">Replies are closed, so this reminder is not sent.</p>
+<% } %>
+<% plan(it.reply, 'reminder'); %>
+<% daysField('coming_days', 'Remind guests who are coming', settings.comingDays, 'Days before the party.'); %>
+<% plan(it.coming, 'coming'); %>
+  <h2>Reply alerts</h2>
+  <p>An email to you when guests reply or change their reply. After one goes out, further replies within ten minutes come together in the next. The daily summary comes at 8 AM, only when there is something new. Answers such as allergies stay on this site.</p>
+<% for (const { adminId, name, email, mode } of it.alerts) { %>
+  <div class="field">
+    <label for="alerts_<%= adminId %>"><%= name %></label>
+    <p class="hint" id="alerts_<%= adminId %>-hint"><%= email %></p>
+    <select id="alerts_<%= adminId %>" name="alerts_<%= adminId %>" aria-describedby="alerts_<%= adminId %>-hint">
+<% for (const [value, text] of [['', 'No emails'], ['each', 'As replies come in'], ['daily', 'One daily summary']]) { %>
+      <option value="<%= value %>"<%= value === (mode ?? '') ? ' selected' : '' %>><%= text %></option>
+<% } %>
+    </select>
+  </div>
+<% } %>
+  <div class="actions"><button type="submit">Save</button></div>
+</form>

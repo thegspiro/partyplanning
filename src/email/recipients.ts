@@ -9,6 +9,7 @@ export const AUDIENCES = {
   waiting: 'Guests who have not replied yet',
   yes: 'Guests who said yes',
   maybe: 'Guests who said maybe',
+  attending: 'Guests who are coming',
   all: 'Every guest',
   one: 'Only this invite',
 } as const;
@@ -31,6 +32,14 @@ export interface Recipients {
   people: Recipient[];
   /** People who would be included if their contact had an email address. */
   withoutAddress: Recipient[];
+}
+
+/** Whether this person is coming. Someone can say yes for a household and leave a member out. */
+export function isAttending(rsvp: Rsvp | null, contactId: number): boolean {
+  return (
+    rsvp?.response === 'yes' &&
+    !rsvp.attendees.some((attendee) => attendee.contactId === contactId && !attendee.attending)
+  );
 }
 
 export async function findRecipients(
@@ -57,6 +66,8 @@ export async function findRecipients(
       case 'yes':
       case 'maybe':
         return reply === who;
+      case 'attending':
+        return isAttending(rsvps.get(invite.id) ?? null, member.contactId);
     }
   };
   const everyone = invites.flatMap((invite) =>

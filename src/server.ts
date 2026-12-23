@@ -5,10 +5,15 @@ import { loadConfig } from './config.ts';
 import { contactPages } from './contacts/contact-pages.ts';
 import { tagPages } from './contacts/tag-pages.ts';
 import { createSecretBox } from './crypto/secret-box.ts';
+import { recordAudit } from './admin/audit.ts';
+import { automaticEmailPages } from './email/automatic-pages.ts';
 import { emailStatusPage, partyEmailPages } from './email/admin-pages.ts';
 import { smtpMailer } from './email/mailer.ts';
 import { emailProblems } from './email/messages.ts';
 import { createOutbox } from './email/outbox.ts';
+import { sendReminders } from './email/reminders.ts';
+import { sendReplyAlerts } from './email/reply-alerts.ts';
+import { sendScheduled } from './email/scheduled-sending.ts';
 import { emailSender } from './email/sender.ts';
 import { emailTracking } from './email/tracking.ts';
 import { createPool } from './db/connection.ts';
@@ -23,6 +28,7 @@ import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
 import { memtlyClient } from './integrations/memtly/client.ts';
 import { createJobRunner } from './jobs/runner.ts';
+import { createTicker } from './jobs/ticker.ts';
 import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 import { photoPages } from './photos/admin-pages.ts';
@@ -68,6 +74,7 @@ async function main(): Promise<void> {
         foodPages(pool),
         responsePages(pool),
         partyEmailPages(emailOptions),
+        automaticEmailPages(emailOptions),
         contactPages(pool),
         tagPages(pool),
         emailStatusPage(emailOptions),
@@ -102,8 +109,19 @@ async function main(): Promise<void> {
     // On its own, because it waits between emails.
     { ...sender?.guestJobs },
   ].map((handlers) => createJobRunner({ pool, handlers, logger: app.log }));
+  const automatic = { pool, outbox, recordAudit, baseUrl: config.baseUrl, logger: app.log };
+  const ticker =
+    sender &&
+    createTicker({
+      tasks: {
+        'scheduled emails': (now) => sendScheduled(automatic, now),
+        reminders: (now) => sendReminders(automatic, now),
+        'reply alerts': (now) => sendReplyAlerts(automatic, now),
+      },
+      logger: app.log,
+    });
   app.addHook('onClose', async () => {
-    await Promise.all(runners.map((runner) => runner.stop()));
+    await Promise.all([ticker?.stop(), ...runners.map((runner) => runner.stop())]);
     mailer?.close();
     await pool.end();
   });
@@ -126,6 +144,7 @@ async function main(): Promise<void> {
     app.log.error({ err }, 'could not check for interrupted emails yet');
   });
   for (const runner of runners) runner.start();
+  ticker?.start();
 }
 
 main().catch((err: unknown) => {

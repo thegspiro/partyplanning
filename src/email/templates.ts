@@ -3,7 +3,7 @@ import { VARIABLES, unknownVariables, usesVariable, type EmailTemplate } from '.
 
 type Database = Pool | Connection;
 
-/** Emails to guests, with the wording they start from. Keep in step with migrations 0060 and 0066. */
+/** Emails to guests, with the wording they start from. Keep in step with migration 0067. */
 export const GUEST_EMAILS = {
   invite: {
     label: 'Invitation',
@@ -34,6 +34,22 @@ We haven’t heard from you yet about **{{party_title}}** on {{party_date}}. Can
 [Reply now]({{invite_link}})
 
 Please let us know by {{rsvp_deadline}}.`,
+    },
+  },
+  coming: {
+    label: 'Reminder before the party',
+    template: {
+      subject: '{{party_title}} is coming up',
+      bodyMd: `Hi {{guest_first_name}},
+
+**{{party_title}}** is on {{party_date}}, {{party_time}}. We look forward to seeing you!
+
+We’ll be at {{venue}}.
+The address is {{address}}.
+
+[See the details]({{invite_link}})
+
+If your plans have changed, please let us know.`,
     },
   },
   update: {

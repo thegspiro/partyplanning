@@ -51,6 +51,32 @@ test('an admin previews an invitation, sends it, and copies a link to send elsew
   await expectUsable(page);
   await page.getByRole('link', { name: /^Back to emails/ }).click();
 
+  await page.getByRole('link', { name: 'Reminders and alerts' }).click();
+  await page.getByLabel('Remind guests who are coming').selectOption('3 days before');
+  await page.getByLabel(SENDER.name).selectOption('One daily summary');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Starts Friday, September 18, 2099 at 10:00 AM EDT')).toBeVisible();
+  await expect(page.getByLabel(SENDER.name)).toHaveValue('daily');
+  await expectUsable(page);
+  await page.getByRole('link', { name: /^Back to emails/ }).click();
+
+  await page.getByRole('link', { name: 'Party update' }).click();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByLabel('When').fill('2099-09-22T10:00');
+  await page.getByRole('button', { name: 'Send at this time' }).click();
+  await expect(page.getByText('Choose a time before the party starts.')).toBeVisible();
+  await expectUsable(page);
+  await page.getByLabel('When').fill('2099-09-01T10:00');
+  await page.getByRole('button', { name: 'Send at this time' }).click();
+  await expect(page.getByText('Your email is planned')).toBeVisible();
+  await expectUsable(page);
+  await page.getByRole('link', { name: /^Change Party update/ }).click();
+  await expect(page.getByLabel('When')).toHaveValue('2099-09-01T10:00');
+  await expectUsable(page);
+  await page.getByRole('link', { name: /^Back to emails/ }).click();
+  await page.getByRole('button', { name: /^Stop Party update/ }).click();
+  await expect(page.getByText('The planned email will not be sent.')).toBeVisible();
+
   await page.getByRole('link', { name: 'Tracking' }).click();
   await expect(page.getByRole('row', { name: /Zoë/ })).toContainText('By email');
   await expectUsable(page);

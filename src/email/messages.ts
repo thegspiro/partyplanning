@@ -19,6 +19,8 @@ export interface EmailMessage {
   sentAt: Date | null;
   /** Why the last try failed or the email was cancelled. */
   lastError: string | null;
+  /** Whether it is a reminder that the app sent on its own. */
+  isAutomatic: boolean;
   /** The first time the pictures in it were loaded, which mail programs may do on their own. */
   openedAt: Date | null;
 }
@@ -32,6 +34,7 @@ export async function listEmails(
     `SELECT m.id, m.batch_id AS batchId, m.invite_id AS inviteId, m.contact_id AS contactId,
             m.to_address AS \`to\`, m.kind, m.subject, m.status, m.queued_at AS queuedAt,
             m.sent_at AS sentAt, m.last_error AS lastError,
+            m.reminder_for IS NOT NULL AS isAutomatic,
             (SELECT MIN(e.occurred_at) FROM invite_events e
               WHERE e.email_message_id = m.id AND e.type = 'email_opened') AS openedAt
        FROM email_messages m
@@ -39,7 +42,10 @@ export async function listEmails(
       ORDER BY m.id DESC`,
     [partyId, inviteId ?? null, inviteId ?? null, kind ?? null, kind ?? null],
   );
-  return rows as unknown as EmailMessage[];
+  return rows.map((row) => ({
+    ...(row as unknown as EmailMessage),
+    isAutomatic: Boolean(row['isAutomatic']),
+  }));
 }
 
 /** Contacts who were sent this kind of email for this party, or are about to be. */

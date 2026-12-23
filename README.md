@@ -119,6 +119,18 @@ that bounce: Gmail reports those to the account's inbox.
 Guests also get a confirmation by email after they reply. Its wording is on the same page, under
 **RSVP confirmation**.
 
+An email can also be planned: under its preview, choose a date and time in the party's time zone. It
+goes to everyone who is in the chosen group at that time, and the party has to be on by then. Until
+it goes out you can change or stop it on the **Email** page. If it could not be sent, for example
+because the server was off for more than a day, the admin who planned it gets an email.
+
+**Reminders and alerts**, on the same page, is what the app sends on its own. Everything starts
+turned off, for each party:
+
+- a reminder to guests who have not replied, some days before replies are due;
+- a reminder to guests who are coming, some days before the party;
+- an email to each admin who wants one when guests reply, or one summary a day at 8 AM.
+
 For guests who prefer a text message or an app such as Signal, the party's **Send links** page has
 a message with each guest's link to share or copy. You send it from your own phone, so this needs
 no setup, and the page keeps track of who you marked as sent.

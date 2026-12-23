@@ -79,3 +79,16 @@ export function momentText(at: Date, zone: string): string {
   const { date, time } = formatPartyTime(at, null, zone);
   return `${date} at ${time}`;
 }
+
+/** The date in the zone, as YYYY-MM-DD. */
+export function localDay(at: Date, zone: string): string {
+  return utcToLocal(at, zone).slice(0, 10);
+}
+
+/** A full hour on a YYYY-MM-DD date in the zone, moved by some days. */
+export function hourOnDay(day: string, hour: number, zone: string, moveDays = 0): Date {
+  const moved = new Date(Date.parse(`${day}T00:00:00Z`) + moveDays * DAY_MS);
+  const local = `${moved.toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:00`;
+  // Hours that a clock change skips are at night, but a zone once skipped a whole day.
+  return localToUtc(local, zone) ?? new Date(`${local}:00Z`);
+}

@@ -15,7 +15,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% } %>
 <% if (open) { %>
 <% if (party.status !== 'active') { %>
-<p class="notice">Invite links work only while the party is on, so its guests cannot be emailed <%= party.status === 'draft' ? 'until you turn it on from the overview' : 'now that it has ended' %>.</p>
+<p class="notice">Invite links work only while the party is on, so its guests cannot be emailed <%= party.status === 'draft' ? 'until you turn it on from the overview. You can already write emails and plan when they go out' : 'now that it has ended' %>.</p>
 <% } %>
 <h2>Write an email</h2>
 <ul>
@@ -23,6 +23,48 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
   <li><a href="<%= path %>/new?kind=<%= kind %>"><%= label %></a></li>
 <% } %>
 </ul>
+
+<h2>Sent by the app</h2>
+<% if (it.reminders.length > 0) { %>
+<ul>
+<% for (const { label, when } of it.reminders) { %>
+  <li><%= label %>: from <%= when %></li>
+<% } %>
+</ul>
+<% } else { %>
+<p>No reminder is planned for this party.</p>
+<% } %>
+<p><a href="<%= path %>/automatic">Reminders and alerts</a></p>
+<% } %>
+
+<% if (it.planned.length > 0) { %>
+<h2>Planned emails</h2>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Email</th><th scope="col">Goes out</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+    </thead>
+    <tbody>
+<% for (const email of it.planned) { %>
+      <tr>
+        <td><%= email.label %> <span class="muted"><%= email.to %></span></td>
+        <td><%= email.when %><% if (email.status === 'failed') { %> <span class="field-error">Not sent. <%= email.problem %></span><% } else if (email.status === 'sent') { %> <span class="muted">Nobody was left to send it to.</span><% } %></td>
+        <td>
+<% if (email.status === 'waiting') { %>
+<% if (open) { %>
+          <a href="<%= path %>/scheduled/<%= email.id %>" aria-label="Change <%= email.label %>, <%= email.when %>">Change</a>
+<% } %>
+          <form method="post" action="<%= path %>/scheduled/<%= email.id %>/stop">
+            <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+            <button class="link-button" type="submit" aria-label="Stop <%= email.label %>, <%= email.when %>">Stop</button>
+          </form>
+<% } %>
+        </td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
 <% } %>
 
 <h2>Emails so far</h2>

@@ -56,7 +56,7 @@ function missesValue(text: string, values: VariableValues): boolean {
 }
 
 /** Makes text mean itself in Markdown. */
-function escapeMarkdown(value: string): string {
+export function escapeMarkdown(value: string): string {
   return value
     .split('\n')
     .map((line) => line.trim().replace(/[!-/:-@[-`{-~]/g, '\\$&'))
