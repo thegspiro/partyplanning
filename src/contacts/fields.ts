@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { addressFields } from './address.ts';
 import { cleanLine, idText, optionalText } from '../http/forms.ts';
 
 export const TAG_SEPARATOR = ';';
@@ -43,6 +44,7 @@ export const importedContact = z.strictObject({
   notes: optionalText(5000),
   dietary: optionalText(2000),
   accessibility: optionalText(2000),
+  ...addressFields,
 });
 export type ImportedContact = z.output<typeof importedContact>;
 
@@ -54,6 +56,8 @@ export const contactForm = importedContact.omit({ tags: true }).extend({
   // One ticked box arrives as text, several as an array.
   tag_ids: z.union([z.array(idText), idText.transform((id) => [id])]).default([]),
   new_tags: tagNames,
+  /** When the address last changed, as the form showed it. */
+  address_version: z.string().default(''),
 });
 export type ContactInput = z.output<typeof contactForm>;
 

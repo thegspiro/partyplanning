@@ -7,6 +7,7 @@ import { tagPages } from './contacts/tag-pages.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
+import { addressPages } from './invites/address-pages.ts';
 import { invitePages } from './invites/admin-pages.ts';
 import { inviteGuestPages } from './invites/guest-pages.ts';
 import { inviteLinks } from './invites/token.ts';
@@ -38,6 +39,7 @@ async function main(): Promise<void> {
         fieldPages(pool),
         foodPages(pool),
         responsePages(pool),
+        addressPages(pool),
         contactPages(pool),
         tagPages(pool),
       ],

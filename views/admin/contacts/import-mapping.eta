@@ -1,5 +1,5 @@
 <% layout('/admin/layout', it) %>
-<% const labels = { first_name: 'First name (required)', last_name: 'Last name', email: 'Email', tags: 'Tags', notes: 'Notes', dietary: 'Allergies and dietary needs', accessibility: 'Accessibility needs' } %>
+<% const labels = { first_name: 'First name (required)', last_name: 'Last name', email: 'Email', tags: 'Tags', notes: 'Notes', dietary: 'Allergies and dietary needs', accessibility: 'Accessibility needs', address_line1: 'Street address', address_line2: 'Apartment or unit', city: 'City', region: 'State or region', postal_code: 'ZIP or postal code', country: 'Country' } %>
 <% if (it.error) { %>
 <p class="notice notice-error" role="alert"><%= it.error %></p>
 <% } %>
@@ -21,7 +21,7 @@
 <% } %>
   <fieldset>
     <legend>When a row has the email of an existing contact</legend>
-    <label class="check"><input type="radio" name="on_match" value="update"<% if (it.on_match === 'update') { %> checked<% } %>> Update the contact. Blank cells change nothing, and tags are added.</label>
+    <label class="check"><input type="radio" name="on_match" value="update"<% if (it.on_match === 'update') { %> checked<% } %>> Update the contact. Blank cells change nothing, tags are added, and an address replaces the whole saved address.</label>
     <label class="check"><input type="radio" name="on_match" value="skip"<% if (it.on_match === 'skip') { %> checked<% } %>> Skip the row</label>
   </fieldset>
   <div class="actions">

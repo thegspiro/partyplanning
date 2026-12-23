@@ -9,6 +9,9 @@
   If two people share an address, leave it blank on one of them.
 </p>
 <% } %>
+<% if (it.addressChanged) { %>
+<p class="notice notice-error" role="alert">The mailing address was changed after you opened this page, so nothing was saved. The new address is below. Check it and save again.</p>
+<% } %>
 <% if (Object.keys(it.errors).length > 0) { %>
 <p class="notice notice-error" role="alert">Nothing was saved yet. Please check the marked fields.</p>
 <% } %>
@@ -21,6 +24,19 @@
 <%~ field('last_name', 'Last name', { max: 100 }) %>
 <%~ field('display_name', 'Display name', { max: 200, hint: 'Shown instead of the first and last name, if you fill it in.' }) %>
 <%~ field('email', 'Email', { type: 'email', max: 254 }) %>
+  <fieldset>
+    <legend>Mailing address</legend>
+    <input type="hidden" name="address_version" value="<%= it.values.address_version ?? '' %>">
+<% if (it.contact?.address_from_guest) { %>
+    <p class="hint">This guest sent the address through their invitation link.</p>
+<% } %>
+<%~ field('address_line1', 'Street address', { max: 200 }) %>
+<%~ field('address_line2', 'Apartment or unit', { max: 200 }) %>
+<%~ field('city', 'City', { max: 100 }) %>
+<%~ field('region', 'State or region', { max: 100 }) %>
+<%~ field('postal_code', 'ZIP or postal code', { max: 20 }) %>
+<%~ field('country', 'Country', { max: 100, hint: 'Leave blank for the United States.' }) %>
+  </fieldset>
   <fieldset>
     <legend>Tags</legend>
 <% for (const tag of it.tags) { %>

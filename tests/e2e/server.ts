@@ -8,6 +8,7 @@ import { tagPages } from '../../src/contacts/tag-pages.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
+import { addressPages } from '../../src/invites/address-pages.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
@@ -53,6 +54,7 @@ const app = buildApp({
       fieldPages(pool),
       foodPages(pool),
       responsePages(pool),
+      addressPages(pool),
       contactPages(pool),
       tagPages(pool),
     ],

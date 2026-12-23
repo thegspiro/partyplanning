@@ -26,6 +26,8 @@ export interface GuestView {
   deadline: string | null;
   closed: boolean;
   guestList: GuestList | null;
+  /** Null when the host does not ask. Never holds the address, which only admins see. */
+  mailingAddress: { given: boolean; justSaved: boolean } | null;
 }
 
 export interface PartyPageOptions {

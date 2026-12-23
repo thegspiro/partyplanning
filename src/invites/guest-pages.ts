@@ -1,9 +1,11 @@
 import formbody from '@fastify/formbody';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'mysql2/promise';
+import { findAddresses, isMailable } from '../contacts/address.ts';
 import { renderEndedPage, renderPartyPage } from '../guest/pages.ts';
 import { clientIpResolver } from '../http/client-ip.ts';
 import { RequestError } from '../http/errors.ts';
+import type { FieldErrors } from '../http/forms.ts';
 import { rateLimit } from '../http/rate-limit.ts';
 import { securityHeaders } from '../http/security-headers.ts';
 import { renderView } from '../http/views.ts';
@@ -17,6 +19,7 @@ import { rsvpFormView } from '../rsvp/form-view.ts';
 import { findRsvp, listFields, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
 import { csrfToken, csrfTokenMatches, randomToken } from '../security/tokens.ts';
+import { giveAddress } from './guest-address.ts';
 import { guestList, potluckDishes } from './guest-list.ts';
 import { placesFor, placesText } from './headcount.ts';
 import { qrSvg } from './qr.ts';
@@ -121,7 +124,22 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   const html = (reply: FastifyReply, page: string) =>
     reply.type('text/html; charset=utf-8').send(page);
 
-  async function partyPage({ invite, party, path }: Visit, justSaved: boolean): Promise<string> {
+  /** Which members of an invite have a mailing address. Guests never get the address itself. */
+  async function membersWithAddress({ members }: Invite) {
+    const addresses = await findAddresses(
+      pool,
+      members.map(({ contactId }) => contactId),
+    );
+    return members.filter(({ contactId }) => {
+      const address = addresses.get(contactId);
+      return address !== undefined && isMailable(address);
+    });
+  }
+
+  async function partyPage(
+    { invite, party, path }: Visit,
+    justSaved: 'rsvp' | 'address' | null,
+  ): Promise<string> {
     const rsvp = await findRsvp(pool, invite.id);
     const saidYes = rsvp?.response === 'yes';
     const fields = await listFields(pool, party.id);
@@ -137,11 +155,17 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         path,
         name: inviteName(invite),
         personalMessage: invite.personalMessage,
-        justSaved: justSaved && rsvp !== null,
+        justSaved: justSaved === 'rsvp' && rsvp !== null,
         reply: rsvp && replyText(rsvp, replyLabels(party)),
         deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
         closed: rsvpClosed(party, rsvp !== null, new Date()) !== null,
         guestList: guestList(party.guestListVisibility, invites, rsvps),
+        mailingAddress: party.askMailingAddress
+          ? {
+              given: (await membersWithAddress(invite)).length === invite.members.length,
+              justSaved: justSaved === 'address',
+            }
+          : null,
       },
     });
   }
@@ -180,6 +204,34 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     );
   }
 
+  async function addressPage(
+    request: FastifyRequest<GuestRoute>,
+    reply: FastifyReply,
+    { invite, party, path }: Visit,
+    submitted?: { values: Record<string, unknown>; errors: FieldErrors },
+  ): Promise<FastifyReply> {
+    const { members } = invite;
+    const saved = await membersWithAddress(invite);
+    const without = members.filter((member) => !saved.includes(member));
+    const ticked = submitted
+      ? [submitted.values['contact_ids'] ?? []].flat().map(Number)
+      : (without.length > 0 ? without : members).map(({ contactId }) => contactId);
+    return html(
+      reply,
+      renderView('guest/address', {
+        title: party.title,
+        path,
+        name: inviteName(invite),
+        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        members: members.map(({ contactId, name }) => ({ contactId, name })),
+        savedNames: new Intl.ListFormat('en-US').format(saved.map(({ name }) => name)),
+        ticked,
+        values: submitted?.values ?? {},
+        errors: submitted?.errors ?? {},
+      }),
+    );
+  }
+
   return async (app: FastifyInstance): Promise<void> => {
     app.addHook('onRequest', securityHeaders);
     app.addHook('onRequest', async (_request, reply) => {
@@ -211,12 +263,14 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       return reply.redirect(`${visit.path}/party`, 303);
     });
 
-    app.get<GuestRoute & { Querystring: { rsvp?: string } }>(
+    app.get<GuestRoute & { Querystring: { rsvp?: string; address?: string } }>(
       '/i/:token/party',
       async (request, reply) => {
         const visit = await findVisit(request);
         if (!visit) return html(reply, renderEndedPage());
-        return html(reply, await partyPage(visit, request.query.rsvp === 'saved'));
+        const { rsvp, address } = request.query;
+        const justSaved = rsvp === 'saved' ? 'rsvp' : address === 'saved' ? 'address' : null;
+        return html(reply, await partyPage(visit, justSaved));
       },
     );
 
@@ -251,6 +305,41 @@ export function inviteGuestPages(options: InviteGuestOptions) {
           });
         case 'invalid':
           return rsvpPage(request, reply.code(422), visit, { values, errors: result.errors });
+      }
+    });
+
+    app.get<GuestRoute>('/i/:token/address', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      if (!visit.party.askMailingAddress) return reply.redirect(`${visit.path}/party`, 303);
+      return addressPage(request, reply, visit);
+    });
+
+    app.post<GuestRoute>('/i/:token/address', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      if (!submitLimit.use(String(visit.invite.id))) {
+        throw new RequestError(429, 'Too many tries. Wait a minute, then send it again.');
+      }
+      checkCsrf(request);
+      const values = request.body as Record<string, unknown>;
+      const result = await giveAddress(pool, visit.invite, values);
+      switch (result.outcome) {
+        case 'saved':
+          request.log.info(
+            { inviteId: visit.invite.id, contacts: result.contacts },
+            'guest sent a mailing address',
+          );
+          return reply.redirect(`${visit.path}/party?address=saved`, 303);
+        case 'gone':
+          throw new NoInviteError();
+        case 'not_asked':
+          throw new RequestError(
+            409,
+            'Your host no longer asks for addresses, so yours was not saved.',
+          );
+        case 'invalid':
+          return addressPage(request, reply.code(422), visit, { values, errors: result.errors });
       }
     });
 

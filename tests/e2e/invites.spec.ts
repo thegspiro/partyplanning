@@ -59,6 +59,11 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await expectUsable(page);
 
   await page.goBack();
+  await page.getByRole('link', { name: 'Addresses' }).click();
+  await page.getByLabel('Ask guests for their mailing address').check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByLabel('Ask guests for their mailing address')).toBeChecked();
+  await expectUsable(page);
   await page.getByRole('link', { name: 'Guests' }).click();
   await page.getByRole('link', { name: 'Invite people' }).click();
   await expectUsable(page);
@@ -114,6 +119,21 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await expect(guest.getByRole('listitem').filter({ hasText: /^Cleo$/ })).toBeVisible();
   await expect(guest.getByText('Elderflower cordial (Ana, Cleo)')).toBeVisible();
 
+  await guest.getByRole('link', { name: 'Add your address' }).click();
+  await expectUsable(guest);
+  await guest.getByLabel('Street address').fill('12 Elm Street');
+  await guest.getByLabel('City').fill('Salem');
+  await guest.getByRole('button', { name: 'Send address' }).click();
+  await expect(guest.getByRole('alert')).toContainText('Not sent yet');
+  await expectUsable(guest);
+  await guest.getByLabel('State or region').fill('MA');
+  await guest.getByLabel('ZIP or postal code').fill('01970');
+  await guest.getByRole('button', { name: 'Send address' }).click();
+  await expect(guest.getByRole('status')).toContainText('Your address was sent');
+  await expect(guest.getByText('Your host has your address.')).toBeVisible();
+  await expect(guest.getByText('12 Elm Street')).toHaveCount(0);
+  await expectUsable(guest);
+
   await guest.getByRole('link', { name: 'Change your RSVP' }).click();
   await guest.getByLabel('No', { exact: true }).check();
   await expect(guest.getByLabel('Ana', { exact: true }).first()).toBeHidden();
@@ -122,6 +142,9 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
 
   await page.reload();
   await expect(page.getByText('Salmon')).toBeVisible();
+  await page.goto('/admin/parties/midsummer-dinner/addresses');
+  await expect(page.getByRole('row', { name: /Ana and Ben.*Salem, MA 01970.*Yes/ })).toBeVisible();
+  await expectUsable(page);
   for (const name of ['Responses', 'Tracking']) {
     await page.goto('/admin/parties/midsummer-dinner');
     await page.getByRole('link', { name }).click();

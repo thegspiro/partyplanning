@@ -1,0 +1,47 @@
+<% layout('/admin/layout', it) %>
+<% const { party, envelopes, missing } = it; const base = '/admin/parties/' + party.slug; const path = base + '/addresses'; %>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (party.archivedAt) { %>
+<p>Guests were <%= party.askMailingAddress ? '' : 'not ' %>asked for their mailing address.</p>
+<% } else { %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label class="check"><input type="checkbox" name="ask" aria-describedby="ask-hint"<%= party.askMailingAddress ? ' checked' : '' %>> Ask guests for their mailing address</label>
+    <p class="hint" id="ask-hint">Adds an optional form to their party page while the party is on. Only admins see the answers, and they are kept on your contacts for later parties.</p>
+  </div>
+  <button type="submit">Save</button>
+</form>
+<% } %>
+<h2>Cards to send</h2>
+<% if (envelopes.length === 0) { %>
+<p>No addresses for this guest list yet.</p>
+<% } else { %>
+<p>People on one invite who live together share a line. <a href="<%= path %>.csv">Export as CSV</a></p>
+<p class="hint">Excel can drop the 0 at the start of a ZIP code when it opens the file. Import the ZIP column as text to keep it.</p>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Reply</th></tr>
+    </thead>
+    <tbody>
+<% for (const { inviteId, name, lines, reply } of envelopes) { %>
+      <tr>
+        <td><a href="<%= base %>/guests/<%= inviteId %>"><%= name %></a></td>
+        <td><% lines.forEach((line, index) => { %><% if (index > 0) { %><br><% } %><%= line %><% }); %></td>
+        <td><%= reply %></td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<% if (missing.length > 0) { %>
+<h2>No address yet</h2>
+<ul>
+<% for (const { contactId, name } of missing) { %>
+  <li><a href="/admin/contacts/<%= contactId %>"><%= name %></a></li>
+<% } %>
+</ul>
+<% } %>
