@@ -17,3 +17,10 @@ export const SENDER = {
   name: 'Sam Sender',
   password: 'a third long passphrase',
 };
+
+/** For the date poll test. */
+export const PLANNER = {
+  email: 'planner@example.com',
+  name: 'Pat Planner',
+  password: 'a fourth long passphrase',
+};

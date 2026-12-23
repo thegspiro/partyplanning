@@ -56,7 +56,7 @@ const path = '/admin/parties/' + party.slug + '/links';
 <form method="post" action="<%= path %>/wording">
   <%~ include('/admin/invites/link-form', it) %>
   <input type="hidden" name="kind" value="<%= it.kind %>">
-<%~ include('/admin/field', { name: 'text', label: it.kind === 'text_reminder' ? 'Reminder' : 'Invitation', rows: 6, max: it.maxText, value: it.text, error: it.textError, hint: 'What every message above starts from. A line is left out when there is nothing to fill in.' }) %>
+<%~ include('/admin/field', { name: 'text', label: { text_invite: 'Invitation', text_reminder: 'Reminder', text_date_poll: 'Vote on the date' }[it.kind], rows: 6, max: it.maxText, value: it.text, error: it.textError, hint: 'What every message above starts from. A line is left out when there is nothing to fill in.' }) %>
   <details class="field">
     <summary>Words that are filled in for each guest</summary>
     <dl class="details">

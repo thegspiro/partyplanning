@@ -3,12 +3,34 @@
 <% if (guest?.justSaved) { %>
 <p class="notice" role="status">Your RSVP is saved. Thank you!<% if (it.addressRevealed) { %> The address is below. If you already saved the party to your calendar, add it again to include the address.<% } %></p>
 <% } %>
+<% if (guest?.dateVote?.justSaved) { %>
+<p class="notice" role="status">Your votes are saved. Thank you!</p>
+<% } %>
 <h1><%= it.title %></h1>
 <% if (guest) { %>
 <p class="muted">For <%= guest.name %></p>
 <% if (guest.personalMessage) { %>
 <p class="address"><%= guest.personalMessage %></p>
 <% } %>
+<% if (guest.dateVote) { const { votes, incomplete } = guest.dateVote; %>
+<section aria-labelledby="dates">
+  <h2 id="dates">Help pick the date</h2>
+<% if (votes.length === 0) { %>
+  <p>Which dates work for you?</p>
+<% } else { %>
+  <ul class="plain-list votes">
+<% for (const { when, answer } of votes) { %>
+    <li><%= when %>: <strong><%= answer %></strong></li>
+<% } %>
+  </ul>
+<% if (incomplete) { %>
+  <p>There is a new date to vote on.</p>
+<% } %>
+<% } %>
+  <p><a class="button" href="<%= guest.path %>/dates"><%= votes.length === 0 || incomplete ? 'Vote on the dates' : 'Change your votes' %></a></p>
+</section>
+<% } %>
+<% if (!guest.dateVote || guest.reply) { %>
 <section aria-labelledby="rsvp">
   <h2 id="rsvp">RSVP</h2>
 <% if (guest.reply) { %>
@@ -24,13 +46,19 @@
 <% } %>
 </section>
 <% } %>
+<% } %>
 <section aria-labelledby="when">
   <h2 id="when">When</h2>
+<% if (it.when) { %>
   <p>
     <strong><%= it.when.date %></strong><br>
     <%= it.when.time %>
   </p>
   <p><a class="button" href="<%= it.calendarUrl %>">Add to calendar</a></p>
+<% } else { %>
+  <p><strong>To be decided</strong></p>
+  <p>You can reply once the date is set.</p>
+<% } %>
 </section>
 <% if (it.venueName || it.address || it.mapUrl || it.addressHidden) { %>
 <section aria-labelledby="where">

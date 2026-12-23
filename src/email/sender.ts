@@ -17,7 +17,7 @@ import { MailError, type Mailer } from './mailer.ts';
 import { limitedUntil, type EmailStatus } from './messages.ts';
 import { ADMIN_JOB, BODY_CONTEXT, GUEST_JOB } from './outbox.ts';
 import { renderEmail, type EmailTemplate, type RenderedEmail } from './render.ts';
-import { AFTER_THE_PARTY, type GuestEmailKind } from './templates.ts';
+import { AFTER_THE_PARTY, NEEDS_A_DATE, type GuestEmailKind } from './templates.ts';
 
 /** How long nothing is sent after the mail server turned the whole account away. */
 const ACCOUNT_PAUSE_MS = 15 * 60 * 1000;
@@ -136,6 +136,12 @@ export function emailSender({
     if (party.status !== 'active' && !AFTER_THE_PARTY.has(message.kind as GuestEmailKind)) {
       throw new NotNeeded('The party was not turned on.');
     }
+    if (party.dateVoteOpen && NEEDS_A_DATE.has(message.kind as GuestEmailKind)) {
+      throw new NotNeeded('Guests are voting on the date.');
+    }
+    if (message.kind === 'date_poll' && !party.dateVoteOpen) {
+      throw new NotNeeded('The vote on the date is over.');
+    }
     const hasPhotos = (await photos?.isOpenToGuests(pool, party)) ?? false;
     if (message.kind === 'photos') {
       // The link in it does not work while the party is a draft.
@@ -179,7 +185,7 @@ export function emailSender({
         WHERE id = ?`,
       [email.subject, message.id],
     );
-    if (message.kind === 'invite' || message.kind === 'reminder') {
+    if (['invite', 'reminder', 'date_poll'].includes(message.kind)) {
       await pool.execute(
         "UPDATE invites SET status = 'sent' WHERE id = ? AND status = 'not_sent'",
         [message.inviteId],

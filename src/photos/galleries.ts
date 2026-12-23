@@ -158,7 +158,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
     /** Whether guests may see the gallery, which is from the start of the party. */
     isOpenToGuests: async (
       database: Database,
-      party: Pick<Party, 'id' | 'startsAt'>,
+      party: Pick<Party, 'id' | 'startsAt' | 'dateVoteOpen'>,
     ): Promise<boolean> => hasStarted(party) && (await isReady(database, party.id)),
 
     /** The link that opens the gallery, or null while there is none. It contains the key. */

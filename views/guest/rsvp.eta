@@ -2,11 +2,15 @@
 <h1><%= it.title %></h1>
 <p class="muted">RSVP for <%= it.name %></p>
 <% if (it.closed) { %>
+<% if (it.closed === 'voting') { %>
+<p class="notice" role="status">The date is not set yet. You can reply once it is.</p>
+<% } else { %>
 <p class="notice" role="status"><%= {
   locked: 'RSVPs are closed.',
   deadline: 'The RSVP deadline has passed.',
   final: 'Your RSVP is final.',
 }[it.closed] %> To change something, please contact your host.</p>
+<% } %>
 <% if (it.saved) { %>
 <%~ include('/rsvp/summary', { rsvp: it.saved, labels: it.replyLabels }) %>
 <% } %>

@@ -3,7 +3,10 @@ import { LINKS, VARIABLES, unknownVariables, usesVariable, type EmailTemplate } 
 
 type Database = Pool | Connection;
 
-/** Emails to guests, with the wording they start from. Keep in step with migrations 0060 and 0066. */
+/**
+ * Emails to guests, with the wording they start from. Keep in step with migrations 0060, 0066
+ * and 0111.
+ */
 export const GUEST_EMAILS = {
   invite: {
     label: 'Invitation',
@@ -34,6 +37,21 @@ We haven’t heard from you yet about **{{party_title}}** on {{party_date}}. Can
 [Reply now]({{invite_link}})
 
 Please let us know by {{rsvp_deadline}}.`,
+    },
+  },
+  date_poll: {
+    label: 'Vote on the date',
+    template: {
+      subject: 'When should we have {{party_title}}?',
+      bodyMd: `Hi {{guest_first_name}},
+
+We’re planning **{{party_title}}**. Which dates work for you?
+
+[Vote on the dates]({{invite_link}})
+
+We’ll let you know once the date is set.
+
+This link is just for you, so please don’t forward it.`,
     },
   },
   update: {
@@ -103,7 +121,10 @@ export type GuestEmailKind = keyof typeof GUEST_EMAILS;
 /** Everything else is about a party that is still to come. */
 export const AFTER_THE_PARTY: ReadonlySet<GuestEmailKind> = new Set(['thank_you', 'photos']);
 
-/** Messages that admins send from their own phone. Keep in step with migration 0065. */
+/** Need a date to be about. */
+export const NEEDS_A_DATE: ReadonlySet<GuestEmailKind> = new Set(['invite', 'reminder']);
+
+/** Messages that admins send from their own phone. Keep in step with migrations 0065 and 0111. */
 export const GUEST_TEXTS = {
   text_invite: {
     label: 'Invitation',
@@ -121,6 +142,14 @@ Your invitation: {{invite_link}}`,
       bodyMd: `Hi {{guest_first_name}}! Can you make it to {{party_title}} on {{party_date}}?
 Please reply by {{rsvp_deadline}}.
 You can answer here: {{invite_link}}`,
+    },
+  },
+  text_date_poll: {
+    label: 'Vote on the date',
+    template: {
+      subject: '',
+      bodyMd: `Hi {{guest_first_name}}! We’re planning {{party_title}}. Which dates work for you?
+You can vote here: {{invite_link}}`,
     },
   },
 } as const satisfies Record<string, { label: string; template: EmailTemplate }>;
