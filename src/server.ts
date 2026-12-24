@@ -14,6 +14,7 @@ import { emailTracking } from './email/tracking.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
+import { addressPages } from './invites/address-pages.ts';
 import { invitePages } from './invites/admin-pages.ts';
 import { linkPages } from './invites/link-pages.ts';
 import { inviteGuestPages } from './invites/guest-pages.ts';
@@ -76,6 +77,7 @@ async function main(): Promise<void> {
         partyEmailPages(emailOptions),
         attendancePages(pool),
         thankYouPages(pool, outbox, links, photos),
+        addressPages(pool),
         contactPages(pool),
         tagPages(pool),
         emailStatusPage(emailOptions),

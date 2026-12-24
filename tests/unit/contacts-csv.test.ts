@@ -16,6 +16,14 @@ function plan(text: string, existing: ContactIndexEntry[] = [], onMatch: OnMatch
   return planImport(file, guessMapping(file.header), onMatch, existing);
 }
 
+const noAddress = {
+  address_line1: null,
+  address_line2: null,
+  city: null,
+  region: null,
+  postal_code: null,
+  country: null,
+};
 const jane = { id: 7, name: 'Jane Doe', email: 'jane@example.com', archived: false };
 
 describe('readCsv', () => {
@@ -50,6 +58,24 @@ test('guessMapping recognises common column names', () => {
     notes: null,
     dietary: null,
     accessibility: null,
+    ...noAddress,
+  });
+});
+
+test('guessMapping recognises the address columns of common exports', () => {
+  const google = ['Street', 'City', 'Region', 'Postal Code', 'Country'];
+  expect(guessMapping(google.map((name) => `Address 1 - ${name}`))).toMatchObject({
+    address_line1: 0,
+    address_line2: null,
+    city: 1,
+    region: 2,
+    postal_code: 3,
+    country: 4,
+  });
+  expect(guessMapping(['Address', 'City', 'State', 'ZIP'])).toMatchObject({
+    address_line1: 0,
+    region: 2,
+    postal_code: 3,
   });
 });
 
@@ -128,6 +154,14 @@ test('exportCsv escapes formulas and reads back unchanged', () => {
     notes: '-line one\n"two", three',
     dietary: '+nuts',
     accessibility: "'-literal",
+    address_line1: '-1 Main St',
+    address_line2: null,
+    city: 'Boston',
+    region: 'MA',
+    postal_code: '02139',
+    country: null,
+    address_from_guest: true,
+    address_updated_at: new Date(),
     archived_at: null,
     tags: [
       { id: 1, name: 'Family', color: '#000000' },
@@ -144,5 +178,18 @@ test('exportCsv escapes formulas and reads back unchanged', () => {
     notes: '-line one\n"two", three',
     dietary: '+nuts',
     accessibility: "'-literal",
+    address_line1: '-1 Main St',
+    address_line2: null,
+    city: 'Boston',
+    region: 'MA',
+    postal_code: '02139',
+    country: null,
   });
+});
+
+test('reads back exports made before contacts had an address', () => {
+  const { create } = plan(
+    "first_name,last_name,email,tags,notes,dietary,accessibility\n'=Ann,,,,'-note,,",
+  );
+  expect(create[0]?.contact).toMatchObject({ first_name: '=Ann', notes: '-note', ...noAddress });
 });

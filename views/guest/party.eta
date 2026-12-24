@@ -3,6 +3,9 @@
 <% if (guest?.justSaved) { %>
 <p class="notice" role="status">Your RSVP is saved. Thank you!<% if (it.addressRevealed) { %> The address is below. If you already saved the party to your calendar, add it again to include the address.<% } %></p>
 <% } %>
+<% if (guest?.mailingAddress?.justSaved) { %>
+<p class="notice" role="status">Your address was sent to your host. Thank you!</p>
+<% } %>
 <% if (it.theme) { const { eyebrow, headline } = it.theme.values; %>
 <header class="hero">
   <p class="eyebrow"><%= eyebrow %></p>
@@ -36,6 +39,17 @@
   <p><a class="button" href="<%= guest.path %>/rsvp"><%= guest.closed ? 'See your answers' : guest.reply ? 'Change your RSVP' : 'Reply now' %></a></p>
 <% } %>
 </section>
+<% if (guest.mailingAddress) { %>
+<section aria-labelledby="mailing-address">
+  <h2 id="mailing-address">Your mailing address</h2>
+<% if (guest.mailingAddress.given) { %>
+  <p>Your host has your address. <a href="<%= guest.path %>/address">Send a new one</a> if it changed.</p>
+<% } else { %>
+  <p>Your host would like it for cards and thank-you notes. Only they can see it.</p>
+  <p><a class="button" href="<%= guest.path %>/address">Add your address</a></p>
+<% } %>
+</section>
+<% } %>
 <% } %>
 <section aria-labelledby="when">
   <h2 id="when">When</h2>

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin } from '../admin/auth.ts';
 import { idText, parseForm, parseQuery, routeId, type FieldErrors } from '../http/forms.ts';
+import { pickAddress } from './address.ts';
 import { exportCsv } from './csv.ts';
 import { contactForm } from './fields.ts';
 import { importRoutes } from './import-pages.ts';
@@ -16,9 +17,11 @@ import {
   type Contact,
   type ContactFilter,
 } from './repository.ts';
-import { contactService, EmailInUseError } from './service.ts';
+import { AddressChangedError, contactService, EmailInUseError } from './service.ts';
 
 const PAGE_SIZE = 100;
+
+const addressVersion = (contact: Contact) => contact.address_updated_at?.toISOString() ?? '';
 
 const filterFields = {
   q: z.string().trim().max(200).default(''),
@@ -74,11 +77,13 @@ export function contactPages(pool: Pool): AdminPages {
           submitted,
           errors = {},
           conflict,
+          addressChanged = false,
           notice,
         }: {
           submitted?: Record<string, unknown>;
           errors?: FieldErrors;
           conflict?: EmailInUseError['contact'];
+          addressChanged?: boolean;
           notice?: string | undefined;
         } = {},
       ) {
@@ -88,11 +93,13 @@ export function contactPages(pool: Pool): AdminPages {
         return reply.adminView('admin/contacts/form', {
           title: contact ? contactName(contact) : 'Add a contact',
           contact,
-          values: submitted ?? contact ?? {},
+          values:
+            submitted ?? (contact ? { ...contact, address_version: addressVersion(contact) } : {}),
           checkedTags,
           tags: await listTags(pool),
           errors,
           conflict,
+          addressChanged,
           notice,
         });
       }
@@ -185,6 +192,17 @@ export function contactPages(pool: Pool): AdminPages {
           await service.updateContact(currentAdmin(request).id, contact, form.data);
           return await reply.redirect(`/admin/contacts/${contact.id}?done=saved`, 303);
         } catch (error) {
+          if (error instanceof AddressChangedError) {
+            const latest = (await getContact(pool, contact.id)) ?? contact;
+            return showForm(reply.code(409), latest, {
+              submitted: {
+                ...submitted,
+                ...pickAddress(latest),
+                address_version: addressVersion(latest),
+              },
+              addressChanged: true,
+            });
+          }
           if (!(error instanceof EmailInUseError)) throw error;
           return showForm(reply.code(409), contact, { submitted, conflict: error.contact });
         }

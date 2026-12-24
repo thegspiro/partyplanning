@@ -191,7 +191,13 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Contacts**
 
-- `contacts` — `id, first_name, last_name, display_name, email (unique when not null), notes TEXT, default_dietary TEXT, default_accessibility TEXT, archived_at, created_at, updated_at`.
+- `contacts` — `id, first_name, last_name, display_name, email (unique when not null), notes TEXT, default_dietary TEXT, default_accessibility TEXT, address_line1, address_line2, city, region, postal_code, country, address_from_guest BOOL, address_updated_at NULL, archived_at, created_at, updated_at`.
+  - The mailing address is for printed cards. A guest can send it through their
+    link when the party asks (`parties.ask_mailing_address`), and it stays on
+    the contact for later parties. Guest pages say whether an address is saved
+    but never show it, because an invitation link can be passed on.
+  - An address is always replaced as a whole. `address_updated_at` lets the
+    contact form notice an address that arrived while it was open.
 - `tags` — `id, name (unique), color`.
 - `contact_tags` — `contact_id, tag_id` (PK both).
 - `contact_imports` — `id, admin_id, filename, row_count, created, updated, skipped, errors JSON, created_at` (CSV import history).
@@ -213,6 +219,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
     means no maximum.
   - `serving_style ENUM('plated','buffet','potluck','mixed') NULL` and
     `show_potluck BOOL` are set on the Food page.
+  - `ask_mailing_address BOOL` is set on the Addresses page.
 - `party_details` — `party_id, kind ENUM('dress_code','schedule','parking','hotels','kids','gift_registry','rain_plan','host_contact'), body_md TEXT, after_yes BOOL` (PK `party_id, kind`). Optional information on the party page; `after_yes` shows it only to guests who said yes.
 - `party_admin_notes` — `id, party_id, admin_id, body TEXT, created_at, updated_at`. Notes to keep for future parties ("ran out of ice", "start music earlier"). Listed on a cross-party "Notes" page as well as on each party.
 
@@ -330,6 +337,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
 | `GET /i/:token/rsvp` | RSVP form built from `rsvp_fields`, pre-filled when editing. Shows deadline. Read-only after deadline or lock. |
 | `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email when email is set up. |
+| `GET/POST /i/:token/address` | Optional mailing address form, only while the party asks for it. On a shared invite the guest ticks whose address it is. Has the same limit as RSVPs. |
 | `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = twice `ics_sequence`, plus one for a guest who said yes, so updates and a newly shown address replace earlier copies. |
 | `GET /i/:token/qr.svg` | The guest's own QR code (useful for door check-in). |
 | `GET /i/:token/photos` | Records `gallery_link_clicked`, redirects to the Memtly gallery link. Opens when the party starts, and still works once it has `ended`. Before that, or without a gallery → 404. |
@@ -359,6 +367,7 @@ The map link is built from the address as
 | Food | `GET/POST /admin/parties/:id/food` — serving style, potluck sign-up and whether guests see it; `.../food/courses` — add, edit, reorder, remove courses |
 | Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, second tier and release, places left, revoke, show link, download QR (SVG/PNG), printable QR sheet |
 | Tracking | `GET /admin/parties/:id/tracking` — per-guest timeline (sent, opened email, opened link, viewed, responded, edited) and funnel totals |
+| Addresses | `GET/POST /admin/parties/:id/addresses` — whether guests are asked, one line per card to send, and who has no address yet; `.../addresses.csv` for printing |
 | Responses | `GET /admin/parties/:id/responses` — answers per attendee, dietary and accessibility summary, CSV export, admin edit of an RSVP (recorded in history) |
 | Email | compose to an audience (all invited / not responded / yes / maybe / attended), preview, send, history and failures, edit templates |
 | Follow-up | `GET /admin/parties/:id/attendance` (mark attended, or scan guest QR at the door), thank-you notes, send photo link, party notes |

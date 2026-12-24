@@ -52,6 +52,8 @@ export interface PartyDetails {
 
 export interface Party extends PartyDetails, FoodSettings {
   id: number;
+  /** Set on the Addresses page. */
+  askMailingAddress: boolean;
   /** Set once from the title. Names the party in admin URLs. */
   slug: string;
   status: PartyStatus;

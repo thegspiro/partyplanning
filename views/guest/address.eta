@@ -1,0 +1,49 @@
+<% layout('/guest/layout', it) %>
+<%
+const { values, errors, members } = it;
+const described = (name) => errors[name] ? ' aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+const text = (name) => typeof values[name] === 'string' ? values[name] : '';
+const inputs = [
+  ['address_line1', 'Street address', 'address-line1', 200],
+  ['address_line2', 'Apartment or unit (optional)', 'address-line2', 200],
+  ['city', 'City', 'address-level2', 100],
+  ['region', 'State or region', 'address-level1', 100],
+  ['postal_code', 'ZIP or postal code', 'postal-code', 20],
+  ['country', 'Country (only if not the United States)', 'country-name', 100],
+];
+%>
+<% const showError = (name) => { if (errors[name]) { %>
+    <p class="field-error" id="<%= name %>-error"><%= errors[name] %></p>
+<% } }; %>
+<h1>Your mailing address</h1>
+<p class="muted"><%= it.title %>, for <%= it.name %></p>
+<p>Your host would like it for cards and thank-you notes. Only your host can see it, and they keep it for later parties too.</p>
+<% if (it.savedNames) { %>
+<p class="notice">Your host already has an address for <%= members.length === 1 ? 'you' : it.savedNames %>. It is not shown here, because anyone with your link could read it. Send a new one only if something changed.</p>
+<% } %>
+<% if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert"><%= errors.form ?? 'Not sent yet. Please check the marked fields.' %></p>
+<% } %>
+<form class="rsvp-form" method="post" action="<%= it.path %>/address">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% if (members.length > 1) { %>
+  <fieldset class="field"<%~ described('contact_ids') %>>
+    <legend>Who gets mail at this address?</legend>
+<% for (const { contactId, name } of members) { %>
+    <label class="check"><input type="checkbox" name="contact_ids" value="<%= contactId %>"<%= it.ticked.includes(contactId) ? ' checked' : '' %>> <%= name %></label>
+<% } %>
+<% showError('contact_ids'); %>
+  </fieldset>
+<% } %>
+<% for (const [name, label, autocomplete, max] of inputs) { %>
+  <div class="field">
+    <label for="<%= name %>"><%= label %></label>
+    <input type="text" id="<%= name %>" name="<%= name %>" autocomplete="<%= autocomplete %>" maxlength="<%= max %>" value="<%= text(name) %>"<%~ described(name) %>>
+<% showError(name); %>
+  </div>
+<% } %>
+  <div class="actions">
+    <button class="button" type="submit">Send address</button>
+    <a href="<%= it.path %>/party">Cancel</a>
+  </div>
+</form>

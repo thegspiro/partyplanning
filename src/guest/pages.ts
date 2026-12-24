@@ -34,6 +34,8 @@ export interface GuestView {
   /** Null before the party starts and while there is no photo gallery. */
   photosPath: string | null;
   guestList: GuestList | null;
+  /** Null when the host does not ask. Never holds the address, which only admins see. */
+  mailingAddress: { given: boolean; justSaved: boolean } | null;
 }
 
 export interface PartyPageOptions {

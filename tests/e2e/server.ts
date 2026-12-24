@@ -19,6 +19,7 @@ import { emailTracking } from '../../src/email/tracking.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
+import { addressPages } from '../../src/invites/address-pages.ts';
 import { invitePages } from '../../src/invites/admin-pages.ts';
 import { linkPages } from '../../src/invites/link-pages.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
@@ -91,6 +92,7 @@ const app = buildApp({
       foodPages(pool),
       themePages(pool, uploadDir),
       responsePages(pool),
+      addressPages(pool),
       partyEmailPages(email),
       attendancePages(pool),
       thankYouPages(pool, email.outbox, links, photos),

@@ -1,4 +1,5 @@
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { ADDRESS_PARTS, type Address } from './address.ts';
 import {
   DEFAULT_TAG_COLOR,
   type ContactInput,
@@ -14,7 +15,7 @@ export interface Tag {
   color: string;
 }
 
-export interface Contact {
+export interface Contact extends Address {
   id: number;
   first_name: string;
   last_name: string | null;
@@ -24,6 +25,9 @@ export interface Contact {
   dietary: string | null;
   accessibility: string | null;
   archived_at: Date | null;
+  /** Whether the guest sent the address, rather than an admin. */
+  address_from_guest: boolean;
+  address_updated_at: Date | null;
   tags: Tag[];
 }
 
@@ -46,6 +50,8 @@ export interface ContactFilter {
 const SELECT_CONTACT = `
   SELECT c.id, c.first_name, c.last_name, c.display_name, c.email, c.notes,
          c.default_dietary AS dietary, c.default_accessibility AS accessibility, c.archived_at,
+         ${ADDRESS_PARTS.map((part) => `c.${part}`).join(', ')}, c.address_from_guest,
+         c.address_updated_at,
          (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', t.id, 'name', t.name, 'color', t.color))
             FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id
            WHERE ct.contact_id = c.id) AS tags
@@ -65,7 +71,7 @@ function filterValues({ search, tagId, archived }: ContactFilter): (string | num
 function toContact(row: RowDataPacket): Contact {
   const contact = row as Omit<Contact, 'tags'> & { tags: Tag[] | null };
   const tags = (contact.tags ?? []).sort((a, b) => a.name.localeCompare(b.name));
-  return { ...contact, tags };
+  return { ...contact, address_from_guest: Boolean(row['address_from_guest']), tags };
 }
 
 export async function countContacts(db: Database, filter: ContactFilter): Promise<number> {
@@ -140,7 +146,11 @@ export async function findByEmail(
   return rows.map(toIndexEntry)[0];
 }
 
-export type ContactValues = Omit<ContactInput, 'tag_ids' | 'new_tags'>;
+/** Everything on the form but tags and the address, which are saved on their own. */
+export type ContactValues = Omit<
+  ContactInput,
+  'tag_ids' | 'new_tags' | 'address_version' | keyof Address
+>;
 
 export async function insertContact(db: Database, contact: ContactValues): Promise<number> {
   const [result] = await db.execute<ResultSetHeader>(

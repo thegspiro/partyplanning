@@ -2,6 +2,7 @@ import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createAdmin } from '../../src/admin/admins.ts';
 import { buildApp } from '../../src/app.ts';
+import { saveAddress } from '../../src/contacts/address.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
@@ -240,6 +241,86 @@ describe('contacts', () => {
   });
 });
 
+describe('mailing addresses', () => {
+  const home = { address_line1: '1 Main St', city: 'Boston', region: 'MA', postal_code: '02139' };
+  const version = async (id: number) =>
+    hidden((await get(`/admin/contacts/${id}`)).body, 'address_version');
+  const saved = () =>
+    rows('SELECT address_line1, city, postal_code, country, notes FROM contacts ORDER BY id');
+
+  test('are added, changed and removed on the contact form', async () => {
+    const id = await addContact({ first_name: 'Ann', ...home });
+    expect((await get(`/admin/contacts/${id}`)).body).toContain('value="02139"');
+    const moved = { ...home, address_line1: '2 Oak Ave', address_version: await version(id) };
+    expect((await post(`/admin/contacts/${id}`, { first_name: 'Ann', ...moved })).statusCode).toBe(
+      303,
+    );
+    expect(await saved()).toMatchObject([{ address_line1: '2 Oak Ave', postal_code: '02139' }]);
+    // The audit log says that it changed, not where the guest lives.
+    expect(auth.audit.at(-1)?.details).toEqual({ changed: ['address'] });
+    await post(`/admin/contacts/${id}`, { first_name: 'Ann', address_version: await version(id) });
+    expect(await saved()).toMatchObject([{ address_line1: null, city: null }]);
+  });
+
+  test('that arrive while the form is open are not overwritten', async () => {
+    const id = await addContact({ first_name: 'Ann' });
+    const opened = await version(id);
+    await saveAddress(
+      pool,
+      id,
+      { ...home, address_line2: null, country: null },
+      { fromGuest: true },
+    );
+    const form = { first_name: 'Ann', notes: 'Likes tea', address_version: opened };
+    const refused = await post(`/admin/contacts/${id}`, form);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.body).toContain('The mailing address was changed');
+    expect(refused.body).toContain('value="1 Main St"');
+    expect(refused.body).toContain('Likes tea');
+    expect(await saved()).toMatchObject([{ address_line1: '1 Main St', notes: null }]);
+
+    const again = { ...form, ...home, address_version: hidden(refused.body, 'address_version') };
+    expect((await post(`/admin/contacts/${id}`, again)).statusCode).toBe(303);
+    expect(await saved()).toMatchObject([{ address_line1: '1 Main St', notes: 'Likes tea' }]);
+    // The admin changed something else, so the address is still the guest's own.
+    expect((await get(`/admin/contacts/${id}`)).body).toContain('This guest sent the address');
+  });
+
+  test('import as a whole, and blank cells keep the saved one', async () => {
+    await addContact({ first_name: 'Ann', email: 'ann@example.com', ...home, country: 'USA' });
+    await addContact({ first_name: 'Bob', email: 'bob@example.com', ...home });
+    const text = [
+      'First Name,Email,Street Address,City,State,ZIP',
+      'Ann,ann@example.com,9 Elm Rd,Salem,MA,01970',
+      'Bob,bob@example.com,,,,',
+      'Cat,cat@example.com,3 Pine St,Lynn,MA,01901',
+    ].join('\n');
+    const upload = await postMultipart('/admin/contacts/import', {
+      file: new File([text], 'guests.csv', { type: 'text/csv' }),
+    });
+    expect(upload.body).toContain('Street address');
+    const fields = {
+      ...{ first_name: '0', email: '1', address_line1: '2', city: '3', region: '4' },
+      ...{ postal_code: '5', address_line2: '', country: '', last_name: '', tags: '' },
+      ...{ notes: '', dietary: '', accessibility: '', on_match: 'update' },
+      csv: hidden(upload.body, 'csv'),
+      filename: 'guests.csv',
+    };
+    const { body } = await postMultipart('/admin/contacts/import/preview', fields);
+    const committed = await postMultipart('/admin/contacts/import/commit', {
+      ...fields,
+      import_key: hidden(body, 'import_key'),
+      fingerprint: hidden(body, 'fingerprint'),
+    });
+    expect(committed.statusCode).toBe(303);
+    expect(await saved()).toMatchObject([
+      { address_line1: '9 Elm Rd', city: 'Salem', postal_code: '01970', country: null },
+      { address_line1: '1 Main St', city: 'Boston', postal_code: '02139' },
+      { address_line1: '3 Pine St', city: 'Lynn', postal_code: '01901' },
+    ]);
+  });
+});
+
 describe('tags', () => {
   test('adds, renames and deletes without touching contacts', async () => {
     const fields = { name: 'Family', color: '#AABBCC' };
@@ -430,6 +511,6 @@ test('exports the filtered list as a download', async () => {
   expect(response.headers['content-type']).toBe('text/csv; charset=utf-8');
   expect(response.headers['content-disposition']).toContain('contacts.csv');
   expect(response.body).toBe(
-    "\ufefffirst_name,last_name,email,tags,notes,dietary,accessibility\n'=cmd,,a@example.com,Family; Work,,,\n",
+    "\ufefffirst_name,last_name,email,tags,notes,dietary,accessibility,address_line1,address_line2,city,region,postal_code,country\n'=cmd,,a@example.com,Family; Work,,,,,,,,,\n",
   );
 });

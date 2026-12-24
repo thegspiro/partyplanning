@@ -68,6 +68,7 @@ const SELECT_PARTY = `
          ics_sequence AS icsSequence, updated_at AS updatedAt,
          archived_at AS archivedAt, serving_style AS servingStyle, show_potluck AS showPotluck,
          theme_template AS themeTemplate, theme_settings AS themeSettings,
+         ask_mailing_address AS askMailingAddress,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
     FROM parties`;
 
@@ -83,6 +84,7 @@ function toParty({ themeTemplate, themeSettings, ...row }: RowDataPacket): Party
     addressAfterYes: Boolean(row['addressAfterYes']),
     offerMaybe: Boolean(row['offerMaybe']),
     showPotluck: Boolean(row['showPotluck']),
+    askMailingAddress: Boolean(row['askMailingAddress']),
   };
 }
 
@@ -213,6 +215,14 @@ export async function saveFoodSettings(
   ]);
 }
 
+export async function setAskMailingAddress(
+  database: Database,
+  partyId: number,
+  ask: boolean,
+): Promise<void> {
+  await database.execute('UPDATE parties SET ask_mailing_address = ? WHERE id = ?', [ask, partyId]);
+}
+
 /** Returns false for an archived party. */
 export async function setPartyStatus(
   database: Database,
@@ -274,6 +284,7 @@ export async function duplicateParty(
   await copyExtraDetails(database, party.id, copy.id);
   await saveFoodSettings(database, copy.id, party);
   await copyTemplates(database, party.id, copy.id);
+  await setAskMailingAddress(database, copy.id, party.askMailingAddress);
   return copy.slug;
 }
 
