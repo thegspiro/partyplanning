@@ -1,0 +1,40 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party, gallery } = it;
+const path = '/admin/parties/' + party.slug;
+const statuses = {
+  disabled: 'This party has no photo gallery yet.',
+  pending: 'The gallery is being created. This usually takes a few seconds; reload the page to check.',
+  ready: 'The gallery is ready.',
+  failed: 'The gallery could not be created.',
+};
+const retry = { disabled: 'Create gallery', pending: 'Try again now', failed: 'Try again' }[gallery.status];
+%>
+<p><a href="<%= path %>">Back to the party</a></p>
+<p><strong><%= statuses[gallery.status] %></strong></p>
+<% if (gallery.error) { %>
+<p class="notice notice-error">The last attempt failed: <%= gallery.error %><% if (gallery.status === 'pending') { %> It will be tried again automatically.<% } %></p>
+<% } %>
+<% if (it.guestUrl) { %>
+<p><a class="button" href="<%= it.guestUrl %>">Open gallery</a></p>
+<p class="hint">Anyone with this link can open the gallery, so share it only with guests.</p>
+<% } %>
+<% if (party.archivedAt) { %>
+<p class="notice">This party is archived. Restore it to make changes.</p>
+<% } else { %>
+<% if (it.automatic && retry) { %>
+<form class="actions" method="post" action="<%= path %>/photos/retry">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button type="submit"><%= retry %></button>
+</form>
+<% } %>
+
+<h2>Use a gallery you made in Memtly</h2>
+<p><%= gallery.status === 'ready' ? 'This replaces the link above. The old gallery stays in Memtly.' : 'For when a gallery cannot be created automatically.' %> Create one in Memtly with a secret key, then enter both parts here.</p>
+<form method="post" action="<%= path %>/photos">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/field', { name: 'identifier', label: 'Identifier', hint: 'The 32 letters and digits after “identifier=” in the gallery’s address.', value: it.values.identifier, error: it.errors.identifier, required: true }) %>
+<%~ include('/admin/field', { name: 'key', label: 'Secret key', hint: 'The key you typed in Memtly, not the longer one in its share link.', value: it.values.key, error: it.errors.key, required: true }) %>
+  <button type="submit">Use this gallery</button>
+</form>
+<% } %>

@@ -5,7 +5,10 @@ import { countUnusedRecoveryCodes } from './recovery-codes.ts';
 
 const FEW_CODES = 3;
 
-export function dashboardPage(pool: Pool): AdminPages {
+export type FailedGalleries = () => Promise<{ slug: string; title: string }[]>;
+
+/** failedGalleries lists the parties whose photo gallery could not be created. */
+export function dashboardPage(pool: Pool, failedGalleries?: FailedGalleries): AdminPages {
   return {
     path: '',
     navLabel: 'Home',
@@ -15,6 +18,7 @@ export function dashboardPage(pool: Pool): AdminPages {
         return reply.adminView('admin/dashboard', {
           title: 'Home',
           codesLeft: codesLeft <= FEW_CODES ? codesLeft : null,
+          failedGalleries: (await failedGalleries?.()) ?? [],
         });
       });
     },

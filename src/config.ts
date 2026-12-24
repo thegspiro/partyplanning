@@ -11,6 +11,13 @@ export interface DatabaseConfig {
   password: string;
 }
 
+export interface MemtlyConfig {
+  /** Where guests reach Memtly. */
+  publicUrl: URL;
+  /** Null when galleries are only entered by hand. */
+  service: { internalUrl: URL; user: string; password: string } | null;
+}
+
 export interface Config {
   port: number;
   logLevel: LogLevel;
@@ -25,13 +32,20 @@ export interface Config {
   /** Time zone a new party starts with. */
   defaultTimezone: string;
   db: DatabaseConfig;
+  /** Null turns photo galleries off. */
+  memtly: MemtlyConfig | null;
 }
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /** Variables that may also be given as NAME_FILE, the path of a file holding the value. */
-const SECRETS = ['DB_PASSWORD', 'APP_SECRET_KEY', 'APP_ENCRYPTION_KEY'] as const;
+const SECRETS = [
+  'DB_PASSWORD',
+  'APP_SECRET_KEY',
+  'APP_ENCRYPTION_KEY',
+  'MEMTLY_SERVICE_PASSWORD',
+] as const;
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -57,6 +71,23 @@ const baseUrl = required.transform((value, context) => {
   }
   if (isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) {
     context.addIssue('must use a hostname, because passkeys do not work with IP addresses');
+    return z.NEVER;
+  }
+  return url;
+});
+
+const memtlyPublicUrl = z.string().transform((value, context) => {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (url?.protocol !== 'https:' || url.href !== `${url.origin}/`) {
+    context.addIssue('must be only https:// and a hostname, such as https://memtly.example.com');
+    return z.NEVER;
+  }
+  return url;
+});
+const memtlyInternalUrl = z.string().transform((value, context) => {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.href !== `${url.origin}/`) {
+    context.addIssue('must be only a scheme, host and port, such as http://memtly:5000');
     return z.NEVER;
   }
   return url;
@@ -100,6 +131,10 @@ const schema = databaseSchema.extend({
     .string()
     .refine(isTimeZone, 'must be an IANA time zone such as America/New_York')
     .default('America/New_York'),
+  MEMTLY_PUBLIC_URL: memtlyPublicUrl.optional(),
+  MEMTLY_INTERNAL_URL: memtlyInternalUrl.optional(),
+  MEMTLY_SERVICE_USER: z.string().optional(),
+  MEMTLY_SERVICE_PASSWORD: z.string().optional(),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -113,7 +148,28 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     trustedProxies: parsed.TRUSTED_PROXY_CIDRS,
     defaultTimezone: parsed.APP_TIMEZONE_DEFAULT,
     db: databaseConfig(parsed),
+    memtly: memtlyConfig(parsed),
   };
+}
+
+/** The service account's user name switches automatic galleries on, and then needs the rest. */
+function memtlyConfig(parsed: z.output<typeof schema>): MemtlyConfig | null {
+  const {
+    MEMTLY_PUBLIC_URL: publicUrl,
+    MEMTLY_INTERNAL_URL: internalUrl,
+    MEMTLY_SERVICE_USER: user,
+    MEMTLY_SERVICE_PASSWORD: password,
+  } = parsed;
+  if (user === undefined) return publicUrl === undefined ? null : { publicUrl, service: null };
+  if (publicUrl === undefined || internalUrl === undefined || password === undefined) {
+    const missing = Object.entries({
+      MEMTLY_PUBLIC_URL: publicUrl,
+      MEMTLY_INTERNAL_URL: internalUrl,
+      MEMTLY_SERVICE_PASSWORD: password,
+    }).flatMap(([name, value]) => (value === undefined ? [name] : []));
+    throw configError(missing.map((name) => `${name} is required with MEMTLY_SERVICE_USER`));
+  }
+  return { publicUrl, service: { internalUrl, user, password } };
 }
 
 /** For the command line, which should work even when the web settings are wrong. */
@@ -164,7 +220,11 @@ function parseEnvironment<T extends z.ZodObject>(wanted: T, env: NodeJS.ProcessE
     }
   }
   if (!result.success || problems.length > 0) {
-    throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
+    throw configError(problems);
   }
   return result.data;
+}
+
+function configError(problems: readonly string[]): ConfigError {
+  return new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
 }

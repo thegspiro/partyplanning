@@ -90,6 +90,21 @@ test('admins can enrol, sign in, recover and invite each other', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Parties' })).toBeVisible();
   await expectUsable(page);
 
+  await page.getByRole('link', { name: 'New party' }).click();
+  await page.getByLabel('Title').fill('Garden party');
+  await page.getByLabel('Starts').fill('2027-07-15T19:00');
+  await page.getByRole('button', { name: 'Create party' }).click();
+  await page.getByRole('link', { name: 'Manage photos' }).click();
+  await expectUsable(page);
+  await page.getByLabel('Identifier').fill('a'.repeat(32));
+  await page.getByLabel('Secret key').fill('open sesame');
+  await page.getByRole('button', { name: 'Use this gallery' }).click();
+  await expect(page.getByRole('link', { name: 'Open gallery' })).toHaveAttribute(
+    'href',
+    `https://memtly.example.com/Gallery?identifier=${'a'.repeat(32)}&key=open+sesame`,
+  );
+  await expectUsable(page);
+
   await page.getByRole('link', { name: 'Tags' }).click();
   await page.getByLabel('Name').fill('Family');
   await page.getByRole('button', { name: 'Add tag' }).click();

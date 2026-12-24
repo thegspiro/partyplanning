@@ -1,8 +1,12 @@
-# Tunnel-network mode: publishes no ports and joins the app to the Docker network that the
-# cloudflared container is already on. The tunnel then points at http://party-app:3000.
+# Tunnel-network mode: publishes no ports and joins the app and Memtly to the Docker network
+# that the cloudflared container is already on. The tunnel then points at http://party-app:3000
+# and http://party-memtly:5000.
 # Needs Docker Compose 2.24.4 or newer for the !reset tag.
 services:
   app:
+    ports: !reset []
+    networks: [internal, web, tunnel]
+  memtly:
     ports: !reset []
     networks: [internal, web, tunnel]
 

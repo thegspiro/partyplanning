@@ -5,11 +5,14 @@ import { signInOptions } from '../../src/admin/sign-in.ts';
 import { buildApp } from '../../src/app.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
+import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { connectionOptions, createPool } from '../../src/db/connection.ts';
 import { loadMigrations } from '../../src/db/migration-files.ts';
 import { migrate } from '../../src/db/migrator.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { photoPages } from '../../src/photos/admin-pages.ts';
+import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createTestDatabase } from '../integration/database.ts';
 import { ADMIN } from './admin.ts';
 
@@ -26,6 +29,11 @@ await createAdmin(connection, {
 await connection.end();
 
 const pool = createPool(database.config);
+const photos = photoGalleries({
+  publicUrl: new URL('https://memtly.example.com'),
+  secrets: createSecretBox(Buffer.alloc(32, 2)),
+  memtly: null,
+});
 const app = buildApp({
   logger: { level: 'warn' },
   checkReadiness: () => Promise.resolve({ ready: true }),
@@ -34,7 +42,12 @@ const app = buildApp({
     baseUrl: new URL(`http://localhost:${port}`),
     secretKey: Buffer.alloc(32, 1),
     trustedProxies: [],
-    pages: [partyPages(pool, 'America/New_York'), contactPages(pool), tagPages(pool)],
+    pages: [
+      partyPages(pool, 'America/New_York', photos),
+      photoPages(pool, photos),
+      contactPages(pool),
+      tagPages(pool),
+    ],
   }),
 });
 process.once('SIGTERM', () => {
