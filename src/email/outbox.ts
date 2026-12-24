@@ -18,6 +18,10 @@ export interface GuestEmail extends EmailTemplate {
   contactId: number;
   kind: GuestEmailKind;
   batchId?: number;
+  /** For reminders the app sends on its own: the local date they are about, as YYYY-MM-DD. */
+  reminderFor?: string;
+  /** Not sent after this time. */
+  expiresAt?: Date;
 }
 
 export interface AdminEmail extends EmailTemplate {
@@ -68,8 +72,8 @@ export function createOutbox({
       const [{ insertId }] = await connection.execute<ResultSetHeader>(
         `INSERT INTO email_messages
            (batch_id, party_id, invite_id, contact_id, kind, to_address, subject, body_enc,
-            queued_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
+            reminder_for, expires_at, queued_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
         [
           email.batchId ?? null,
           email.partyId,
@@ -79,6 +83,8 @@ export function createOutbox({
           address,
           email.subject,
           secrets.seal(email.bodyMd, BODY_CONTEXT),
+          email.reminderFor ?? null,
+          email.expiresAt ?? null,
         ],
       );
       await queueJob(connection, GUEST_JOB, insertId);

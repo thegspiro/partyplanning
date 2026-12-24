@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { findReminders, saveReminders } from '../email/reminders.ts';
 import { copyTemplates } from '../email/templates.ts';
 import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
 import { DEFAULT_THEME, readTheme, type Theme } from '../themes/theme.ts';
@@ -289,8 +290,8 @@ function copyTitle(title: string): string {
 }
 
 /**
- * Copies a party's settings, theme, extra details, menu, RSVP questions and email wording into a
- * new draft and returns its slug. RSVPs start open.
+ * Copies a party's settings, theme, extra details, menu, RSVP questions, email wording and
+ * automatic reminders into a new draft and returns its slug. RSVPs start open.
  */
 export async function duplicateParty(
   database: Database,
@@ -313,6 +314,7 @@ export async function duplicateParty(
   await saveFoodSettings(database, copy.id, party);
   await copyTemplates(database, party.id, copy.id);
   await setAskMailingAddress(database, copy.id, party.askMailingAddress);
+  await saveReminders(database, copy.id, await findReminders(database, party.id));
   return copy.slug;
 }
 

@@ -16,6 +16,8 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <input type="hidden" name="kind" value="<%= draft.kind %>">
   <input type="hidden" name="invite" value="<%= draft.invite ?? '' %>">
+  <input type="hidden" name="scheduled" value="<%= draft.scheduled ?? '' %>">
+  <input type="hidden" name="send_at" value="<%= draft.send_at %>">
 <% if (it.automatic) { %>
   <p>This goes out on its own as soon as a guest replies, to everyone on the invite who has an email address. Here you choose what it says.</p>
   <input type="hidden" name="who" value="<%= draft.who %>">
@@ -93,11 +95,22 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <% } else { %>
 <form class="actions" method="post" action="<%= path %>/send">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-<% for (const [name, value] of Object.entries({ ...draft, invite: draft.invite ?? '', send_key: preview.sendKey, expected: preview.people.length })) { %>
-  <input type="hidden" name="<%= name %>" value="<%= value %>">
+<% for (const [name, value] of Object.entries({ ...draft, send_key: preview.sendKey, expected: preview.people.length })) { %>
+  <input type="hidden" name="<%= name %>" value="<%= value ?? '' %>">
 <% } %>
-  <button type="submit">Send to <%= people(preview.people.length) %></button>
+  <button type="submit">Send to <%= people(preview.people.length) %><%= draft.scheduled ? ' now' : '' %></button>
 </form>
 <% } %>
+<% } %>
+<% if (it.enabled && it.schedulable) { %>
+<h2><%= draft.scheduled ? 'Planned time' : 'Or send it later' %></h2>
+<form method="post" action="<%= path %>/schedule#preview">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% for (const [name, value] of Object.entries({ ...draft, send_key: preview.sendKey })) { if (name !== 'send_at') { %>
+  <input type="hidden" name="<%= name %>" value="<%= value ?? '' %>">
+<% } } %>
+<%~ include('/admin/field', { name: 'send_at', label: 'When', type: 'datetime-local', value: draft.send_at, error: it.errors.send_at, required: true, hint: 'In the party’s time zone, ' + party.timezone + '. ' + (single ? '' : 'It goes to everyone who is in this group at that time. ') + (party.status === 'draft' ? 'Turn the party on before then, or nothing is sent.' : '') }) %>
+  <div class="actions"><button class="button-secondary" type="submit"><%= draft.scheduled ? 'Save changes' : 'Send at this time' %></button></div>
+</form>
 <% } %>
 <% } %>

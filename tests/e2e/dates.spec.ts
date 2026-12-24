@@ -46,7 +46,11 @@ test('guests vote on the date and the admin picks it', async ({ page, browser })
 
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(link);
-  await expect(guest.getByText('To be decided')).toBeVisible();
+  const envelope = guest.getByRole('button', { name: 'Open your invitation' });
+  await expect(envelope).toContainText('Date to be decided');
+  await expectUsable(guest);
+  await envelope.press('Enter');
+  await expect(guest.getByText('To be decided', { exact: true })).toBeVisible();
   await expect(guest.getByRole('link', { name: 'Reply now' })).toHaveCount(0);
   await expectUsable(guest);
   await guest.getByRole('link', { name: 'Vote on the dates' }).click();

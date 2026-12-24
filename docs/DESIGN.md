@@ -271,13 +271,16 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Email**
 
-- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom','text_invite','text_reminder','confirmation'), subject, body_md, updated_at`.
-- `email_messages` — `id, batch_id NULL, party_id NULL, invite_id NULL, contact_id NULL, admin_recipient_id NULL, kind, to_address, subject, body_enc, open_token_hash, status ENUM('queued','sending','sent','failed','cancelled'), last_error, smtp_message_id, queued_at, sent_at, expires_at`.
+- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom','text_invite','text_reminder','confirmation','coming'), subject, body_md, updated_at`.
+- `email_messages` — `id, batch_id NULL, party_id NULL, invite_id NULL, contact_id NULL, admin_recipient_id NULL, kind, to_address, subject, body_enc, open_token_hash, status ENUM('queued','sending','sent','failed','cancelled'), last_error, smtp_message_id, queued_at, sent_at, expires_at, reminder_for DATE NULL`. `reminder_for` is set only on automatic reminders: the local day of the deadline or party they are about.
   - `body_enc` is the encrypted Markdown with its variables not filled in, so an
     invite link is never stored readable. For emails to admins, which can hold a
     link that works like a password, it is erased once the email is sent or
     given up on. Attempts are counted in `jobs`.
 - `email_batches` — `id, party_id, kind, created_by, audience JSON, send_key (unique, so pressing Send twice sends once), created_at` (one admin action such as "send update to all who said yes").
+- `scheduled_emails` — `id, party_id, kind, audience JSON, subject, body_md, send_at, send_key (unique), status ENUM('waiting','sent','failed','cancelled'), people, problem, created_by, created_at, finished_at`. When sent, it becomes an `email_batches` row with the same `send_key`.
+- `party_reminders` — `party_id (PK), reply_days NULL, coming_days NULL`. Days ahead; NULL is off.
+- `reply_alerts` — `(party_id, admin_id) PK, mode ENUM('each','daily'), last_history_id, last_run_at`. No row is off. `last_history_id` is the newest `rsvp_history` row the admin was told about.
 
 **Infrastructure**
 
@@ -550,6 +553,23 @@ Only names, never emails or answers, are ever shown to other guests.
   tracking page labels opens as "probably opened".
 - Bounces are not detectable over SMTP send alone; Gmail delivers bounce
   notices to its inbox. Out of scope for v1.
+
+### 6.7a Emails the app sends on its own
+
+A ticker in the app looks every half minute for what is due. It works out times from the party as
+it is then, so moving a date or deadline moves its reminders too. Every step holds the party's lock,
+so it is safe when two copies of the app run during an update.
+
+- **Reminders** go out from 10 AM on the chosen day, and only between 10 AM and 8 PM in the party's
+  time zone. The one to guests without a reply needs a reply deadline. Each person gets one per
+  deadline or party day (`email_messages.reminder_for`), only after they were invited, and not within
+  48 hours of an invitation, another reminder or their own reply. One that is still queued when the
+  deadline or party begins is not sent.
+- **Reply alerts** are read from `rsvp_history`, so none is lost when the app stops. "Each" waits ten
+  minutes after an alert and then reports what came in together. "Daily" is at 8 AM in the party's
+  time zone. Only guests' own replies count, and the emails leave out answers such as allergies.
+- **Scheduled emails** look up their audience when they go out. If the party is not on, or the time
+  passed more than 24 hours ago, nothing is sent and the admin who planned it is told.
 
 ### 6.7b Links that admins send themselves
 

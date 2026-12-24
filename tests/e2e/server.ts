@@ -10,6 +10,7 @@ import { buildApp } from '../../src/app.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
+import { automaticEmailPages } from '../../src/email/automatic-pages.ts';
 import { datePages } from '../../src/dates/admin-pages.ts';
 import { emailStatusPage, partyEmailPages } from '../../src/email/admin-pages.ts';
 import { smtpMailer } from '../../src/email/mailer.ts';
@@ -113,6 +114,7 @@ const app = buildApp({
       responsePages(pool),
       addressPages(pool),
       partyEmailPages(email),
+      automaticEmailPages(email),
       attendancePages(pool),
       thankYouPages(pool, email.outbox, links, photos),
       contactPages(pool),

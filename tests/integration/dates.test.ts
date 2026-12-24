@@ -20,7 +20,8 @@ import { listInvites, type Invite } from '../../src/invites/repository.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { hasStarted, type Party } from '../../src/parties/party.ts';
-import { duplicateParty, findParty } from '../../src/parties/repository.ts';
+import { duplicateParty, findParty, setAskMailingAddress } from '../../src/parties/repository.ts';
+import { THEME_KEYS } from '../../src/themes/templates.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { Browser } from '../support/browser.ts';
 import { CSRF, fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
@@ -239,6 +240,30 @@ describe('while guests vote', () => {
     expect(reply.statusCode).toBe(409);
     // Photos and thank-yous wait for the start, which is not known.
     expect(hasStarted({ startsAt: new Date(0), dateVoteOpen: true })).toBe(false);
+  });
+
+  test.each([...THEME_KEYS, null])(
+    'the invitation opens without a date with theme %s',
+    async (template) => {
+      const { party, invites } = await poll();
+      await pool.execute('UPDATE parties SET theme_template = ? WHERE id = ?', [
+        template,
+        party.id,
+      ]);
+      const { body, statusCode } = await guest().get(
+        `${pathOf(invites[0])}/${template === null ? 'party' : 'invite'}`,
+      );
+      expect(statusCode).toBe(200);
+      expect(body).not.toContain('December 31');
+      if (template !== null) expect(body).toContain('Date to be decided');
+    },
+  );
+
+  test('guests can still send their mailing address', async () => {
+    const { party, invites } = await poll();
+    await setAskMailingAddress(pool, party.id, true);
+    const path = pathOf(invites[0]);
+    expect((await app.inject(`${path}/party`)).body).toContain(`href="${path}/address"`);
   });
 
   test('a guest votes, changes it, and the admin sees who can come when', async () => {

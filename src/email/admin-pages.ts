@@ -4,13 +4,15 @@ import type { Pool, PoolConnection } from 'mysql2/promise';
 import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
+import { isDuplicateKey } from '../db/duplicate-key.ts';
 import { inTransaction } from '../db/transaction.ts';
 import { RequestError } from '../http/errors.ts';
-import { cleanLine, cleanText, idText, parseForm, parseQuery } from '../http/forms.ts';
+import { cleanLine, cleanText, idText, parseForm, parseQuery, routeId } from '../http/forms.ts';
 import { findInvite, inviteName } from '../invites/repository.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
+import { partyChanges } from '../parties/change.ts';
 import { hasStarted, type Party } from '../parties/party.ts';
-import { momentText } from '../party-time.ts';
+import { localToUtc, momentText, utcToLocal } from '../party-time.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import type { Rsvp } from '../rsvp/repository.ts';
 import { renderGuestEmail } from './guest-email.ts';
@@ -30,7 +32,15 @@ import {
   type Recipient,
 } from './recipients.ts';
 import { VARIABLES } from './render.ts';
-import { canSend, sendBatch } from './service.ts';
+import { findReminders, reminderWindow } from './reminders.ts';
+import {
+  addScheduled,
+  cancelScheduled,
+  changeScheduled,
+  findScheduled,
+  listScheduled,
+} from './scheduled.ts';
+import { canSchedule, canSend, NOT_WAITING, sendBatch } from './service.ts';
 import {
   findTemplate,
   GUEST_EMAILS,
@@ -45,6 +55,7 @@ const KINDS = {
   invite: ['new', 'waiting', 'all'],
   reminder: ['waiting'],
   date_poll: ['not_voted', 'all'],
+  coming: ['attending'],
   update: ['all', 'yes', 'maybe', 'waiting'],
   custom: ['all', 'yes', 'maybe', 'waiting'],
   photos: ['yes', 'all'],
@@ -55,16 +66,20 @@ type Kind = keyof typeof KINDS;
 const AUTOMATIC: Kind = 'confirmation';
 
 const kindField = z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]);
-const inviteField = z.union([z.literal('').transform(() => null), idText]).default(null);
-const newQuery = z.object({ kind: kindField, invite: inviteField });
+const optionalId = z.union([z.literal('').transform(() => null), idText]).default(null);
+const newQuery = z.object({ kind: kindField, invite: optionalId });
 const composeForm = z.object({
   kind: kindField,
   who: z.enum(Object.keys(AUDIENCES) as [AudienceName, ...AudienceName[]], {
     error: 'Choose who gets this email.',
   }),
-  invite: inviteField,
+  invite: optionalId,
   subject: z.string().default('').transform(cleanLine),
   body: z.string().default('').transform(cleanText),
+  /** The scheduled email being changed, if any. */
+  scheduled: optionalId,
+  /** As typed, in the party's time zone. */
+  send_at: z.string().max(40).default(''),
 });
 const sendForm = composeForm.extend({
   send_key: z.uuid(),
@@ -73,11 +88,15 @@ const sendForm = composeForm.extend({
     .regex(/^\d{1,6}$/)
     .transform(Number),
 });
+const scheduleForm = composeForm.extend({ send_key: z.uuid() });
 const wordingForm = composeForm.extend({ scope: z.enum(['party', 'all']) });
 
 const NOTICES = {
   sent: 'Your emails are on their way. They go out one at a time, a few seconds apart.',
   retry: 'The failed emails will be tried again.',
+  scheduled: 'Your email is planned. You can still change or stop it below.',
+  unscheduled: 'The planned email will not be sent.',
+  automatic: 'Saved.',
   stopped: 'Emails that had not gone out yet were stopped.',
   party: 'Wording saved for this party.',
   all: 'Wording saved as the default for every party.',
@@ -90,13 +109,16 @@ const noticeQuery = z.object({
     .catch(undefined),
 });
 
-function notice(request: FastifyRequest): string | undefined {
+export function notice(request: FastifyRequest): string | undefined {
   const done = noticeQuery.safeParse(request.query).data?.done;
   return done && NOTICES[done];
 }
 
 interface PartyRoute {
   Params: { slug: string };
+}
+interface ScheduledRoute {
+  Params: { slug: string; id: string };
 }
 
 export interface EmailPagesOptions {
@@ -120,6 +142,17 @@ export function partyEmailPages(options: EmailPagesOptions): AdminPages {
   };
 }
 
+const NO_TIME = 'Choose a date and time that exists in the party’s time zone.';
+
+function sendAtError(sendAt: Date | null, party: Party): string | null {
+  if (sendAt === null) return NO_TIME;
+  if (sendAt <= new Date()) return 'Choose a time that is still to come.';
+  if (!party.dateVoteOpen && sendAt >= party.startsAt) {
+    return 'Choose a time before the party starts.';
+  }
+  return null;
+}
+
 function registerPartyRoutes(
   app: FastifyInstance,
   auth: AdminAuth,
@@ -134,6 +167,7 @@ function registerPartyRoutes(
   }
 
   const emailPath = (party: Party) => `/admin/parties/${party.slug}/email`;
+  const lockedChange = partyChanges(pool, auth);
 
   app.get<PartyRoute>('/:slug/email', async (request, reply) => {
     const party = await requireParty(pool, request.params.slug);
@@ -159,10 +193,17 @@ function registerPartyRoutes(
         failed: count('failed'),
         opened: emails.filter(({ openedAt }) => openedAt !== null).length,
       },
+      planned: (await listScheduled(pool, party.id)).map((planned) => ({
+        ...planned,
+        label: GUEST_EMAILS[planned.kind].label,
+        to: AUDIENCES[planned.audience.who],
+        when: when(planned.sendAt),
+      })),
+      reminders: await plannedReminders(party),
       emails: emails.map((email) => ({
         ...email,
         name: names.get(email.contactId) ?? email.to,
-        label: GUEST_EMAILS[email.kind].label,
+        label: GUEST_EMAILS[email.kind].label + (email.isAutomatic ? ' (automatic)' : ''),
         when: when(email.sentAt ?? email.queuedAt),
         opened: when(email.openedAt),
       })),
@@ -179,12 +220,24 @@ function registerPartyRoutes(
     );
   }
 
+  /** When automatic reminders start going out, for those that are on. */
+  async function plannedReminders(party: Party) {
+    const settings = await findReminders(pool, party.id);
+    return (['reminder', 'coming'] as const).flatMap((kind) => {
+      const window = reminderWindow(kind, party, settings);
+      if (window === null || window.until <= new Date()) return [];
+      return [{ label: GUEST_EMAILS[kind].label, when: momentText(window.from, party.timezone) }];
+    });
+  }
+
   interface Draft {
     kind: Kind;
     who: AudienceName;
     invite: number | null;
     subject: string;
     body: string;
+    scheduled: number | null;
+    send_at: string;
   }
 
   async function composePage(
@@ -210,6 +263,7 @@ function registerPartyRoutes(
       enabled: outbox.enabled,
       automatic: draft.kind === AUTOMATIC,
       sendable: canSend(draft.kind, party),
+      schedulable: draft.kind !== AUTOMATIC && canSchedule(draft.kind, party),
       photosProblem: draft.kind === 'photos' ? await photosProblem(party) : null,
       inviteName: invite && inviteName(invite),
       audiences: (invite ? ['one'] : KINDS[draft.kind]).map((who) => ({
@@ -267,7 +321,32 @@ function registerPartyRoutes(
     const { kind, invite } = parseQuery(newQuery, request.query);
     const { subject, bodyMd } = await findTemplate(pool, party.id, kind);
     const who = invite === null ? KINDS[kind][0] : 'one';
-    return composePage(request, reply, party, { kind, who, invite, subject, body: bodyMd });
+    return composePage(request, reply, party, {
+      kind,
+      who,
+      invite,
+      subject,
+      body: bodyMd,
+      scheduled: null,
+      send_at: '',
+    });
+  });
+
+  app.get<ScheduledRoute>('/:slug/email/scheduled/:id', async (request, reply) => {
+    const party = await requireOpenParty(pool, request.params.slug);
+    const email = await findScheduled(pool, party.id, routeId(request.params) ?? 0);
+    if (!email) throw new RequestError(404, NOT_WAITING);
+    const { audience, template } = email;
+    const draft: Draft = {
+      kind: kindField.parse(email.kind),
+      who: audience.who,
+      invite: audience.inviteId,
+      subject: template.subject,
+      body: template.bodyMd,
+      scheduled: email.id,
+      send_at: utcToLocal(email.sendAt, party.timezone),
+    };
+    return composePage(request, reply, party, draft, { preview: true });
   });
 
   /** Reads one of the forms on the writing page. Shows the page again when there is a mistake. */
@@ -346,6 +425,7 @@ function registerPartyRoutes(
         template: { subject: data.subject, bodyMd: data.body },
         sendKey: data.send_key,
         expected: data.expected,
+        scheduledId: data.scheduled,
       },
     );
     if (result === 'list_changed') {
@@ -357,6 +437,63 @@ function registerPartyRoutes(
       });
     }
     return reply.redirect(`${emailPath(party)}?done=sent`, 303);
+  });
+
+  app.post<PartyRoute>('/:slug/email/schedule', async (request, reply) => {
+    if (!outbox.enabled) throw new RequestError(409, 'Email is not set up yet.');
+    const form = await readForm(request, reply, scheduleForm);
+    if (!form) return reply;
+    const { party, data } = form;
+    if (data.kind === AUTOMATIC) {
+      throw new RequestError(409, 'This email is sent on its own when a guest replies.');
+    }
+    if (party.status === 'ended') throw new RequestError(409, 'This party has ended.');
+    if (!canSchedule(data.kind, party)) {
+      throw new RequestError(409, 'This email cannot be planned for later now.');
+    }
+    const sendAt = localToUtc(data.send_at, party.timezone);
+    const problem = sendAtError(sendAt, party);
+    if (sendAt === null || problem !== null) {
+      return composePage(request, reply.code(422), party, data, {
+        preview: true,
+        errors: { send_at: problem ?? NO_TIME },
+      });
+    }
+    const email = {
+      audience: audienceOf(data),
+      template: { subject: data.subject, bodyMd: data.body },
+      sendAt,
+    };
+    const { kind, scheduled } = data;
+    const details = { kind, audience: data.who, sendAt: sendAt.toISOString() };
+    try {
+      await lockedChange(request, party, 'email.schedule', async (connection) => {
+        if (scheduled === null) {
+          const createdBy = currentAdmin(request).id;
+          const added = { ...email, partyId: party.id, kind, sendKey: data.send_key, createdBy };
+          await addScheduled(connection, added);
+        } else if (!(await changeScheduled(connection, party.id, scheduled, email))) {
+          throw new RequestError(409, NOT_WAITING);
+        }
+        return details;
+      });
+    } catch (error) {
+      // The button was pressed twice.
+      if (!isDuplicateKey(error)) throw error;
+    }
+    return reply.redirect(`${emailPath(party)}?done=scheduled`, 303);
+  });
+
+  app.post<ScheduledRoute>('/:slug/email/scheduled/:id/stop', async (request, reply) => {
+    const party = await requireParty(pool, request.params.slug);
+    const id = routeId(request.params) ?? 0;
+    await lockedChange(request, party, 'email.unschedule', async (connection) => {
+      if (!(await cancelScheduled(connection, party.id, id))) {
+        throw new RequestError(409, NOT_WAITING);
+      }
+      return { scheduledEmailId: id };
+    });
+    return reply.redirect(`${emailPath(party)}?done=unscheduled`, 303);
   });
 
   /** Runs one change with its audit entry. */

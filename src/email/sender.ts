@@ -16,6 +16,7 @@ import { renderGuestEmail } from './guest-email.ts';
 import { MailError, type Mailer } from './mailer.ts';
 import { limitedUntil, type EmailStatus } from './messages.ts';
 import { ADMIN_JOB, BODY_CONTEXT, GUEST_JOB } from './outbox.ts';
+import { isAttending } from './recipients.ts';
 import { renderEmail, type EmailTemplate, type RenderedEmail } from './render.ts';
 import { AFTER_THE_PARTY, NEEDS_A_DATE, type GuestEmailKind } from './templates.ts';
 
@@ -158,6 +159,9 @@ export function emailSender({
     if (member.email === null) throw new NotNeeded('This person no longer has an email address.');
     const rsvp = await findRsvp(pool, invite.id);
     if (message.kind === 'reminder' && rsvp) throw new NotNeeded('They had already replied.');
+    if (message.kind === 'coming' && !isAttending(rsvp, member.contactId)) {
+      throw new NotNeeded('They are not coming any more.');
+    }
     const email = renderGuestEmail(
       template,
       { party, invite, member, rsvp, hasPhotos, saidYes: rsvp?.response === 'yes' },

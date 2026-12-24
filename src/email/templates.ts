@@ -4,8 +4,8 @@ import { LINKS, VARIABLES, unknownVariables, usesVariable, type EmailTemplate } 
 type Database = Pool | Connection;
 
 /**
- * Emails to guests, with the wording they start from. Keep in step with migrations 0060, 0066
- * and 0111.
+ * Emails to guests, with the wording they start from. Keep in step with migrations 0067 and
+ * 0111.
  */
 export const GUEST_EMAILS = {
   invite: {
@@ -52,6 +52,22 @@ We’re planning **{{party_title}}**. Which dates work for you?
 We’ll let you know once the date is set.
 
 This link is just for you, so please don’t forward it.`,
+    },
+  },
+  coming: {
+    label: 'Reminder before the party',
+    template: {
+      subject: '{{party_title}} is coming up',
+      bodyMd: `Hi {{guest_first_name}},
+
+**{{party_title}}** is on {{party_date}}, {{party_time}}. We look forward to seeing you!
+
+We’ll be at {{venue}}.
+The address is {{address}}.
+
+[See the details]({{invite_link}})
+
+If your plans have changed, please let us know.`,
     },
   },
   update: {
@@ -122,7 +138,7 @@ export type GuestEmailKind = keyof typeof GUEST_EMAILS;
 export const AFTER_THE_PARTY: ReadonlySet<GuestEmailKind> = new Set(['thank_you', 'photos']);
 
 /** Need a date to be about. */
-export const NEEDS_A_DATE: ReadonlySet<GuestEmailKind> = new Set(['invite', 'reminder']);
+export const NEEDS_A_DATE: ReadonlySet<GuestEmailKind> = new Set(['invite', 'reminder', 'coming']);
 
 /** Messages that admins send from their own phone. Keep in step with migrations 0065 and 0111. */
 export const GUEST_TEXTS = {
