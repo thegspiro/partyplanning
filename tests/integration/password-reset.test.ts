@@ -133,6 +133,9 @@ describe('asking for a reset link', () => {
     const link = await getLink();
     expect(queueToAdmin).toHaveBeenCalledOnce();
     expect(lastMessage().adminId).toBe(adminId);
+    const minutesLeft = (lastMessage().expiresAt.getTime() - Date.now()) / 60_000;
+    expect(minutesLeft).toBeGreaterThan(59);
+    expect(minutesLeft).toBeLessThanOrEqual(60);
     const token = link.split('/').at(-1) ?? '';
     const [stored] = await rows('SELECT token_hash FROM admin_password_resets');
     expect(stored?.['token_hash']).toMatch(/^[0-9a-f]{64}$/);
