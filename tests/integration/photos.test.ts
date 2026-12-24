@@ -44,7 +44,7 @@ function buildTestApp(galleries: PhotoGalleries): ReturnType<typeof buildApp> {
     admin: {
       auth,
       pages: [
-        dashboardPage(pool, () => galleries.listFailed(pool)),
+        dashboardPage(pool, { failedGalleries: () => galleries.listFailed(pool) }),
         partyPages(pool, 'America/New_York', galleries),
         photoPages(pool, galleries),
       ],

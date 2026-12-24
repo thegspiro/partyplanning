@@ -1,0 +1,33 @@
+<% layout('/guest/layout', it) %>
+<h1><%= it.title %></h1>
+<p class="muted">RSVP for <%= it.name %></p>
+<% if (it.closed) { %>
+<% if (it.closed === 'voting') { %>
+<p class="notice" role="status">The date is not set yet. You can reply once it is.</p>
+<% } else { %>
+<p class="notice" role="status"><%= {
+  locked: 'RSVPs are closed.',
+  deadline: 'The RSVP deadline has passed.',
+  final: 'Your RSVP is final.',
+}[it.closed] %> To change something, please contact your host.</p>
+<% } %>
+<% if (it.saved) { %>
+<%~ include('/rsvp/summary', { rsvp: it.saved, labels: it.replyLabels }) %>
+<% } %>
+<p><a href="<%= it.path %>/party">Back to the party page</a></p>
+<% } else { %>
+<% if (it.deadline) { %>
+<p>Please reply by <strong><%= it.deadline %></strong>.</p>
+<% } %>
+<% if (it.places) { %>
+<p class="notice"><%= it.places %></p>
+<% } %>
+<form class="rsvp-form" method="post" action="<%= it.path %>/rsvp">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/rsvp/form', it) %>
+  <div class="actions">
+    <button class="button" type="submit"><%= it.saved ? 'Update RSVP' : 'Send RSVP' %></button>
+    <a href="<%= it.path %>/party">Cancel</a>
+  </div>
+</form>
+<% } %>

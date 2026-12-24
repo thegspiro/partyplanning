@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
+import { findReminders, saveReminders } from '../email/reminders.ts';
+import { copyTemplates } from '../email/templates.ts';
+import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
+import { DEFAULT_THEME, readTheme, type Theme } from '../themes/theme.ts';
+import { copyExtraDetails } from './extra-details.ts';
+import {
+  slugify,
+  type FoodSettings,
+  type Party,
+  type PartyDetails,
+  type PartyStatus,
+} from './party.ts';
 
 type Database = Pool | Connection;
 
@@ -25,9 +36,15 @@ const DETAIL_COLUMNS = {
   venueName: 'venue_name',
   address: 'address',
   mapUrlOverride: 'map_url_override',
+  addressAfterYes: 'address_after_yes',
   rsvpDeadlineAt: 'rsvp_deadline_at',
   rsvpLocked: 'rsvp_locked',
   allowRsvpEdits: 'allow_rsvp_edits',
+  offerMaybe: 'offer_maybe',
+  yesLabel: 'yes_label',
+  maybeLabel: 'maybe_label',
+  noLabel: 'no_label',
+  maxHeadcount: 'max_headcount',
   defaultPlusOnes: 'default_plus_ones',
   plusOneNames: 'plus_one_names',
   guestListVisibility: 'guest_list_visibility',
@@ -44,23 +61,33 @@ const CALENDAR_FIELDS = [
   'timezone',
   'venueName',
   'address',
+  'addressAfterYes',
 ] as const satisfies (keyof PartyDetails)[];
 
 const SELECT_PARTY = `
   SELECT id, slug, status, COALESCE(ics_uid, CONCAT(slug, '@partyplanning')) AS icsUid,
          ics_sequence AS icsSequence, updated_at AS updatedAt,
-         archived_at AS archivedAt,
+         archived_at AS archivedAt, date_vote_open AS dateVoteOpen,
+         serving_style AS servingStyle, show_potluck AS showPotluck,
+         theme_template AS themeTemplate, theme_settings AS themeSettings,
+         ask_mailing_address AS askMailingAddress,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
     FROM parties`;
 
 /** Later than the stored time even within one millisecond, because edits compare it. */
 const NEXT_UPDATED_AT = 'GREATEST(UTC_TIMESTAMP(3), updated_at + INTERVAL 1000 MICROSECOND)';
 
-function toParty(row: RowDataPacket): Party {
+function toParty({ themeTemplate, themeSettings, ...row }: RowDataPacket): Party {
   return {
-    ...(row as unknown as Party),
+    ...(row as Party),
+    theme: readTheme(themeTemplate, themeSettings),
     rsvpLocked: Boolean(row['rsvpLocked']),
     allowRsvpEdits: Boolean(row['allowRsvpEdits']),
+    addressAfterYes: Boolean(row['addressAfterYes']),
+    offerMaybe: Boolean(row['offerMaybe']),
+    dateVoteOpen: Boolean(row['dateVoteOpen']),
+    showPotluck: Boolean(row['showPotluck']),
+    askMailingAddress: Boolean(row['askMailingAddress']),
   };
 }
 
@@ -85,24 +112,46 @@ export async function findParty(database: Database, slug: string): Promise<Party
   return rows[0] ? toParty(rows[0]) : null;
 }
 
-/** Saves a draft and returns its slug. */
+/** For guests, whose invite says which party it is for. */
+export async function findPartyById(database: Database, id: number): Promise<Party | null> {
+  const [rows] = await database.execute<RowDataPacket[]>(`${SELECT_PARTY} WHERE id = ?`, [id]);
+  return rows[0] ? toParty(rows[0]) : null;
+}
+
+/**
+ * Saves a draft with the usual RSVP questions and returns its slug. `finish` can add to it
+ * before it is returned.
+ */
 export async function createParty(
   database: Database,
   details: PartyDetails,
   adminId: number,
+  finish?: (partyId: number) => Promise<void>,
 ): Promise<string> {
+  const { id, slug } = await insertParty(database, details, adminId, DEFAULT_THEME);
+  await addBuiltinFields(database, id);
+  await finish?.(id);
+  return slug;
+}
+
+async function insertParty(
+  database: Database,
+  details: PartyDetails,
+  adminId: number,
+  { template, settings }: Theme,
+): Promise<{ id: number; slug: string }> {
   const base = slugify(details.title);
   for (let number = 1; ; number += 1) {
     const slug = number === 1 ? base : `${base}-${number}`;
     try {
-      await database.execute(
+      const [result] = await database.execute<ResultSetHeader>(
         `INSERT INTO parties
-           (slug, ics_uid, created_by, created_at, updated_at,
+           (slug, ics_uid, created_by, theme_template, theme_settings, created_at, updated_at,
             ${DETAIL_FIELDS.map((field) => DETAIL_COLUMNS[field]).join(', ')})
-         VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
-        [slug, randomUUID(), adminId, ...detailValues(details)],
+         VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
+        [slug, randomUUID(), adminId, template, JSON.stringify(settings), ...detailValues(details)],
       );
-      return slug;
+      return { id: result.insertId, slug };
     } catch (error) {
       // Only the slug can be taken: the id is generated and ics_uid has no unique key.
       if ((error as { code?: unknown }).code !== 'ER_DUP_ENTRY') throw error;
@@ -127,6 +176,80 @@ export async function updateParty(
     [...detailValues(details), calendarChanged ? 1 : 0, party.id, party.updatedAt],
   );
   return result.affectedRows === 1;
+}
+
+/**
+ * Marks a party as changed, for settings kept in other tables. Returns false, changing nothing,
+ * if the party was changed since `party` was read. Also makes other changes wait.
+ */
+export async function touchParty(connection: Connection, party: Party): Promise<boolean> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    `UPDATE parties SET updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
+    [party.id, party.updatedAt],
+  );
+  return result.affectedRows === 1;
+}
+
+/** Returns false, changing nothing, if the party was changed since `party` was read. */
+export async function updateTheme(
+  database: Database,
+  party: Party,
+  { template, settings }: Theme,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    `UPDATE parties
+        SET theme_template = ?, theme_settings = ?, updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
+    [template, JSON.stringify(settings), party.id, party.updatedAt],
+  );
+  return result.affectedRows === 1;
+}
+
+export async function saveFoodSettings(
+  database: Database,
+  partyId: number,
+  { servingStyle, showPotluck }: FoodSettings,
+): Promise<void> {
+  await database.execute('UPDATE parties SET serving_style = ?, show_potluck = ? WHERE id = ?', [
+    servingStyle,
+    showPotluck,
+    partyId,
+  ]);
+}
+
+export async function setAskMailingAddress(
+  database: Database,
+  partyId: number,
+  ask: boolean,
+): Promise<void> {
+  await database.execute('UPDATE parties SET ask_mailing_address = ? WHERE id = ?', [ask, partyId]);
+}
+
+/** Opens the vote on the party's date, or stops it and leaves the date as it was. */
+export async function setDateVoteOpen(
+  database: Database,
+  id: number,
+  open: boolean,
+): Promise<void> {
+  await database.execute(
+    `UPDATE parties SET date_vote_open = ?, updated_at = ${NEXT_UPDATED_AT} WHERE id = ?`,
+    [open, id],
+  );
+}
+
+/** Gives the party the date that was picked and ends the vote. */
+export async function pickPartyDate(
+  database: Database,
+  id: number,
+  { startsAt, endsAt }: Pick<Party, 'startsAt' | 'endsAt'>,
+): Promise<void> {
+  await database.execute(
+    `UPDATE parties SET starts_at = ?, ends_at = ?, date_vote_open = FALSE,
+            ics_sequence = ics_sequence + 1, updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ?`,
+    [startsAt, endsAt, id],
+  );
 }
 
 /** Returns false for an archived party. */
@@ -166,13 +289,16 @@ function copyTitle(title: string): string {
   return `${start.replace(/[\uD800-\uDBFF]$/, '')}${COPY_SUFFIX}`;
 }
 
-/** Copies a party's settings into a new draft and returns its slug. RSVPs start open. */
+/**
+ * Copies a party's settings, theme, extra details, menu, RSVP questions, email wording and
+ * automatic reminders into a new draft and returns its slug. RSVPs start open.
+ */
 export async function duplicateParty(
   database: Database,
   party: Party,
   adminId: number,
 ): Promise<string> {
-  return createParty(
+  const copy = await insertParty(
     database,
     {
       ...party,
@@ -181,7 +307,15 @@ export async function duplicateParty(
       rsvpLocked: false,
     },
     adminId,
+    party.theme,
   );
+  await copyFields(database, party.id, copy.id);
+  await copyExtraDetails(database, party.id, copy.id);
+  await saveFoodSettings(database, copy.id, party);
+  await copyTemplates(database, party.id, copy.id);
+  await setAskMailingAddress(database, copy.id, party.askMailingAddress);
+  await saveReminders(database, copy.id, await findReminders(database, party.id));
+  return copy.slug;
 }
 
 /** Newest first. */

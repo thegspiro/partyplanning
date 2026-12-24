@@ -1,0 +1,67 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/guests'; const filtered = it.filter.search !== '' || it.filter.tagId !== null; %>
+<p><a href="<%= path %>">Back to guests of <%= it.party.title %></a></p>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<form class="filters" method="get" action="<%= path %>/add">
+  <div>
+    <label for="q">Name or email</label>
+    <input id="q" name="q" type="search" maxlength="200" value="<%= it.filter.search %>">
+  </div>
+  <div>
+    <label for="tag">Tag</label>
+    <select id="tag" name="tag">
+      <option value="">All</option>
+<% for (const tag of it.tags) { %>
+      <option value="<%= tag.id %>"<%= tag.id === it.filter.tagId ? ' selected' : '' %>><%= tag.name %></option>
+<% } %>
+    </select>
+  </div>
+  <button class="button-secondary" type="submit">Search</button>
+</form>
+<% if (it.alreadyInvited > 0) { %>
+<p class="muted"><%= it.alreadyInvited %> already invited and not listed.</p>
+<% } %>
+<% if (it.contacts.length === 0) { %>
+<p><%= filtered || it.alreadyInvited > 0 ? 'Nobody else to invite here.' : 'Your contact list is empty.' %> <a href="/admin/contacts/new">Add a contact</a></p>
+<% } else { %>
+<% if (filtered) { %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="mode" value="each">
+<% for (const contact of it.contacts) { %>
+  <input type="hidden" name="contact_ids" value="<%= contact.id %>">
+<% } %>
+  <div class="actions">
+    <button class="button-secondary" type="submit">Invite <%= it.contacts.length === 1 ? 'this person' : 'all ' + it.contacts.length + ' people' %> listed below, one invite each</button>
+    <button class="button-secondary" type="submit" name="tier" value="2">Add them to the second tier</button>
+  </div>
+</form>
+<% } %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <fieldset class="columns">
+    <legend>Who to invite</legend>
+<% for (const contact of it.contacts) { %>
+    <label class="check"><input type="checkbox" name="contact_ids" value="<%= contact.id %>"<%= it.checked.includes(contact.id) ? ' checked' : '' %>> <%= it.contactName(contact) %><% if (!contact.email) { %> <span class="muted">(no email)</span><% } %></label>
+<% } %>
+  </fieldset>
+  <fieldset>
+    <legend>How</legend>
+    <label class="check"><input type="radio" name="mode" value="each"<%= it.values.mode === 'together' ? '' : ' checked' %>> One invite each</label>
+    <label class="check"><input type="radio" name="mode" value="together"<%= it.values.mode === 'together' ? ' checked' : '' %>> One invite for all of them, as a household with one link and one RSVP</label>
+  </fieldset>
+  <fieldset>
+    <legend>When</legend>
+    <label class="check"><input type="radio" name="tier" value="1"<%= it.values.tier === '2' ? '' : ' checked' %>> Invite now</label>
+    <label class="check"><input type="radio" name="tier" value="2"<%= it.values.tier === '2' ? ' checked' : '' %>> Second tier: hold back until I release them</label>
+  </fieldset>
+  <div class="field">
+    <label for="household_name">Household name (optional)</label>
+    <p class="hint" id="household_name-hint">Only for a shared invite, for example: The Garcia family</p>
+    <input id="household_name" name="household_name" type="text" maxlength="200" aria-describedby="household_name-hint" value="<%= it.values.household_name ?? '' %>">
+  </div>
+  <button type="submit">Add invites</button>
+</form>
+<% } %>

@@ -1,14 +1,93 @@
 <% layout('/guest/layout', it) %>
+<% const { guest } = it; %>
+<% if (guest?.justSaved) { %>
+<p class="notice" role="status">Your RSVP is saved. Thank you!<% if (it.addressRevealed) { %> The address is below. If you already saved the party to your calendar, add it again to include the address.<% } %></p>
+<% } %>
+<% if (guest?.dateVote?.justSaved) { %>
+<p class="notice" role="status">Your votes are saved. Thank you!</p>
+<% } %>
+<% if (guest?.mailingAddress?.justSaved) { %>
+<p class="notice" role="status">Your address was sent to your host. Thank you!</p>
+<% } %>
+<% if (it.theme) { const { eyebrow, headline } = it.theme.values; %>
+<header class="hero">
+  <p class="eyebrow"><%= eyebrow %></p>
+  <h1><%= headline || it.title %></h1>
+  <p><%= it.when?.date ?? 'Date to be decided' %></p>
+<% if (guest) { %>
+  <p class="muted">For <%= guest.name %></p>
+<% } %>
+</header>
+<% } else { %>
 <h1><%= it.title %></h1>
+<% if (guest) { %>
+<p class="muted">For <%= guest.name %></p>
+<% } %>
+<% } %>
+<% if (guest) { %>
+<% if (guest.personalMessage) { %>
+<p class="address"><%= guest.personalMessage %></p>
+<% } %>
+<% if (guest.dateVote) { const { votes, incomplete } = guest.dateVote; %>
+<section aria-labelledby="dates">
+  <h2 id="dates">Help pick the date</h2>
+<% if (votes.length === 0) { %>
+  <p>Which dates work for you?</p>
+<% } else { %>
+  <ul class="plain-list votes">
+<% for (const { when, answer } of votes) { %>
+    <li><%= when %>: <strong><%= answer %></strong></li>
+<% } %>
+  </ul>
+<% if (incomplete) { %>
+  <p>There is a new date to vote on.</p>
+<% } %>
+<% } %>
+  <p><a class="button" href="<%= guest.path %>/dates"><%= votes.length === 0 || incomplete ? 'Vote on the dates' : 'Change your votes' %></a></p>
+</section>
+<% } %>
+<% if (!guest.dateVote || guest.reply) { %>
+<section aria-labelledby="rsvp">
+  <h2 id="rsvp">RSVP</h2>
+<% if (guest.reply) { %>
+  <p>Your reply: <strong><%= guest.reply %></strong></p>
+<% } else if (guest.closed) { %>
+  <p>RSVPs are closed. Please contact your host.</p>
+<% } %>
+<% if (guest.deadline && !guest.closed) { %>
+  <p>Please <%= guest.reply ? 'make any changes' : 'reply' %> by <%= guest.deadline %>.</p>
+<% } %>
+<% if (guest.reply || !guest.closed) { %>
+  <p><a class="button" href="<%= guest.path %>/rsvp"><%= guest.closed ? 'See your answers' : guest.reply ? 'Change your RSVP' : 'Reply now' %></a></p>
+<% } %>
+</section>
+<% } %>
+<% if (guest.mailingAddress) { %>
+<section aria-labelledby="mailing-address">
+  <h2 id="mailing-address">Your mailing address</h2>
+<% if (guest.mailingAddress.given) { %>
+  <p>Your host has your address. <a href="<%= guest.path %>/address">Send a new one</a> if it changed.</p>
+<% } else { %>
+  <p>Your host would like it for cards and thank-you notes. Only they can see it.</p>
+  <p><a class="button" href="<%= guest.path %>/address">Add your address</a></p>
+<% } %>
+</section>
+<% } %>
+<% } %>
 <section aria-labelledby="when">
   <h2 id="when">When</h2>
+<% if (it.when) { %>
   <p>
     <strong><%= it.when.date %></strong><br>
     <%= it.when.time %>
   </p>
   <p><a class="button" href="<%= it.calendarUrl %>">Add to calendar</a></p>
+<% } else { %>
+  <p><strong>To be decided</strong></p>
+  <p>You can reply once the date is set.</p>
+<% } %>
 </section>
-<% if (it.venueName || it.address || it.mapUrl) { %>
+<% if (it.venueName || it.address || it.mapUrl || it.addressHidden) { %>
 <section aria-labelledby="where">
   <h2 id="where">Where</h2>
 <% if (it.venueName) { %>
@@ -16,6 +95,9 @@
 <% } %>
 <% if (it.address) { %>
   <p class="address"><%= it.address %></p>
+<% } %>
+<% if (it.addressHidden) { %>
+  <p>You will see the address once you say yes.</p>
 <% } %>
 <% if (it.mapUrl) { %>
   <p><a class="button" href="<%= it.mapUrl %>">Open map</a></p>
@@ -27,4 +109,71 @@
   <h2 id="about">About the party</h2>
   <%~ it.descriptionHtml %>
 </section>
+<% } %>
+<% if (it.food) { %>
+<section aria-labelledby="food">
+  <h2 id="food">Food</h2>
+<% if (it.food.serving) { %>
+  <p><%= it.food.serving %></p>
+<% } %>
+<% for (const { name, options } of it.food.menu) { %>
+  <h3><%= name %></h3>
+  <ul class="plain-list">
+<% for (const option of options) { %>
+    <li><%= option %></li>
+<% } %>
+  </ul>
+<% } %>
+<% if (it.food.dishes.length > 0) { %>
+  <h3>What people are bringing</h3>
+  <ul class="plain-list">
+<% for (const { text, by } of it.food.dishes) { %>
+    <li><%= text %><% if (by) { %> <span class="muted">(<%= by %>)</span><% } %></li>
+<% } %>
+  </ul>
+<% } %>
+</section>
+<% } %>
+<% for (const { kind, title, html } of it.extras) { %>
+<section class="extra" aria-labelledby="<%= kind %>">
+  <h2 id="<%= kind %>"><%= title %></h2>
+  <%~ html %>
+</section>
+<% } %>
+<% if (it.moreAfterYes) { %>
+<p class="muted">More details appear here once you say yes.</p>
+<% } %>
+<% if (guest?.guestList && (guest.guestList.count !== null || guest.guestList.names.length > 0)) { %>
+<section aria-labelledby="guests">
+  <h2 id="guests">Who is coming</h2>
+<% if (guest.guestList.count !== null) { %>
+  <p><%= guest.guestList.count === 0 ? 'Nobody has said yes so far.' : guest.guestList.count === 1 ? '1 person is coming.' : guest.guestList.count + ' people are coming.' %></p>
+<% } %>
+<% if (guest.guestList.names.length > 0) { %>
+  <ul class="plain-list">
+<% for (const name of guest.guestList.names) { %>
+    <li><%= name %></li>
+<% } %>
+  </ul>
+<% } %>
+</section>
+<% } %>
+<% if (guest?.photosPath) { %>
+<section aria-labelledby="photos">
+  <h2 id="photos">Photos</h2>
+  <p>See the photos from the party and add your own.</p>
+  <p><a class="button" href="<%= guest.photosPath %>">Open the photo gallery</a></p>
+</section>
+<% } %>
+<% if (guest) { %>
+<section aria-labelledby="code">
+  <h2 id="code">Your invitation code</h2>
+  <details>
+    <summary>Show QR code</summary>
+    <img class="qr" src="<%= guest.path %>/qr.svg" alt="QR code of your personal invitation link" width="220" height="220" loading="lazy">
+  </details>
+</section>
+<% } %>
+<% if (guest && it.theme && !it.opening) { %>
+<p><a href="<%= guest.path %>/invite">Open the invitation again</a></p>
 <% } %>

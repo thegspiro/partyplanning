@@ -6,6 +6,7 @@
     <meta name="robots" content="noindex">
     <title><%= it.title %> · Party admin</title>
     <link rel="stylesheet" href="/assets/admin.css">
+    <link rel="stylesheet" href="/assets/rsvp.css">
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>

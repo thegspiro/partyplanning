@@ -1,0 +1,259 @@
+/* The envelope. theme.css of the party, which src/themes/stylesheet.ts writes, sets the colors. */
+:root {
+  --w: min(84vw, 400px);
+  --h: calc(var(--w) * 0.68);
+  --card-scale: 1.06;
+  --card-unit: var(--w);
+  --confetti-2: var(--seal);
+  --confetti-3: #d6a84a;
+  --confetti-at: 2050ms;
+  --grow-w: calc(var(--w) * 0.9 * var(--card-scale));
+  --grow-h: calc(var(--h) * 0.86 * var(--card-scale));
+  --grow-at: 2750ms;
+}
+
+.envelope {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  isolation: isolate;
+  animation: idle 3.2s ease-in-out infinite alternate;
+}
+.is-open .envelope {
+  animation: none;
+}
+@keyframes idle {
+  from {
+    transform: translateY(0) rotate(-0.6deg);
+  }
+  to {
+    transform: translateY(-6px) rotate(0.6deg);
+  }
+}
+
+/* Back panel: the inside of the envelope shows the liner. */
+.env-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background:
+    var(--liner) center / var(--liner-size),
+    #f3e3c8;
+  box-shadow:
+    0 22px 36px -14px rgb(0 0 0 / 0.45),
+    inset 0 0 0 6px var(--envelope);
+  z-index: 0;
+}
+
+/* Card sits inside, between the back panel and the front pocket. */
+.env-card {
+  position: absolute;
+  left: 5%;
+  top: 7%;
+  width: 90%;
+  height: 86%;
+  z-index: 2;
+}
+
+/* Front pocket: side flaps in the base color, a lighter bottom flap, a V notch at the top. */
+.env-pocket {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 6px;
+  background: var(--envelope);
+  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+}
+.env-pocket::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--envelope-front);
+  clip-path: polygon(0 100%, 50% 44%, 100% 100%);
+  filter: drop-shadow(0 -1px 1px rgb(0 0 0 / 0.2));
+}
+.env-to {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 5%;
+  text-align: center;
+  /* Tall enough that the swashes of handwritten letters are not cut off. */
+  font: 400 calc(var(--w) * 0.062) / 1.35 var(--font-accent);
+  color: var(--on-envelope);
+}
+
+/* Top flap: two faces; the back face carries the liner. */
+.env-flap-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 60%;
+  z-index: 4;
+  perspective: 900px;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.22));
+}
+.env-flap {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+}
+.env-flap-face {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  backface-visibility: hidden;
+  border-radius: 6px 6px 0 0;
+}
+.env-flap-front {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--envelope) 92%, #000),
+    var(--envelope)
+  );
+}
+/* The back face is itself flipped about its centre, so its triangle is drawn base-down in its own
+   coordinates; after the flap turns 180deg the long edge then sits on the hinge and the tip points up. */
+.env-flap-back {
+  transform: rotateX(180deg);
+  clip-path: polygon(0 100%, 100% 100%, 50% 0);
+  border-radius: 0 0 6px 6px;
+  background:
+    var(--liner) center / var(--liner-size),
+    #f3e3c8;
+  box-shadow: inset 0 0 0 6px var(--envelope);
+}
+
+/* Wax seal at the flap tip, drawn twice and clipped so it can break into halves. */
+.env-seal {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: calc(var(--w) * 0.17);
+  height: calc(var(--w) * 0.17);
+  transform: translate(-50%, -50%);
+  z-index: 5;
+}
+.env-seal-half {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 48% 52% 50% 50% / 52% 47% 53% 48%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--seal) 70%, #fff) 0%,
+    var(--seal) 45%,
+    color-mix(in srgb, var(--seal) 70%, #000) 100%
+  );
+  box-shadow:
+    0 2px 3px rgb(0 0 0 / 0.35),
+    inset 0 0 0 4px color-mix(in srgb, var(--seal) 80%, #000);
+  font: 700 calc(var(--w) * 0.045) / 1 var(--font-heading);
+  color: color-mix(in srgb, var(--seal) 55%, #000);
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--seal) 60%, #fff);
+}
+.env-seal-left {
+  clip-path: polygon(0 0, 54% 0, 44% 38%, 56% 62%, 46% 100%, 0 100%);
+}
+.env-seal-right {
+  clip-path: polygon(54% 0, 100% 0, 100% 100%, 46% 100%, 56% 62%, 44% 38%);
+}
+
+/* ---------------- Timeline (ms after tap) ----------------
+   0     seal breaks          350  flap opens (900)
+   1150  card slides out      2050 envelope drops, card settles, confetti
+   2750  card grows into the page (600)           3350 done            */
+.is-open .env-seal-left {
+  animation: seal-l 600ms cubic-bezier(0.3, 0.7, 0.4, 1) forwards;
+}
+.is-open .env-seal-right {
+  animation: seal-r 600ms cubic-bezier(0.3, 0.7, 0.4, 1) forwards;
+}
+@keyframes seal-l {
+  to {
+    transform: translate(-30%, 70%) rotate(-28deg);
+    opacity: 0;
+  }
+}
+@keyframes seal-r {
+  to {
+    transform: translate(30%, 70%) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+.is-open .env-flap {
+  animation: flap-open 900ms cubic-bezier(0.45, 0.05, 0.3, 1) 350ms forwards;
+}
+@keyframes flap-open {
+  from {
+    transform: rotateX(0);
+  }
+  to {
+    transform: rotateX(180deg);
+  }
+}
+
+.is-open .env-flap-wrap {
+  animation:
+    flap-z 450ms step-end 350ms forwards,
+    drop 700ms cubic-bezier(0.5, 0, 0.75, 0) 2050ms forwards;
+}
+@keyframes flap-z {
+  from {
+    z-index: 4;
+  }
+  to {
+    z-index: 1;
+  }
+}
+
+.is-open .env-back,
+.is-open .env-pocket,
+.is-open .env-seal {
+  animation: drop 700ms cubic-bezier(0.5, 0, 0.75, 0) 2050ms forwards;
+}
+.is-open .env-seal {
+  animation-name: drop-seal;
+}
+@keyframes drop {
+  to {
+    transform: translateY(calc(var(--h) * 2.4));
+    opacity: 0;
+  }
+}
+@keyframes drop-seal {
+  to {
+    transform: translate(-50%, calc(var(--h) * 2.4));
+    opacity: 0;
+  }
+}
+
+.is-open .env-card {
+  animation:
+    card-path 1600ms cubic-bezier(0.25, 0.7, 0.25, 1) 1150ms forwards,
+    card-z 900ms step-end 1150ms forwards;
+}
+@keyframes card-path {
+  0% {
+    transform: translateY(0);
+  }
+  56% {
+    transform: translateY(-70%) rotate(-1.5deg);
+  }
+  100% {
+    transform: translateY(0) scale(var(--card-scale));
+    box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.4);
+  }
+}
+@keyframes card-z {
+  from {
+    z-index: 2;
+  }
+  to {
+    z-index: 6;
+  }
+}

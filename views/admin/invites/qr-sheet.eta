@@ -1,0 +1,15 @@
+<% layout('/admin/layout', it) %>
+<p class="screen-only"><a href="/admin/parties/<%= it.party.slug %>/guests">Back to guests</a></p>
+<% if (it.cards.length === 0) { %>
+<p>There are no invites to print.</p>
+<% } else { %>
+<p class="screen-only">Print this page from your browser. Each code opens one guest’s personal invitation, so give each guest only their own.</p>
+<div class="qr-sheet">
+<% for (const card of it.cards) { %>
+  <figure>
+    <img class="qr" src="<%= card.image %>" alt="QR code for <%= card.name %>" width="180" height="180">
+    <figcaption><strong><%= card.name %></strong><span class="qr-link"><%= card.url %></span></figcaption>
+  </figure>
+<% } %>
+</div>
+<% } %>

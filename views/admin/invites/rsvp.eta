@@ -1,0 +1,11 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/guests/' + it.invite.id; %>
+<p class="hint">You can save this even after the deadline. The change is kept in the RSVP’s history with your name.</p>
+<form class="rsvp-form" method="post" action="<%= path %>/rsvp">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/rsvp/form', it) %>
+  <div class="actions">
+    <button type="submit">Save RSVP</button>
+    <a href="<%= path %>">Cancel</a>
+  </div>
+</form>

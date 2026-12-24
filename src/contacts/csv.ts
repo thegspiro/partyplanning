@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CsvError, parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
+import { ADDRESS_LABELS, ADDRESS_PARTS } from './address.ts';
 import {
   IMPORT_FIELDS,
   importedContact,
@@ -77,6 +78,20 @@ const HEADER_NAMES: Record<ImportField, readonly string[]> = {
   notes: ['notes', 'note'],
   dietary: ['dietary', 'dietaryneeds', 'allergies', 'foodallergies'],
   accessibility: ['accessibility', 'accessibilityneeds'],
+  address_line1: [
+    'addressline1',
+    'address1',
+    'address',
+    'street',
+    'streetaddress',
+    'mailingaddress',
+    'address1street',
+  ],
+  address_line2: ['addressline2', 'address2', 'street2', 'apartment', 'unit'],
+  city: ['city', 'town', 'address1city'],
+  region: ['region', 'state', 'province', 'stateorregion', 'address1region'],
+  postal_code: ['postalcode', 'zip', 'zipcode', 'postcode', 'zippostalcode', 'address1postalcode'],
+  country: ['country', 'address1country'],
 };
 
 export function guessMapping(header: readonly string[]): Mapping {
@@ -118,7 +133,14 @@ const FIELD_LABELS: Record<ImportField, string> = {
   notes: 'Notes',
   dietary: 'Dietary needs',
   accessibility: 'Accessibility needs',
+  ...ADDRESS_LABELS,
 };
+
+/** The columns of exportCsv, now and before contacts had an address. */
+const EXPORT_HEADERS = [
+  IMPORT_FIELDS,
+  IMPORT_FIELDS.filter((field) => !(ADDRESS_PARTS as string[]).includes(field)),
+].map((fields) => fields.join());
 
 /** Decides what happens to each row, without changing anything. */
 export function planImport(
@@ -127,7 +149,7 @@ export function planImport(
   onMatch: OnMatch,
   existing: readonly ContactIndexEntry[],
 ): ImportPlan {
-  const exported = file.header.join() === IMPORT_FIELDS.join();
+  const exported = EXPORT_HEADERS.includes(file.header.join());
   const byEmail = new Map(existing.map((contact) => [contact.email, contact]));
   const names = new Set(existing.map((contact) => contact.name.toLowerCase()));
   const lineOfEmail = new Map<string, number>();
@@ -209,7 +231,7 @@ export function planFingerprint(plan: ImportPlan): string {
  * A leading quote mark stops spreadsheets from running a cell as a formula. Cells that already
  * start with quote marks get one more, so removing one always gives back the original.
  */
-function escapeFormula(cell: string): string {
+export function escapeFormula(cell: string): string {
   return /^'*[=+\-@\t\r＝＋－＠]/.test(cell) ? `'${cell}` : cell;
 }
 

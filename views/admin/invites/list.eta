@@ -1,0 +1,90 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/guests'; const open = !it.party.archivedAt; %>
+<p class="muted"><%= it.party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<% if (it.party.status === 'draft' && it.invites.length > 0) { %>
+<p class="notice">This party is a draft, so its links do not work yet. Turn it on from the overview before you send them.</p>
+<% } %>
+<div class="actions">
+<% if (open) { %>
+  <a class="button" href="<%= path %>/add">Invite people</a>
+<% } %>
+<% if (it.invites.length > 0) { %>
+  <a href="<%= path %>/qr-sheet">Print QR codes</a>
+<% } %>
+</div>
+<% if (it.invites.length === 0) { %>
+<p>Nobody is invited yet.</p>
+<% } else { %>
+<% const { headcount } = it; %>
+<dl class="totals">
+  <div><dt>People coming</dt><dd><%= headcount.coming %></dd></div>
+<% if (headcount.placesLeft !== null) { %>
+  <div><dt>Places left of <%= it.party.maxHeadcount %></dt><dd><%= headcount.placesLeft %></dd></div>
+<% } %>
+  <div><dt>Invites without a reply</dt><dd><%= headcount.waitingInvites %></dd></div>
+<% if (headcount.heldInvites > 0) { %>
+  <div><dt>Second tier, not released</dt><dd><%= headcount.heldInvites %></dd></div>
+<% } %>
+</dl>
+<% if (headcount.overBy > 0) { %>
+<p class="notice"><%= headcount.overBy %> more <%= headcount.overBy === 1 ? 'person is' : 'people are' %> coming than your maximum.</p>
+<% } %>
+<form method="post" action="<%= path %>/group">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+<% if (open) { %>
+          <th scope="col">Select</th>
+<% } %>
+          <th scope="col">Invite</th>
+          <th scope="col">Status</th>
+          <th scope="col">Plus-ones allowed</th>
+        </tr>
+      </thead>
+      <tbody>
+<% for (const invite of it.invites) { %>
+        <tr>
+<% if (open) { %>
+          <td><% if (!invite.reply && !invite.revokedAt) { %><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"><% } %></td>
+<% } %>
+          <td>
+            <a href="<%= path %>/<%= invite.id %>"><%= invite.name %></a>
+<% if (invite.householdName) { %>
+            <span class="muted"><%= invite.members.map((member) => member.name).join(', ') %></span>
+<% } %>
+          </td>
+          <td><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : invite.status === 'sent' ? 'Sent, not opened yet' : 'Not opened yet' %></td>
+          <td><%= invite.plusOnes %></td>
+        </tr>
+<% } %>
+      </tbody>
+    </table>
+  </div>
+<% if (open && headcount.heldInvites > 0) { %>
+  <h2>Release second-tier invites</h2>
+  <p class="hint">Releasing makes their links work. <% if (headcount.waitingInvites > 0) { %>Guests who have not replied yet could still bring up to <%= headcount.waitingPeople %> <%= headcount.waitingPeople === 1 ? 'person' : 'people' %>.<% } %></p>
+  <div class="actions">
+    <button type="submit" formaction="<%= path %>/release">Release selected</button>
+    <button class="button-secondary" type="submit" formaction="<%= path %>/release" name="all" value="1">Release all <%= headcount.heldInvites %></button>
+  </div>
+<% } %>
+<% if (open && it.invites.length > 1) { %>
+  <h2>Combine invites</h2>
+  <p class="hint">Tick two or more invites above to give those people one shared link and one RSVP. Only invites without a reply can be combined. The oldest keeps its link; the other links stop working.</p>
+  <div class="field">
+    <label for="household_name">Household name (optional)</label>
+    <input id="household_name" name="household_name" type="text" maxlength="200">
+  </div>
+  <button class="button-secondary" type="submit">Combine into one invite</button>
+<% } %>
+</form>
+<% } %>

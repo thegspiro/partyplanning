@@ -6,10 +6,43 @@
     <meta name="robots" content="noindex">
     <title><%= it.title %></title>
     <link rel="stylesheet" href="/assets/guest.css">
+    <link rel="stylesheet" href="/assets/rsvp.css">
+<% if (it.theme) { %>
+    <link rel="stylesheet" href="/assets/fonts/fonts.css">
+    <link rel="stylesheet" href="/assets/themes/themed.css">
+<% if (it.opening) { %>
+    <link rel="stylesheet" href="/assets/themes/opening.css">
+    <link rel="stylesheet" href="/assets/themes/<%= it.theme.key %>/theme.css">
+<% } %>
+    <link rel="stylesheet" href="<%= it.theme.stylesheet %>">
+<% } %>
+<% if (it.opening || it.viewed) { %>
+    <script src="/assets/opening.js"></script>
+<% } %>
   </head>
   <body>
+<% if (it.opening) { %>
+    <main class="opening">
+      <section class="stage" aria-label="Your invitation"<% if (it.opening.partyUrl) { %> data-party-url="<%= it.opening.partyUrl %>"<% } %>>
+        <h1 class="visually-hidden">Your invitation</h1>
+        <button class="skip" type="button">Skip animation</button>
+<%~ include('/themes/' + it.theme.key, it) %>
+      </section>
+      <div id="invitation">
+        <div class="card">
+<%~ it.body %>
+        </div>
+      </div>
+    </main>
+<% } else { %>
     <main class="card">
 <%~ it.body %>
     </main>
+<% } %>
+<% if (it.viewed) { %>
+    <form id="viewed" action="<%= it.viewed.url %>" method="post" hidden>
+      <input type="hidden" name="_csrf" value="<%= it.viewed.csrfToken %>">
+    </form>
+<% } %>
   </body>
 </html>

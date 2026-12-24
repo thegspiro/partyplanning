@@ -18,7 +18,9 @@ services:
       APP_ENCRYPTION_KEY_FILE: /run/secrets/app_encryption_key
       MEMTLY_INTERNAL_URL: http://memtly:5000
       MEMTLY_SERVICE_PASSWORD_FILE: /run/secrets/memtly_service_password
-    secrets: [db_password, app_secret_key, app_encryption_key, memtly_service_password]
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    secrets:
+      [db_password, app_secret_key, app_encryption_key, memtly_service_password, smtp_password]
     depends_on:
       db: { condition: service_healthy }
     ports:
@@ -104,6 +106,8 @@ secrets:
     file: ./secrets/memtly_encryption_key
   memtly_service_password:
     file: ./secrets/memtly_service_password
+  smtp_password:
+    file: ./secrets/smtp_password
 
 networks:
   internal:

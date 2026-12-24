@@ -1,0 +1,46 @@
+<% layout('/admin/layout', it) %>
+<% const list = '/admin/parties/' + it.party.slug + '/thank-you'; const path = list + '/' + it.id; %>
+<p><a href="<%= list %>">Back to thank-you notes of <%= it.party.title %></a></p>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% for (const contact of it.withoutEmail) { %>
+<p class="notice"><%= contact.name %> has no email address. <a href="/admin/contacts/<%= contact.contactId %>">Add one</a> to thank them by email, or copy <a href="#text-<%= contact.contactId %>">their note</a> into a text message.</p>
+<% } %>
+<% for (const email of it.emails) { %>
+<p><%= email.status %>: <%= email.name %> <span class="muted"><%= email.when %><%= email.error ? '. ' + email.error : '' %></span></p>
+<% } %>
+<% if (it.done) { %>
+<p>Everyone on this invite with an email address was thanked, so their note can no longer change.</p>
+<% } else if (it.party.archivedAt) { %>
+<h2>Note</h2>
+<p class="note-body"><%= it.note %></p>
+<% } else { %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/field', { name: 'body', label: 'Note', value: it.note, error: it.errors.body, rows: 10, max: it.maxBody, hint: (it.personal ? 'Only this guest gets this note.' : 'This is the message for everyone. Change it here to write this guest their own note.') + ' Everyone on the invite with an email address gets their own copy.' }) %>
+  <button type="submit">Save note</button>
+</form>
+<% if (it.personal) { %>
+<form class="actions" method="post" action="<%= path %>/reset">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <button class="button-secondary" type="submit">Use the message for everyone instead</button>
+</form>
+<% } %>
+<% } %>
+<% for (const contact of it.withoutEmail) { %>
+<% if (contact.text === null) { %>
+<p class="notice notice-error" id="text-<%= contact.contactId %>">The note for <%= contact.name %> cannot be copied, because their personal link cannot be read. <a href="/admin/parties/<%= it.party.slug %>/guests/<%= it.id %>">Make a new link</a> first.</p>
+<% } else { %>
+<div class="field">
+  <label for="text-<%= contact.contactId %>">Note to copy for <%= contact.name %></label>
+  <p class="hint" id="text-<%= contact.contactId %>-hint">The saved note, ready to paste into a text message.</p>
+  <textarea id="text-<%= contact.contactId %>" rows="6" readonly aria-describedby="text-<%= contact.contactId %>-hint">
+<%= contact.text %></textarea>
+</div>
+<% } %>
+<% } %>
+<% if (it.rsvp) { %>
+<h2>What they told you</h2>
+<%~ include('/rsvp/summary', { rsvp: it.rsvp }) %>
+<% } %>

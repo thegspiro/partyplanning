@@ -1,0 +1,86 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party, guests } = it;
+const path = '/admin/parties/' + party.slug;
+const open = !party.archivedAt;
+const presences = { came: 'Came', said_yes: 'Said yes, attendance not marked', unmarked: 'Attendance not marked', absent: 'Did not come' };
+const field = (name, label, options) => include('/admin/field', { name, label, value: it.values[name], error: it.errors[name], ...options });
+%>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.error) { %>
+<p class="notice notice-error" role="alert"><%= it.error %></p>
+<% } %>
+<% if (open) { %>
+<h2>Message for everyone</h2>
+<p class="hint">Guests get this unless you write them their own note below.</p>
+<form method="post" action="<%= path %>/thank-you">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ field('subject', 'Subject', { max: it.maxSubject, required: true }) %>
+<%~ field('body', 'Message', { rows: 8, max: it.maxBody, hint: 'You can use {{guest_first_name}} and {{party_title}}, and Markdown such as **bold**.' }) %>
+  <button type="submit">Save message</button>
+</form>
+<% } %>
+
+<h2>Guests</h2>
+<% if (guests.length === 0) { %>
+<p>Nobody is invited yet.</p>
+<% } else { %>
+<% if (it.sendBlock) { %>
+<p class="notice"><%= it.sendBlock %></p>
+<% } else if (!it.marked) { %>
+<p class="hint">Everyone who said yes is ticked. <a href="<%= path %>/attendance">Mark who came</a> to thank only them.</p>
+<% } %>
+<% if (!it.sendBlock) { %>
+<form method="post" action="<%= path %>/thank-you/review">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% } %>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+<% if (!it.sendBlock) { %>
+          <th scope="col">Thank</th>
+<% } %>
+          <th scope="col">Guest</th>
+          <th scope="col">Party</th>
+          <th scope="col">Note</th>
+          <th scope="col">Email</th>
+        </tr>
+      </thead>
+      <tbody>
+<% for (const guest of guests) { %>
+        <tr>
+<% if (!it.sendBlock) { %>
+          <td><% if (guest.canSend) { %><input type="checkbox" name="invite_ids" value="<%= guest.id %>" aria-label="Thank <%= guest.name %>"<% if (guest.checked) { %> checked<% } %>><% } %></td>
+<% } %>
+          <td><%= guest.name %></td>
+          <td><%= presences[guest.presence] %></td>
+          <td><a href="<%= path %>/thank-you/<%= guest.id %>"><%= guest.personal ? 'Own note' : 'Message for everyone' %><span class="visually-hidden"> for <%= guest.name %></span></a></td>
+          <td>
+<% if (!guest.hasEmail) { %>
+            No email address. <a href="<%= path %>/thank-you/<%= guest.id %>">Copy the note<span class="visually-hidden"> for <%= guest.name %></span></a>
+<% } else if (guest.emails.length === 0) { %>
+            Not sent yet
+<% } %>
+<% for (const email of guest.emails) { %>
+            <div><%= email.status %><span class="muted"> <%= email.name %>, <%= email.when %><%= email.error ? '. ' + email.error : '' %></span></div>
+<% } %>
+          </td>
+        </tr>
+<% } %>
+      </tbody>
+    </table>
+  </div>
+<% if (!it.sendBlock && guests.some((guest) => guest.canSend)) { %>
+  <div class="actions">
+    <button type="submit">Review and send</button>
+  </div>
+<% } %>
+<% if (!it.sendBlock) { %>
+</form>
+<% } %>
+<% } %>

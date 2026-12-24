@@ -1,0 +1,258 @@
+/* The gift box. theme.css of the party, which src/themes/stylesheet.ts writes, sets the colors. */
+:root {
+  --w: min(72vw, 300px, calc((100vh - 9rem) / 1.25));
+  --lid-h: calc(var(--w) * 0.2);
+  --box-h: calc(var(--w) * 0.78);
+  --card-scale: 1.06;
+  --card-unit: calc(var(--w) * 1.13);
+  --confetti-2: var(--ribbon);
+  --confetti-3: #c2412d;
+  --confetti-at: 2100ms;
+  --grow-w: calc(var(--w) * 0.84 * var(--card-scale));
+  --grow-h: calc(var(--box-h) * 0.95 * var(--card-scale));
+  --grow-at: 2800ms;
+}
+
+.gift {
+  position: relative;
+  width: var(--w);
+  height: calc(var(--lid-h) + var(--box-h));
+  /* Room for the bow. */
+  margin-top: calc(var(--w) * 0.25);
+  isolation: isolate;
+}
+.gift-back {
+  position: absolute;
+  inset: calc(var(--lid-h) - var(--w) * 0.06) 3% 0;
+  z-index: 0;
+  background: color-mix(in srgb, var(--box) 55%, #000);
+  border-radius: 4px;
+}
+.gift-card {
+  position: absolute;
+  top: calc(var(--lid-h) + var(--box-h) * 0.04);
+  left: 8%;
+  z-index: 2;
+  width: 84%;
+  height: calc(var(--box-h) * 0.95);
+}
+.gift-front,
+.gift-lid {
+  position: absolute;
+  background:
+    var(--paper) 0 0 / var(--paper-size),
+    var(--box);
+}
+.gift-front {
+  inset: var(--lid-h) 0 0;
+  z-index: 3;
+  border-radius: 2px 2px 6px 6px;
+  box-shadow:
+    inset 0 10px 14px -8px rgb(0 0 0 / 0.45),
+    0 24px 34px -14px rgb(0 0 0 / 0.45);
+}
+.gift-lid {
+  inset: 0 -4% auto;
+  z-index: 4;
+  height: var(--lid-h);
+  border-radius: 4px;
+  box-shadow:
+    0 6px 8px -4px rgb(0 0 0 / 0.4),
+    inset 0 -3px 0 color-mix(in srgb, var(--box) 75%, #000);
+}
+
+/* Ribbon and bow. */
+.gift-band-down,
+.gift-band-across {
+  position: absolute;
+  background: var(--ribbon);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ribbon) 80%, #000);
+}
+.gift-band-down {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: calc(var(--w) * 0.13);
+  transform: translateX(-50%);
+  transform-origin: 50% 0;
+}
+.gift-band-across {
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: calc(var(--w) * 0.13);
+  transform: translateY(-50%);
+}
+.gift-bow {
+  position: absolute;
+  top: 0;
+  left: 50%;
+}
+.gift-bow i {
+  position: absolute;
+  display: block;
+}
+.gift-loop {
+  top: calc(var(--w) * -0.2);
+  width: calc(var(--w) * 0.3);
+  height: calc(var(--w) * 0.19);
+  border: calc(var(--w) * 0.045) solid var(--ribbon);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ribbon) 70%, #000);
+}
+.gift-loop-left {
+  right: -2px;
+  transform: rotate(-22deg);
+  transform-origin: 100% 100%;
+}
+.gift-loop-right {
+  left: -2px;
+  transform: rotate(22deg);
+  transform-origin: 0 100%;
+}
+.gift-tail {
+  top: calc(var(--w) * -0.02);
+  width: calc(var(--w) * 0.07);
+  height: calc(var(--w) * 0.2);
+  background: var(--ribbon);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ribbon) 80%, #000);
+  transform-origin: 50% 0;
+}
+.gift-tail-left {
+  right: 2px;
+  transform: rotate(28deg);
+}
+.gift-tail-right {
+  left: 2px;
+  transform: rotate(-28deg);
+}
+.gift-knot {
+  top: calc(var(--w) * -0.07);
+  left: calc(var(--w) * -0.05);
+  width: calc(var(--w) * 0.1);
+  height: calc(var(--w) * 0.09);
+  background: color-mix(in srgb, var(--ribbon) 88%, #000);
+  border-radius: 30%;
+}
+
+.gift-tag {
+  position: absolute;
+  top: calc(var(--lid-h) + var(--box-h) * 0.55);
+  right: -6%;
+  z-index: 5;
+  max-width: 75%;
+  padding: 4px 10px 4px 18px;
+  background: #fffaf2;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%);
+  color: #2b2420;
+  /* Tall enough that the swashes of handwritten letters are not cut off. */
+  font: 400 calc(var(--w) * 0.075) / 1.35 var(--font-accent);
+  transform: rotate(-8deg);
+}
+
+/* ---------------- Timeline (ms after tap) ----------------
+   0     bow unties            250  ribbon slides off
+   600   lid lifts away        1200 card rises
+   2100  box drops, confetti   2800 card grows into the page (600)     3400 done  */
+.is-open .gift-loop-left {
+  animation: loop-left 550ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+.is-open .gift-loop-right {
+  animation: loop-right 550ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+@keyframes loop-left {
+  to {
+    transform: rotate(-80deg) scale(0.2);
+    opacity: 0;
+  }
+}
+@keyframes loop-right {
+  to {
+    transform: rotate(80deg) scale(0.2);
+    opacity: 0;
+  }
+}
+.is-open .gift-tail,
+.is-open .gift-knot {
+  animation: bow-fall 500ms ease-in 150ms forwards;
+}
+@keyframes bow-fall {
+  to {
+    opacity: 0;
+    translate: 0 20px;
+  }
+}
+.is-open .gift-band-down {
+  animation: band-down 500ms cubic-bezier(0.5, 0, 0.7, 0.4) 250ms forwards;
+}
+.is-open .gift-band-across {
+  animation: band-across 500ms cubic-bezier(0.5, 0, 0.7, 0.4) 250ms forwards;
+}
+@keyframes band-down {
+  to {
+    transform: translateX(-50%) scaleY(0);
+  }
+}
+@keyframes band-across {
+  to {
+    transform: translateY(-50%) scaleX(0);
+  }
+}
+
+.is-open .gift-lid {
+  animation: lid-off 900ms cubic-bezier(0.4, 0, 0.4, 1) 600ms forwards;
+}
+@keyframes lid-off {
+  40% {
+    transform: translateY(-130%) rotate(-8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(130%, -300%) rotate(38deg);
+    opacity: 0;
+  }
+}
+.is-open .gift-tag {
+  animation: tag-off 700ms ease-in 600ms forwards;
+}
+@keyframes tag-off {
+  to {
+    transform: translateY(90px) rotate(30deg);
+    opacity: 0;
+  }
+}
+
+.is-open .gift-card {
+  animation:
+    card-path 1600ms cubic-bezier(0.25, 0.7, 0.25, 1) 1200ms forwards,
+    card-z 900ms step-end 1200ms forwards;
+}
+@keyframes card-path {
+  0% {
+    transform: translateY(0);
+  }
+  56% {
+    transform: translateY(-78%) rotate(1.5deg);
+  }
+  /* The middle of the screen, where the page grows from. */
+  100% {
+    transform: translateY(calc(var(--w) * -0.2355)) scale(var(--card-scale));
+    box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.4);
+  }
+}
+@keyframes card-z {
+  to {
+    z-index: 6;
+  }
+}
+
+.is-open .gift-back,
+.is-open .gift-front {
+  animation: drop 700ms cubic-bezier(0.5, 0, 0.75, 0) 2100ms forwards;
+}
+@keyframes drop {
+  to {
+    transform: translateY(calc(var(--box-h) * 2.6));
+    opacity: 0;
+  }
+}

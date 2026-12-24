@@ -1,43 +1,7 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { ADMIN } from './admin.ts';
-
-/** Gives the page a passkey device that approves every prompt. */
-async function addPasskeyDevice(page: Page) {
-  const devtools = await page.context().newCDPSession(page);
-  await devtools.send('WebAuthn.enable');
-  await devtools.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-}
-
-/** Checks accessibility, and that a phone does not have to scroll sideways. */
-async function expectUsable(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
-  const desktop = page.viewportSize();
-  await page.setViewportSize({ width: 360, height: 740 });
-  const overflow = await page.evaluate<number>(
-    'document.documentElement.scrollWidth - document.documentElement.clientWidth',
-  );
-  expect(overflow).toBe(0);
-  if (desktop) await page.setViewportSize(desktop);
-}
-
-async function enterPassword(page: Page, email: string, password: string) {
-  await page.goto('/admin');
-  await expect(page).toHaveURL('/admin/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Continue' }).click();
-}
+import { readFile, rm } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { ADMIN, RESET_EMAIL_FILE } from './admin.ts';
+import { addPasskeyDevice, enterPassword, expectUsable } from './helpers.ts';
 
 test('admins can enrol, sign in, recover and invite each other', async ({ page, browser }) => {
   const problems: string[] = [];
@@ -84,6 +48,29 @@ test('admins can enrol, sign in, recover and invite each other', async ({ page, 
   await expect(page.getByRole('status')).toContainText('recovery code');
   await expect(page.getByText('You have 9 of 10 left')).toBeVisible();
   await expectUsable(page);
+
+  // A forgotten password: the emailed link changes it, and the passkey is still needed.
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await rm(RESET_EMAIL_FILE, { force: true });
+  await page.getByRole('link', { name: 'Forgot your password?' }).click();
+  await expectUsable(page);
+  await page.getByLabel('Email').fill(ADMIN.email);
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await expectUsable(page);
+  const readLink = async () =>
+    /<(http[^>]+)>/.exec(await readFile(RESET_EMAIL_FILE, 'utf8').catch(() => ''))?.[1] ?? '';
+  await expect.poll(readLink).toContain('/admin/reset/');
+  await page.goto(await readLink());
+  await expectUsable(page);
+  await page.getByLabel('Password', { exact: true }).fill('a brand new password');
+  await page.getByLabel('Password again').fill('a brand new password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Use your passkey' })).toBeVisible();
+  await page.goto('/admin');
+  await expect(page).toHaveURL('/admin/login/passkey');
+  await page.getByRole('button', { name: 'Use passkey' }).click();
+  await expect(page).toHaveURL('/admin');
 
   // Feature pages work behind the real session and CSRF check.
   await page.getByRole('link', { name: 'Parties' }).click();

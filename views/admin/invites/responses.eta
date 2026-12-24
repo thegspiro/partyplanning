@@ -1,0 +1,52 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug; %>
+<p class="muted"><%= it.party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<dl class="totals">
+  <div><dt>People coming</dt><dd><%= it.totals.yes %></dd></div>
+  <div><dt>People who may come</dt><dd><%= it.totals.maybe %></dd></div>
+  <div><dt>Invites that said no</dt><dd><%= it.totals.no %></dd></div>
+  <div><dt>Invites without a reply</dt><dd><%= it.totals.waiting %></dd></div>
+</dl>
+<% if (it.replies.length > 0) { %>
+<p><a href="<%= path %>/responses.csv">Export as CSV</a></p>
+<% for (const course of it.courses) { %>
+<h2><%= course.name %></h2>
+<ul>
+<% for (const option of course.options) { %>
+  <li><strong><%= option.name %></strong>: <%= option.yes %><%= option.maybe > 0 ? ', and ' + option.maybe + ' maybe' : '' %><%= option.offered ? '' : ' (no longer offered)' %></li>
+<% } %>
+<% if (course.unanswered > 0) { %>
+  <li>Not chosen yet: <%= course.unanswered %></li>
+<% } %>
+</ul>
+<% } %>
+<% for (const need of it.needs) { %>
+<h2><%= need.title %></h2>
+<% if (need.people.length === 0) { %>
+<p>None so far.</p>
+<% } else { %>
+<ul>
+<% for (const person of need.people) { %>
+  <li><strong><%= person.name %></strong><%= person.maybe ? ' (maybe coming)' : '' %>: <%= person.answer ?? 'no answer' %><% if (person.noted) { %> <span class="muted">Your note on this contact: <%= person.noted %></span><% } %></li>
+<% } %>
+</ul>
+<% } %>
+<% } %>
+<h2>Replies</h2>
+<% for (const reply of it.replies) { %>
+<details class="note">
+  <summary><strong><%= reply.name %></strong>: <%= reply.reply %></summary>
+<%~ include('/rsvp/summary', { rsvp: reply.rsvp }) %>
+  <p><a href="<%= path %>/guests/<%= reply.id %>">Open invite<span class="visually-hidden"> of <%= reply.name %></span></a></p>
+</details>
+<% } %>
+<% } %>
+<% if (it.waiting.length > 0) { %>
+<h2>No reply yet</h2>
+<ul>
+<% for (const invite of it.waiting) { %>
+  <li><a href="<%= path %>/guests/<%= invite.id %>"><%= invite.name %></a></li>
+<% } %>
+</ul>
+<% } %>

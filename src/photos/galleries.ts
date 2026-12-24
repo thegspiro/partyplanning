@@ -5,7 +5,7 @@ import type { SecretBox } from '../crypto/secret-box.ts';
 import { galleryUrl, MemtlyError, type MemtlyClient } from '../integrations/memtly/client.ts';
 import { cancelJobs, enqueueJob } from '../jobs/queue.ts';
 import type { JobHandlers } from '../jobs/runner.ts';
-import { slugify } from '../parties/party.ts';
+import { hasStarted, slugify, type Party } from '../parties/party.ts';
 
 type Database = Pool | Connection;
 
@@ -107,6 +107,14 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
     await finish('ready', null);
   }
 
+  async function isReady(database: Database, partyId: number): Promise<boolean> {
+    const [rows] = await database.execute<RowDataPacket[]>(
+      "SELECT id FROM parties WHERE id = ? AND memtly_status = 'ready'",
+      [partyId],
+    );
+    return rows.length > 0;
+  }
+
   return {
     /** Whether galleries can be created without an admin's help. */
     automatic: memtly !== null,
@@ -144,6 +152,14 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
       if (!rows[0]) throw new Error(`No party ${partyId}`);
       return rows[0] as GalleryState;
     },
+
+    isReady,
+
+    /** Whether guests may see the gallery, which is from the start of the party. */
+    isOpenToGuests: async (
+      database: Database,
+      party: Pick<Party, 'id' | 'startsAt' | 'dateVoteOpen'>,
+    ): Promise<boolean> => hasStarted(party) && (await isReady(database, party.id)),
 
     /** The link that opens the gallery, or null while there is none. It contains the key. */
     guestUrl: async (database: Database, partyId: number): Promise<string | null> => {

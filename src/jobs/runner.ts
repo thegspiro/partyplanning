@@ -6,6 +6,15 @@ const DEFAULT_POLL_MS = 5000;
 
 /** Runs one attempt. Throwing means it failed. Must be safe to run again after a crash. */
 export type JobHandler = (payload: unknown, attempt: { isLastAttempt: boolean }) => Promise<void>;
+/** Thrown by a handler to run its job again at a later time, without counting this attempt. */
+export class PostponeJob extends Error {
+  override name = 'PostponeJob';
+  readonly until: Date;
+  constructor(until: Date) {
+    super(`Postponed until ${until.toISOString()}`);
+    this.until = until;
+  }
+}
 /** By job type. */
 export type JobHandlers = Readonly<Record<string, JobHandler>>;
 
@@ -47,6 +56,10 @@ export function createJobRunner({
       try {
         await handler(job.payload, { isLastAttempt });
       } catch (err) {
+        if (err instanceof PostponeJob) {
+          await queue.postpone(job, err.until);
+          continue;
+        }
         await queue.fail(job, err instanceof Error ? err.message : String(err));
         const details = { err, job: { id, type, attempts } };
         if (isLastAttempt) logger.error(details, 'job failed for the last time');

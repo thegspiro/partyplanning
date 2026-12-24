@@ -90,7 +90,7 @@ function registerRoutes(
     form: { values?: unknown; errors?: FieldErrors } = {},
   ): Promise<FastifyReply> {
     return reply.adminView('admin/parties/photos', {
-      title: `Photos for ${party.title}`,
+      title: 'Photos',
       party,
       gallery: await photos.state(pool, party.id),
       guestUrl: await photos.guestUrl(pool, party.id),

@@ -3,6 +3,14 @@ import type { AdminAuth } from '../admin/auth.ts';
 import { isDuplicateKey } from '../db/duplicate-key.ts';
 import { inTransaction } from '../db/transaction.ts';
 import {
+  ADDRESS_PARTS,
+  lockAddress,
+  pickAddress,
+  sameAddress,
+  saveAddress,
+  type Address,
+} from './address.ts';
+import {
   planFingerprint,
   planImport,
   type CsvFile,
@@ -21,6 +29,11 @@ export class EmailInUseError extends Error {
     super('Another contact has this email');
     this.contact = contact;
   }
+}
+
+/** The address was changed, perhaps by the guest, after the form was opened. */
+export class AddressChangedError extends Error {
+  override name = 'AddressChangedError';
 }
 
 export class TagNameInUseError extends Error {
@@ -70,6 +83,7 @@ export function contactService(pool: Pool, recordAudit: AdminAuth['recordAudit']
     createContact: (adminId: number, input: ContactInput) =>
       saveContact(input.email, async (connection) => {
         const id = await repository.insertContact(connection, input);
+        await saveFilledAddress(connection, id, input);
         await replaceTags(connection, id, input);
         await recordAudit(connection, {
           adminId,
@@ -83,7 +97,14 @@ export function contactService(pool: Pool, recordAudit: AdminAuth['recordAudit']
 
     updateContact: (adminId: number, before: repository.Contact, input: ContactInput) =>
       saveContact(input.email, async (connection) => {
+        const saved = await lockAddress(connection, before.id);
+        if ((saved?.updatedAt?.toISOString() ?? '') !== input.address_version) {
+          throw new AddressChangedError();
+        }
+        const address = pickAddress(input);
+        const moved = saved !== null && !sameAddress(saved, address);
         await repository.updateContact(connection, before.id, input);
+        if (moved) await saveAddress(connection, before.id, address, { fromGuest: false });
         await replaceTags(connection, before.id, input);
         await recordAudit(connection, {
           adminId,
@@ -91,7 +112,7 @@ export function contactService(pool: Pool, recordAudit: AdminAuth['recordAudit']
           entityType: 'contact',
           entityId: before.id,
           // Names of the fields only, so personal details stay out of the audit log.
-          details: { changed: changedFields(before, input) },
+          details: { changed: [...changedFields(before, input), ...(moved ? ['address'] : [])] },
         });
         return before.id;
       }),
@@ -201,12 +222,27 @@ async function applyPlan(connection: PoolConnection, plan: ImportPlan): Promise<
   };
   for (const { contact } of plan.create) {
     const id = await repository.insertContact(connection, { ...contact, display_name: null });
+    await saveFilledAddress(connection, id, contact);
     await addTags(id, contact.tags);
   }
   for (const { id, contact } of plan.update) {
     await repository.mergeContact(connection, id, contact);
+    await saveFilledAddress(connection, id, contact);
     await addTags(id, contact.tags);
   }
+}
+
+/** Saves an address if there is one and it is new, so a blank never removes a saved address. */
+async function saveFilledAddress(
+  connection: PoolConnection,
+  contactId: number,
+  source: Address,
+): Promise<void> {
+  const address = pickAddress(source);
+  if (ADDRESS_PARTS.every((part) => address[part] === null)) return;
+  const saved = await lockAddress(connection, contactId);
+  if (saved !== null && sameAddress(saved, address)) return;
+  await saveAddress(connection, contactId, address, { fromGuest: false });
 }
 
 const CONTACT_FIELDS = [

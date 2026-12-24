@@ -1,0 +1,15 @@
+<% const { values } = it.theme; %>
+<div class="curtain curtain-left"></div>
+<div class="curtain curtain-right"></div>
+<div class="curtain-valance"></div>
+<div class="curtain-sign" aria-hidden="true">
+  <div class="curtain-bulbs"><%~ '<i></i>'.repeat(9) %></div>
+  <p class="curtain-words"><%= values.curtainSign %></p>
+  <p class="curtain-names opening-names"><%= values.curtainStarring %> <%= it.opening.guestName %></p>
+  <div class="curtain-bulbs"><%~ '<i></i>'.repeat(9) %></div>
+</div>
+<% if (values.flourish === 'confetti') { %>
+<div class="confetti" aria-hidden="true"><%~ '<i></i>'.repeat(12) %></div>
+<% } %>
+<button class="open" type="button" aria-label="Open your invitation"></button>
+<p class="opening-hint"><span>Tap to open the curtain</span></p>

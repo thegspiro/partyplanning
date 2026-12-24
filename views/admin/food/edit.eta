@@ -1,0 +1,16 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/food'; const { errors } = it; %>
+<p class="muted"><%= it.party.title %></p>
+<p><a href="<%= path %>">Back to food</a></p>
+<% if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert"><%= errors.form ?? 'Nothing is saved yet. Please check the marked fields.' %></p>
+<% } %>
+<p>If you rename or remove an option that guests already chose, their choice stays in the totals, marked as no longer offered.</p>
+<form method="post" action="<%= path %>/courses/<%= it.course.key %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/food/course', it) %>
+  <div class="actions">
+    <button type="submit">Save course</button>
+    <a href="<%= path %>">Cancel</a>
+  </div>
+</form>

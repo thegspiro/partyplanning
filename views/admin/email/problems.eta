@@ -1,0 +1,6 @@
+<% if (it.problems.waiting) { %>
+<p class="notice notice-error"><%= it.problems.waiting.count %> <%= it.problems.waiting.count === 1 ? 'email is' : 'emails are' %> waiting and will be tried again. <%= it.problems.waiting.reason %></p>
+<% } %>
+<% for (const party of it.problems.failed) { %>
+<p class="notice notice-error"><%= party.count %> <%= party.count === 1 ? 'email' : 'emails' %> for <%= party.title %> could not be sent. <a href="/admin/parties/<%= party.slug %>/email">See why and try again</a>.</p>
+<% } %>

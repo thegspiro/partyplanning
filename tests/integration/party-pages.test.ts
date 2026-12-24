@@ -7,6 +7,7 @@ import { migrate } from '../../src/db/migrator.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { findParty } from '../../src/parties/repository.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
+import { listFields } from '../../src/rsvp/repository.ts';
 import { CSRF, fakeAdminAuth, SIGNED_IN } from '../support/fake-admin-auth.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 
@@ -109,6 +110,42 @@ describe('creating and editing', () => {
     expect(auth.audit.at(-1)).toMatchObject({ adminId: 1, action: 'party.create' });
   });
 
+  test('a starting point sets the food and leads to the next page', async () => {
+    const dinner = (await get('/new?from=dinner')).body;
+    expect(dinner).toContain('name="startFrom" value="dinner"');
+    expect(dinner).not.toMatch(/name="offerMaybe"[^>]* checked/);
+    expect((await get('/new')).body).toMatch(/name="offerMaybe"[^>]* checked/);
+
+    const response = await post('', { ...form, title: 'From dinner', startFrom: 'dinner' });
+    expect(response.headers.location).toBe('/admin/parties/from-dinner/food');
+    expect(auth.audit.at(-1)?.details).toMatchObject({ startFrom: 'dinner' });
+    const party = await findParty(pool, 'from-dinner');
+    expect(party).toMatchObject({ servingStyle: 'plated', offerMaybe: false });
+    const fields = await listFields(pool, party?.id ?? 0);
+    expect(fields.map(({ label }) => label).slice(0, 3)).toEqual(['Starter', 'Main', 'Dessert']);
+    // Nothing unfinished reaches guests.
+    expect((await get('/from-dinner/preview')).body).not.toContain('Starter');
+
+    await post('', { ...form, title: 'From potluck', startFrom: 'potluck' });
+    const potluck = await findParty(pool, 'from-potluck');
+    expect(potluck).toMatchObject({ servingStyle: 'potluck', showPotluck: true });
+    expect((await listFields(pool, potluck?.id ?? 0))[0]).toMatchObject({
+      purpose: 'potluck',
+      isHidden: false,
+    });
+
+    const birthday = await post('', { ...form, title: 'From birthday', startFrom: 'birthday' });
+    const next = String(birthday.headers.location).slice('/admin/parties'.length);
+    expect((await get(next)).body).toContain('Suggested for this kind of party');
+  });
+
+  test('a mistake keeps the starting point, and an unknown one is refused', async () => {
+    const mistake = await post('', { ...form, title: '', startFrom: 'potluck' });
+    expect(mistake.statusCode).toBe(422);
+    expect(mistake.body).toContain('name="startFrom" value="potluck"');
+    expect((await post('', { ...form, startFrom: 'rave' })).statusCode).toBe(400);
+  });
+
   test('a rejected form keeps what was typed and points at the problem', async () => {
     const response = await post('', { ...form, title: 'Keep <me>', startsAt: '' });
     expect(response.statusCode).toBe(422);
@@ -209,6 +246,59 @@ test('notes can be added, edited and deleted from the party page', async () => {
   expect((await post(`${path}/notes/999999`, { body: 'x' })).statusCode).toBe(404);
 });
 
+describe('extra details', () => {
+  test('are saved, shown to the right guests, and removed when blank', async () => {
+    const path = await create('Extras');
+    const saved = await post(`${path}/details`, {
+      dress_code: 'Garden **casual** <b>',
+      parking: 'Use gate 4',
+      parking_after_yes: 'on',
+      hotels: '  ',
+      updatedAt: await updatedAt(path),
+    });
+    expect(saved.statusCode).toBe(303);
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'party.update_details' });
+    expect((await get(`${path}/details`)).body).toContain('Use gate 4');
+
+    const before = (await get(`${path}/preview`)).body;
+    expect(before).toContain('Garden <strong>casual</strong> &lt;b&gt;');
+    expect(before).not.toMatch(/gate 4|Where to stay/);
+    expect(before).toContain('More details appear here once you say yes.');
+    const after = (await get(`${path}/preview?reply=yes`)).body;
+    expect(after).toContain('Use gate 4');
+    expect(after).not.toContain('More details appear');
+
+    await post(`${path}/details`, { updatedAt: await updatedAt(path) });
+    expect((await get(`${path}/preview?reply=yes`)).body).not.toContain('Dress code');
+  });
+
+  test('a save over someone else’s change asks first, and mistakes keep the text', async () => {
+    const path = await create('Extras twice');
+    const opened = await updatedAt(path);
+    await post(`${path}/details`, { kids: 'Welcome', updatedAt: opened });
+    const conflict = await post(`${path}/details`, { kids: 'Adults only', updatedAt: opened });
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.body).toContain('Adults only');
+    expect((await get(`${path}/details`)).body).toContain('Welcome');
+
+    const tooLong = await post(`${path}/details`, {
+      kids: 'x'.repeat(5001),
+      updatedAt: await updatedAt(path),
+    });
+    expect(tooLong.statusCode).toBe(422);
+    expect(tooLong.body).toContain('Use at most 5,000 characters');
+  });
+
+  test('an archived party shows them without a way to save', async () => {
+    const path = await create('Extras archived');
+    await post(`${path}/archive`);
+    const page = await get(`${path}/details`);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).not.toContain('Save details');
+    expect((await post(`${path}/details`, { kids: 'x' })).statusCode).toBe(409);
+  });
+});
+
 describe('guest info page', () => {
   test('shows the details, map, calendar link and safe description', async () => {
     const path = await create('Info page');
@@ -243,6 +333,8 @@ describe('guest info page', () => {
     expect(response.headers['content-disposition']).toBe('attachment; filename="calendar.ics"');
     expect(response.body).toMatch(/^UID:[0-9a-f-]{36}\r$/m);
     expect(response.body).toContain('LOCATION:Our garden\\, 1 Main St\\, Springfield');
+    // Calendars show plain text, so formatting marks would be read as they are.
+    expect(response.body).toContain('DESCRIPTION:Bring snacks\\n\\n<script>');
   });
 });
 

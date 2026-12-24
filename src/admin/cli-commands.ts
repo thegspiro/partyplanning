@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 import type { Connection, RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { cleanLine } from '../http/forms.ts';
-import { createAdmin, normalizeEmail } from './admins.ts';
+import { createAdmin, normalizeEmail, setPassword } from './admins.ts';
 import { recordAudit } from './audit.ts';
 import { hashPassword, passwordProblem } from './passwords.ts';
 import { deleteSessionsOf } from './sessions.ts';
@@ -39,6 +39,27 @@ function terminal() {
   };
 }
 
+async function askNewPassword(ask: ReturnType<typeof terminal>['ask']): Promise<string> {
+  const password = await ask('Password (not shown): ', { hide: true });
+  const problem = passwordProblem(password);
+  if (problem !== null) throw new Error(problem);
+  if (password !== (await ask('Password again: ', { hide: true }))) {
+    throw new Error('The two passwords are different.');
+  }
+  return password;
+}
+
+/** Locks the admin until the transaction ends. */
+async function lockAdminByEmail(connection: Connection, email: string): Promise<number> {
+  const [rows] = await connection.execute<RowDataPacket[]>(
+    'SELECT id FROM admins WHERE email = ? FOR UPDATE',
+    [normalizeEmail(email)],
+  );
+  const adminId = rows[0]?.['id'] as number | undefined;
+  if (adminId === undefined) throw new Error('There is no admin with this email.');
+  return adminId;
+}
+
 export async function createAdminCommand(connection: Connection): Promise<string> {
   const { ask, close } = terminal();
   try {
@@ -49,12 +70,7 @@ export async function createAdminCommand(connection: Connection): Promise<string
     if (displayName === '' || displayName.length > 100) {
       throw new Error('The name must have 1 to 100 characters.');
     }
-    const password = await ask('Password (not shown): ', { hide: true });
-    const problem = passwordProblem(password);
-    if (problem !== null) throw new Error(problem);
-    if (password !== (await ask('Password again: ', { hide: true }))) {
-      throw new Error('The two passwords are different.');
-    }
+    const password = await askNewPassword(ask);
     await createAdmin(connection, {
       email,
       displayName,
@@ -69,12 +85,7 @@ export async function createAdminCommand(connection: Connection): Promise<string
 /** For an admin who lost every passkey and recovery code. The password stays the same. */
 export async function resetPasskeysCommand(connection: Connection, email: string): Promise<string> {
   await connection.beginTransaction();
-  const [rows] = await connection.execute<RowDataPacket[]>(
-    'SELECT id FROM admins WHERE email = ? FOR UPDATE',
-    [normalizeEmail(email)],
-  );
-  const adminId = rows[0]?.['id'] as number | undefined;
-  if (adminId === undefined) throw new Error('There is no admin with this email.');
+  const adminId = await lockAdminByEmail(connection, email);
   await deleteSessionsOf(connection, adminId);
   await connection.execute('DELETE FROM admin_passkeys WHERE admin_id = ?', [adminId]);
   await connection.execute('DELETE FROM admin_recovery_codes WHERE admin_id = ?', [adminId]);
@@ -91,4 +102,27 @@ export async function resetPasskeysCommand(connection: Connection, email: string
   });
   await connection.commit();
   return 'Passkeys and recovery codes removed. The next sign-in sets up a new passkey.';
+}
+
+/** For an admin who forgot their password and cannot get the email. Passkeys stay the same. */
+export async function resetPasswordCommand(connection: Connection, email: string): Promise<string> {
+  const { ask, close } = terminal();
+  try {
+    const passwordHash = await hashPassword(await askNewPassword(ask));
+    await connection.beginTransaction();
+    const adminId = await lockAdminByEmail(connection, email);
+    await setPassword(connection, adminId, passwordHash);
+    await deleteSessionsOf(connection, adminId);
+    await recordAudit(connection, {
+      adminId,
+      action: 'password.reset',
+      entityType: 'admin',
+      entityId: adminId,
+      details: { via: 'command line' },
+    });
+    await connection.commit();
+    return 'Password changed. Signing in still needs a passkey or a recovery code.';
+  } finally {
+    close();
+  }
 }

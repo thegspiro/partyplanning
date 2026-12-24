@@ -5,4 +5,5 @@
 <% for (const party of it.failedGalleries) { %>
 <p class="notice notice-error">The photo gallery for <%= party.title %> could not be created. <a href="/admin/parties/<%= party.slug %>/photos">See why and try again</a>.</p>
 <% } %>
+<%~ include('/admin/email/problems', { problems: it.emailProblems }) %>
 <p>Welcome, <%= it.admin.displayName %>.</p>

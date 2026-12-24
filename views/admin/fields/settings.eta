@@ -1,0 +1,13 @@
+<% /* Inputs for what can change about a question. it.type limits them to one kind of answer. */
+const field = (name, label, options) => include('/admin/field', { name, label, value: it.values[name], error: it.errors[name], ...options });
+const applies = (...types) => !it.type || types.includes(it.type); %>
+<% if (applies('select', 'multiselect')) { %>
+<%~ field('choices', it.type ? 'Choices' : 'Choices, for a list', { rows: 4, max: 10000, hint: 'One on each line.' }) %>
+<% } %>
+<% if (applies('number')) { %>
+<%~ field('min', it.type ? 'Lowest number (optional)' : 'Lowest number, for a number (optional)') %>
+<%~ field('max', it.type ? 'Highest number (optional)' : 'Highest number, for a number (optional)') %>
+<% } %>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="required"<%= it.values.required === 'on' ? ' checked' : '' %>> Guests have to answer this</label>
+  </div>

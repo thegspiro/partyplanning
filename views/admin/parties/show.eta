@@ -16,6 +16,7 @@ const visibilities = {
 const plusOneNames = { required: 'names required', optional: 'names optional', count_only: 'number only' };
 %>
 <p><a href="/admin/parties">All parties</a></p>
+<%~ include('/admin/parties/nav', it) %>
 <% if (party.archivedAt) { %>
 <p class="notice">This party is archived. Restore it to make changes.</p>
 <form class="actions" method="post" action="<%= path %>/restore">
@@ -35,19 +36,23 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
 <h2>Details</h2>
 <dl class="details">
   <dt>When</dt>
-  <dd><%= it.when %></dd>
+  <dd><%= it.when %><% if (party.dateVoteOpen) { %> <a href="<%= path %>/dates">See the votes</a><% } %></dd>
 <% if (party.venueName) { %>
   <dt>Venue</dt>
   <dd><%= party.venueName %></dd>
 <% } %>
 <% if (party.address) { %>
   <dt>Address</dt>
-  <dd><%= party.address %></dd>
+  <dd><%= party.address %><%= party.addressAfterYes ? ' (only for guests who said yes)' : '' %></dd>
 <% } %>
   <dt>RSVP deadline</dt>
   <dd><%= it.deadline ?? 'None' %><%= party.rsvpLocked ? ' (RSVPs are closed)' : '' %></dd>
   <dt>Changing an RSVP</dt>
   <dd><%= party.allowRsvpEdits ? 'Allowed' : 'Not allowed' %></dd>
+  <dt>Replies</dt>
+  <dd><%= it.replies.join(', ') %></dd>
+  <dt>Maximum headcount</dt>
+  <dd><%= party.maxHeadcount ?? 'None' %></dd>
   <dt>Plus-ones</dt>
   <dd><%= party.defaultPlusOnes %> per invite, <%= plusOneNames[party.plusOneNames] %></dd>
   <dt>Guest list</dt>
@@ -57,7 +62,11 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
 <% if (!party.archivedAt) { %>
   <a class="button" href="<%= path %>/edit">Edit details</a>
 <% } %>
+<% if (party.theme.template) { %>
+  <a class="button button-secondary" href="<%= path %>/preview?opening=1">Preview the invitation</a>
+<% } %>
   <a class="button button-secondary" href="<%= path %>/preview">Preview guest page</a>
+  <a class="button button-secondary" href="<%= path %>/preview?reply=yes">Preview after a yes</a>
   <form method="post" action="<%= path %>/duplicate">
     <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
     <button class="button-secondary" type="submit">Duplicate</button>

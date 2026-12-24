@@ -1,0 +1,116 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party, draft, preview } = it;
+const path = '/admin/parties/' + party.slug + '/email';
+const single = it.audiences.length === 1;
+const people = (count) => count + (count === 1 ? ' person' : ' people');
+%>
+<p><a href="<%= path %>">Back to emails for <%= party.title %></a></p>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.errors.form) { %>
+<p class="notice notice-error" role="alert"><%= it.errors.form %></p>
+<% } %>
+<form method="post" action="<%= path %>/preview#preview">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="kind" value="<%= draft.kind %>">
+  <input type="hidden" name="invite" value="<%= draft.invite ?? '' %>">
+  <input type="hidden" name="scheduled" value="<%= draft.scheduled ?? '' %>">
+  <input type="hidden" name="send_at" value="<%= draft.send_at %>">
+<% if (it.automatic) { %>
+  <p>This goes out on its own as soon as a guest replies, to everyone on the invite who has an email address. Here you choose what it says.</p>
+  <input type="hidden" name="who" value="<%= draft.who %>">
+<% } else if (single) { %>
+  <p><strong>To:</strong> <%= it.inviteName ?? it.audiences[0].label %></p>
+  <input type="hidden" name="who" value="<%= it.audiences[0].who %>">
+<% } else { %>
+  <fieldset>
+    <legend>To</legend>
+<% for (const { who, label } of it.audiences) { %>
+    <label class="check"><input type="radio" name="who" value="<%= who %>"<%= draft.who === who ? ' checked' : '' %>> <%= label %></label>
+<% } %>
+<% if (it.errors.who) { %>
+    <p class="field-error"><%= it.errors.who %></p>
+<% } %>
+  </fieldset>
+<% } %>
+<%~ include('/admin/field', { name: 'subject', label: 'Subject', max: it.maxSubject, value: draft.subject, error: it.errors.subject, required: true }) %>
+<%~ include('/admin/field', { name: 'body', label: 'Text', rows: 14, max: it.maxBody, value: draft.body, error: it.errors.body, hint: 'You can use Markdown: **bold**, *italic*, [text](link). A link on a line of its own becomes a button.' }) %>
+  <details class="field">
+    <summary>Words that are filled in for each guest</summary>
+    <p class="hint">A line is left out when there is nothing to fill in, for example the reply date of a party without one.</p>
+    <dl class="details">
+<% for (const { name, hint } of it.variables) { %>
+      <dt><code>{{<%= name %>}}</code></dt><dd><%= hint %></dd>
+<% } %>
+    </dl>
+  </details>
+  <div class="actions">
+    <button type="submit">Preview</button>
+    <button class="button-secondary" type="submit" formaction="<%= path %>/wording" name="scope" value="party">Save wording for this party</button>
+    <button class="button-secondary" type="submit" formaction="<%= path %>/wording" name="scope" value="all">Save wording for every party</button>
+  </div>
+</form>
+
+<% if (preview) { %>
+<h2 id="preview">Preview</h2>
+<% if (preview.email) { %>
+<p>This is what <%= preview.firstName %> <%= it.automatic ? 'would get after saying yes' : 'gets' %>.</p>
+<div class="email-preview">
+  <p><strong><%= preview.email.subject %></strong></p>
+<%~ preview.email.bodyHtml %>
+</div>
+<% if (!it.automatic) { %>
+<details class="field">
+  <summary>Goes to <%= people(preview.people.length) %></summary>
+  <ul>
+<% for (const { name, email } of preview.people) { %>
+    <li><%= name %> <span class="muted"><%= email %></span></li>
+<% } %>
+  </ul>
+</details>
+<% } %>
+<% } else { %>
+<p class="notice"><%= it.automatic ? 'Invite somebody first to see a preview.' : 'Nobody would get this email.' %></p>
+<% } %>
+<% if (preview.withoutAddress.length > 0) { %>
+<p class="notice">No email address, so these guests are left out:
+<% preview.withoutAddress.forEach((member, index) => { %><%= index > 0 ? ', ' : ' ' %><a href="/admin/contacts/<%= member.contactId %>"><%= member.name %></a><% }); %>.</p>
+<% } %>
+<% if (preview.delayed > 0 && !it.automatic) { %>
+<p class="notice">At most <%= preview.dailyLimit %> emails go out in 24 hours, so Gmail does not block your account. <%= people(preview.delayed) %> will get this later, as soon as there is room.</p>
+<% } %>
+<% if (preview.email && !it.automatic) { %>
+<% if (!it.enabled) { %>
+<p class="notice">Email is not set up yet, so this cannot be sent. <a href="/admin/email">See what is needed</a>.</p>
+<% } else if (it.photosProblem === 'no_gallery') { %>
+<p class="notice">This party has no photo gallery yet, so this cannot be sent. <a href="/admin/parties/<%= party.slug %>/photos">See its photos page</a>.</p>
+<% } else if (it.photosProblem === 'not_started') { %>
+<p class="notice">Guests can see the photos once the party has started, so this can be sent after that. You can save the wording now.</p>
+<% } else if (!it.sendable && party.status === 'active') { %>
+<p class="notice"><%= party.dateVoteOpen ? 'Guests are voting on the date, so this can be sent once you pick one.' : 'Guests are not voting on the date, so this cannot be sent.' %> <a href="/admin/parties/<%= party.slug %>/dates">Go to the date poll</a>.</p>
+<% } else if (!it.sendable) { %>
+<p class="notice"><%= it.draft.kind === 'photos' ? 'Turn the party on or end it before you send this.' : 'The party has to be on before you can send this.' %></p>
+<% } else { %>
+<form class="actions" method="post" action="<%= path %>/send">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% for (const [name, value] of Object.entries({ ...draft, send_key: preview.sendKey, expected: preview.people.length })) { %>
+  <input type="hidden" name="<%= name %>" value="<%= value ?? '' %>">
+<% } %>
+  <button type="submit">Send to <%= people(preview.people.length) %><%= draft.scheduled ? ' now' : '' %></button>
+</form>
+<% } %>
+<% } %>
+<% if (it.enabled && it.schedulable) { %>
+<h2><%= draft.scheduled ? 'Planned time' : 'Or send it later' %></h2>
+<form method="post" action="<%= path %>/schedule#preview">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% for (const [name, value] of Object.entries({ ...draft, send_key: preview.sendKey })) { if (name !== 'send_at') { %>
+  <input type="hidden" name="<%= name %>" value="<%= value ?? '' %>">
+<% } } %>
+<%~ include('/admin/field', { name: 'send_at', label: 'When', type: 'datetime-local', value: draft.send_at, error: it.errors.send_at, required: true, hint: 'In the party’s time zone, ' + party.timezone.replaceAll('_', ' ') + '. ' + (single ? '' : 'It goes to everyone who is in this group at that time. ') + (party.status === 'draft' ? 'Turn the party on before then, or nothing is sent.' : '') }) %>
+  <div class="actions"><button class="button-secondary" type="submit"><%= draft.scheduled ? 'Save changes' : 'Send at this time' %></button></div>
+</form>
+<% } %>
+<% } %>

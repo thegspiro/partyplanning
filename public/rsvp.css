@@ -1,0 +1,15 @@
+/* The RSVP form, for guests and admins. Hidden parts are ignored by the server. */
+.rsvp-form:has([name='response'][value='no']:checked) .if-coming,
+.person:has(> .check > .coming:not(:checked)) .if-ticked {
+  display: none;
+}
+
+.person {
+  margin: 0.75rem 0;
+}
+
+.if-ticked {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--border);
+}

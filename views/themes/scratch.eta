@@ -1,0 +1,21 @@
+<% const { values, picturePath } = it.theme; %>
+<div class="ticket">
+  <p class="ticket-admit opening-names"><%= values.scratchAdmit %> <%= it.opening.guestName %></p>
+  <p class="ticket-teaser"><%= values.scratchTeaser %></p>
+  <div class="ticket-panel" aria-hidden="true">
+    <div class="ticket-prize">
+      <p class="opening-headline"><%= values.headline || it.title %></p>
+      <p class="opening-when"><%= it.when?.date ?? 'Date to be decided' %></p>
+    </div>
+<% if (values.scratchImage) { %>
+    <img class="ticket-picture" src="<%= picturePath %>/<%= values.scratchImage %>" alt="" hidden>
+<% } %>
+    <canvas class="ticket-foil" data-share="<%= values.scratchShare %>"></canvas>
+  </div>
+  <p class="ticket-foot">Scratch the foil to find out</p>
+<% if (values.flourish === 'confetti') { %>
+  <div class="confetti" aria-hidden="true"><%~ '<i></i>'.repeat(12) %></div>
+<% } %>
+</div>
+<button class="open ticket-reveal" type="button">Reveal without scratching</button>
+<script src="/assets/themes/scratch/scratch.js" defer></script>

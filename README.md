@@ -2,8 +2,10 @@
 
 Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](docs/DESIGN.md).
 
-**Status: in progress.** Admins can sign in with a password and a passkey, manage their accounts and
-contacts, and prepare parties. Guests cannot open a party until invites are built.
+**Status: in progress.** Admins can sign in, manage contacts and parties, and invite guests with
+personal links by email, by a text or chat message they send themselves, or as QR codes. Guests open an
+animated envelope, gift box or other design, see the party page and reply; each party's **Invitation
+design** page sets its colors, pictures and wording.
 
 ## Deploy with Docker Compose
 
@@ -24,14 +26,16 @@ Manager plugin and a folder such as `/mnt/user/appdata/party`.
    openssl rand -hex 32 > secrets/memtly_encryption_key
    printf 'Aa1!%s' "$(openssl rand -hex 24)" > secrets/memtly_admin_password
    printf 'Aa1!%s' "$(openssl rand -hex 24)" > secrets/memtly_service_password
+   : > secrets/smtp_password
    chmod 644 secrets/*
    ```
 
    The files are readable by the non-root users inside the containers. The `700` folder keeps
    other users on the host out. MySQL reads its two files only on its first start, so changing
    them later does not change the passwords. Keep a copy of `app_encryption_key` outside the
-   server: the keys of photo galleries, and later invite links, cannot be read back without it.
-   Never change `memtly_encryption_key`: every Memtly password depends on it.
+   server: neither invite links nor the keys of photo galleries can be read back without it, though
+   links already sent keep working. Never change `memtly_encryption_key`: every Memtly password
+   depends on it.
 
 3. Start it and create the tables:
 
@@ -67,7 +71,17 @@ next sign-in:
 docker compose exec app node dist/cli.js reset-passkeys --email name@example.com
 ```
 
-Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
+If an admin forgets their password, **Forgot your password?** on the sign-in page emails them a
+link. It does not replace the passkey, so an admin who has not set one up yet cannot use it. For
+them, or when the server cannot send email, set a new password on the server:
+
+```sh
+docker compose exec app node dist/cli.js reset-password --email name@example.com
+```
+
+Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`. Do this before
+sending invites: without it, all guests count as one visitor and share one limit of 60 pages a
+minute.
 
 ### Set up photo galleries
 
@@ -91,8 +105,56 @@ identifier and key of a gallery you made in Memtly yourself. Parties from before
 gallery from the same page. Memtly holds back guests' photos until you approve them under
 **Reviews**, unless you change that in its settings.
 
+Guests find the gallery on their party page from the moment the party starts, and still do after you
+end it.
+To tell them about the photos, write the **Photos** email on the party's **Email** page.
+
 Memtly has no official way for other programs to use it, so its version is pinned and does not
 update at night.
+
+### Set up email
+
+Invitations and reminders go out through a Gmail account. The file `secrets/smtp_password` has to
+exist, but may stay empty until you want email.
+
+1. Turn on 2-Step Verification for the Gmail account, then create an
+   [app password](https://myaccount.google.com/apppasswords) for it.
+2. Put the app password in `secrets/smtp_password`. Your normal Gmail password does not work.
+3. Set `SMTP_USER` in `.env` to the Gmail address, and `MAIL_FROM` to the name guests should see.
+4. Run `docker compose up -d`, then open **Email** in the admin pages and send yourself a test.
+   After changing only the password file later, run `docker compose restart app`.
+
+Each party has an **Email** page where you write to its guests, see a preview, and see what became
+of every email. Emails go out one at a time, two seconds apart, and stop at `EMAIL_DAILY_LIMIT` in 24
+hours; the rest follow when there is room again. If Gmail does not accept the password or its own
+limit is reached, everything waits and the admin home page says why. The app cannot see addresses
+that bounce: Gmail reports those to the account's inbox.
+
+Guests also get a confirmation by email after they reply. Its wording is on the same page, under
+**RSVP confirmation**.
+
+An email can also be planned: under its preview, choose a date and time in the party's time zone. It
+goes to everyone who is in the chosen group at that time, and the party has to be on by then. Until
+it goes out you can change or stop it on the **Email** page. If it could not be sent, for example
+because the server was off for more than a day, the admin who planned it gets an email.
+
+**Reminders and alerts**, on the same page, is what the app sends on its own. Everything starts
+turned off, for each party:
+
+- a reminder to guests who have not replied, some days before replies are due;
+- a reminder to guests who are coming, some days before the party;
+- an email to each admin who wants one when guests reply, or one summary a day at 8 AM.
+
+For guests who prefer a text message or an app such as Signal, the party's **Send links** page has
+a message with each guest's link to share or copy. You send it from your own phone, so this needs
+no setup, and the page keeps track of who you marked as sent.
+
+### Let guests vote on the date
+
+If a party's date is not settled, open its **Date poll** page, suggest 2 to 10 dates and start the
+vote. Guests vote through their own link. Until you pick a date they see "To be decided", and
+RSVPs, the calendar button and the photo gallery wait. The **Email** and **Send links** pages have
+a message that asks guests to vote. After you pick a date, tell your guests from the same pages.
 
 ### Connect the Cloudflare tunnel
 
@@ -156,8 +218,10 @@ What an update does:
    The database keeps the new changes, which the old release can work with.
 
 A release that failed is not tried again; the next one is. Everything is logged to
-`BACKUP_DIR/update.log`. There is no failure email yet, so look there after merging something.
-A failed run also exits with an error, which cron and other schedulers can report.
+`BACKUP_DIR/update.log`. Once email is set up, every admin gets an email when the nightly backup or
+update fails, with what went wrong. If the database is down as well, it goes to the sending Gmail
+account instead. `NOTIFY_ON_FAILURE=0` in `.env` turns this off. No email can report that the
+server itself was off.
 
 | To                                        | Do this                                              |
 | ----------------------------------------- | ---------------------------------------------------- |

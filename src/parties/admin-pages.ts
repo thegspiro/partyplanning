@@ -3,13 +3,40 @@ import type { Connection, Pool } from 'mysql2/promise';
 import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
+import { moveDateOptions } from '../dates/repository.ts';
 import { inTransaction } from '../db/transaction.ts';
 import { renderPartyPage } from '../guest/pages.ts';
 import { RequestError } from '../http/errors.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
-import { formatPartyTime, utcToLocal } from '../party-time.ts';
-import { MAX_PLUS_ONES, parsePartyForm, partyFormValues, type FormErrors } from './party-form.ts';
+import { momentText, utcToLocal, whenText } from '../party-time.ts';
+import type { FieldErrors } from '../http/forms.ts';
+import { foodView } from '../rsvp/courses.ts';
+import { listFields } from '../rsvp/repository.ts';
+import { offeredReplies } from '../rsvp/form.ts';
+import {
+  afterYesName,
+  EXTRA_DETAILS,
+  extraDetailValues,
+  listExtraDetails,
+  MAX_EXTRA_DETAIL_LENGTH,
+  parseExtraDetails,
+  saveExtraDetails,
+} from './extra-details.ts';
+import { ARCHIVED, requireOpenParty, requireParty } from './lookup.ts';
+import {
+  MAX_HEADCOUNT,
+  MAX_PLUS_ONES,
+  parsePartyForm,
+  partyFormValues,
+  type FormErrors,
+} from './party-form.ts';
 import { PARTY_STATUSES, partyCalendar, type Party } from './party.ts';
+import {
+  applyStartingPoint,
+  findStartingPoint,
+  STARTING_POINTS,
+  type StartingPoint,
+} from './starting-points.ts';
 import {
   addNote,
   createParty,
@@ -20,12 +47,15 @@ import {
   listParties,
   setPartyArchived,
   setPartyStatus,
+  touchParty,
   updateNote,
   updateParty,
 } from './repository.ts';
 
 const PARTIES = '/admin/parties';
-const ARCHIVED = 'This party is archived. Restore it before changing it.';
+
+const CHANGED =
+  'This party was changed after you opened this page. Your version is below and is not saved. Save again to replace the other change.';
 
 const statusForm = z.strictObject({ _csrf: z.unknown(), status: z.enum(PARTY_STATUSES) });
 const noteForm = z.strictObject({
@@ -40,6 +70,10 @@ const noteId = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
 interface PartyRoute {
   Params: { slug: string };
+}
+/** With ?reply=yes, what a guest who said yes gets. With ?opening=1, the invitation's opening. */
+interface PreviewRoute extends PartyRoute {
+  Querystring: { reply?: string; opening?: string };
 }
 interface NoteRoute {
   Params: { slug: string; noteId: string };
@@ -114,51 +148,58 @@ function registerRoutes(
     });
   }
 
-  async function requireParty(request: FastifyRequest<PartyRoute>): Promise<Party> {
-    const party = await findParty(pool, request.params.slug);
-    if (party === null) throw new RequestError(404, 'This party does not exist.');
-    return party;
-  }
-
-  async function requireOpenParty(request: FastifyRequest<PartyRoute>): Promise<Party> {
-    const party = await requireParty(request);
-    if (party.archivedAt !== null) throw new RequestError(409, ARCHIVED);
-    return party;
-  }
-
   app.get<{ Querystring: { archived?: string } }>('/', async (request, reply) => {
     const archived = request.query.archived === '1';
     const parties = await listParties(pool, { archived });
     return reply.adminView('admin/parties/list', {
       title: archived ? 'Archived parties' : 'Parties',
       archived,
-      parties: parties.map((party) => ({ ...party, when: whenText(party) })),
+      parties: parties.map((party) => ({ ...party, when: partyWhen(party) })),
     });
   });
 
-  app.get('/new', (_request, reply) =>
-    formPage(reply, {
+  app.get<{ Querystring: { from?: string } }>('/new', (request, reply) => {
+    const startingPoint = findStartingPoint(request.query.from);
+    return formPage(reply, {
       party: null,
+      startingPoint,
       values: {
         timezone: defaultTimezone,
         allowRsvpEdits: 'on',
+        offerMaybe: 'on',
         defaultPlusOnes: '0',
         plusOneNames: 'optional',
         guestListVisibility: 'hidden',
+        ...startingPoint?.form,
       },
-    }),
-  );
+    });
+  });
 
   app.post('/', async (request, reply) => {
-    const { fields } = submittedForm(request);
+    const { startFrom, ...fields } = submittedForm(request).fields;
+    const startingPoint = findStartingPoint(startFrom);
+    if (startFrom !== undefined && !startingPoint) {
+      throw new RequestError(400, 'Choose one of the starting points.');
+    }
     const parsed = parsePartyForm(fields);
     if (!parsed.ok) {
-      return formPage(reply.code(422), { party: null, values: fields, errors: parsed.errors });
+      return formPage(reply.code(422), {
+        party: null,
+        startingPoint,
+        values: fields,
+        errors: parsed.errors,
+      });
     }
-    const slug = await create(request, 'party.create', (connection) =>
-      createParty(connection, parsed.details, currentAdmin(request).id),
+    const slug = await create(
+      request,
+      'party.create',
+      (connection) =>
+        createParty(connection, parsed.details, currentAdmin(request).id, async (id) => {
+          if (startingPoint) await applyStartingPoint(connection, id, startingPoint);
+        }),
+      startingPoint ? { startFrom: startingPoint.key } : {},
     );
-    return reply.redirect(`${PARTIES}/${slug}`, 303);
+    return reply.redirect(`${PARTIES}/${slug}${startingPoint?.next ?? ''}`, 303);
   });
 
   async function partyPage(
@@ -170,14 +211,13 @@ function registerRoutes(
     return reply.adminView('admin/parties/show', {
       title: party.title,
       party,
-      when: whenText(party),
-      deadline:
-        party.rsvpDeadlineAt &&
-        whenText({ ...party, startsAt: party.rsvpDeadlineAt, endsAt: null }),
+      when: partyWhen(party),
+      deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
       notes: notes.map((entry) => ({
         ...entry,
         written: utcToLocal(entry.createdAt, party.timezone).slice(0, 10),
       })),
+      replies: offeredReplies(party).map(({ label }) => label),
       photos: await photos?.state(pool, party.id),
       noteError: note.error,
       noteBody: note.body,
@@ -185,16 +225,16 @@ function registerRoutes(
   }
 
   app.get<PartyRoute>('/:slug', async (request, reply) =>
-    partyPage(reply, await requireParty(request)),
+    partyPage(reply, await requireParty(pool, request.params.slug)),
   );
 
   app.get<PartyRoute>('/:slug/edit', async (request, reply) => {
-    const party = await requireOpenParty(request);
+    const party = await requireOpenParty(pool, request.params.slug);
     return formPage(reply, { party, values: partyFormValues(party) });
   });
 
   app.post<PartyRoute>('/:slug', async (request, reply) => {
-    const party = await requireOpenParty(request);
+    const party = await requireOpenParty(pool, request.params.slug);
     const { fields, updatedAt } = submittedForm(request);
     const parsed = parsePartyForm(fields);
     if (!parsed.ok) {
@@ -210,15 +250,18 @@ function registerRoutes(
       updatedAt?.getTime() === party.updatedAt.getTime() &&
       (await inTransaction(pool, async (connection) => {
         if (!(await updateParty(connection, party, parsed.details))) return false;
+        if (parsed.details.timezone !== party.timezone) {
+          await moveDateOptions(connection, party.id, party.timezone, parsed.details.timezone);
+        }
         await audit(connection, request, 'party.update', party);
         return true;
       }));
     if (!saved) {
       return formPage(reply.code(409), {
-        party: await requireOpenParty(request),
+        party: await requireOpenParty(pool, request.params.slug),
         values: fields,
         errors: {
-          form: 'This party was changed after you opened this page. Your version is below and is not saved. Save again to replace the other change.',
+          form: CHANGED,
         },
       });
     }
@@ -226,7 +269,7 @@ function registerRoutes(
   });
 
   app.post<PartyRoute>('/:slug/status', async (request, reply) => {
-    const party = await requireOpenParty(request);
+    const party = await requireOpenParty(pool, request.params.slug);
     const form = statusForm.safeParse(request.body);
     if (!form.success) throw new RequestError(400, 'Choose draft, active or ended.');
     const { status } = form.data;
@@ -249,7 +292,7 @@ function registerRoutes(
     ['restore', false, 'This party is not archived.'],
   ] as const) {
     app.post<PartyRoute>(`/:slug/${action}`, async (request, reply) => {
-      const party = await requireParty(request);
+      const party = await requireParty(pool, request.params.slug);
       await change(request, `party.${action}`, party, async (connection) => {
         if (!(await setPartyArchived(connection, party.id, archived))) {
           throw new RequestError(409, refusal);
@@ -260,7 +303,7 @@ function registerRoutes(
   }
 
   app.post<PartyRoute>('/:slug/duplicate', async (request, reply) => {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     const slug = await create(
       request,
       'party.duplicate',
@@ -270,23 +313,90 @@ function registerRoutes(
     return reply.redirect(`${PARTIES}/${slug}/edit`, 303);
   });
 
-  app.get<PartyRoute>('/:slug/preview', async (request, reply) => {
-    const party = await requireParty(request);
-    return reply
-      .type('text/html; charset=utf-8')
-      .send(renderPartyPage(party, { calendarUrl: `${PARTIES}/${party.slug}/calendar.ics` }));
+  async function extrasPage(
+    reply: FastifyReply,
+    party: Party,
+    updatedAt: Date,
+    page: { values: Record<string, unknown>; errors?: FieldErrors; suggested?: boolean },
+  ): Promise<FastifyReply> {
+    return reply.adminView('admin/parties/details', {
+      title: 'Extra details',
+      party,
+      updatedAt: updatedAt.toISOString(),
+      values: page.values,
+      errors: page.errors ?? {},
+      kinds: EXTRA_DETAILS.map((detail) => ({ ...detail, box: afterYesName(detail.kind) })),
+      suggested: page.suggested ? 'Kids, Gifts and Parking' : null,
+      maxLength: MAX_EXTRA_DETAIL_LENGTH,
+    });
+  }
+
+  app.get<PartyRoute & { Querystring: { suggest?: string } }>(
+    '/:slug/details',
+    async (request, reply) => {
+      const party = await requireParty(pool, request.params.slug);
+      const values = extraDetailValues(await listExtraDetails(pool, party.id));
+      return extrasPage(reply, party, party.updatedAt, {
+        values,
+        suggested: request.query.suggest === 'birthday',
+      });
+    },
+  );
+
+  app.post<PartyRoute>('/:slug/details', async (request, reply) => {
+    const party = await requireOpenParty(pool, request.params.slug);
+    const { fields, updatedAt } = submittedForm(request);
+    const parsed = parseExtraDetails(fields);
+    if (!parsed.ok) {
+      return extrasPage(reply.code(422), party, updatedAt ?? party.updatedAt, {
+        values: fields,
+        errors: parsed.errors,
+      });
+    }
+    const saved =
+      updatedAt?.getTime() === party.updatedAt.getTime() &&
+      (await inTransaction(pool, async (connection) => {
+        if (!(await touchParty(connection, party))) return false;
+        await saveExtraDetails(connection, party.id, parsed.details);
+        await audit(connection, request, 'party.update_details', party);
+        return true;
+      }));
+    if (!saved) {
+      const latest = await requireOpenParty(pool, request.params.slug);
+      return extrasPage(reply.code(409), latest, latest.updatedAt, {
+        values: fields,
+        errors: { form: CHANGED },
+      });
+    }
+    return reply.redirect(`${PARTIES}/${party.slug}`, 303);
   });
 
-  app.get<PartyRoute>('/:slug/calendar.ics', async (request, reply) => {
-    const party = await requireParty(request);
+  app.get<PreviewRoute>('/:slug/preview', async (request, reply) => {
+    const party = await requireParty(pool, request.params.slug);
+    const saidYes = request.query.reply === 'yes';
+    return reply.type('text/html; charset=utf-8').send(
+      renderPartyPage(party, {
+        calendarUrl: `${PARTIES}/${party.slug}/calendar.ics${saidYes ? '?reply=yes' : ''}`,
+        extraDetails: await listExtraDetails(pool, party.id),
+        saidYes,
+        food: foodView(party, await listFields(pool, party.id)),
+        themePath: `${PARTIES}/${party.slug}/theme`,
+        opening: request.query.opening === '1' ? { guestName: 'Alex & Sam', partyUrl: null } : null,
+      }),
+    );
+  });
+
+  app.get<PreviewRoute>('/:slug/calendar.ics', async (request, reply) => {
+    const party = await requireParty(pool, request.params.slug);
+    if (party.dateVoteOpen) throw new RequestError(404, 'This party has no date yet.');
     return reply
       .type('text/calendar; charset=utf-8')
       .header('content-disposition', `attachment; filename="${party.slug}.ics"`)
-      .send(partyCalendar(party));
+      .send(partyCalendar(party, request.query.reply === 'yes'));
   });
 
   app.post<PartyRoute>('/:slug/notes', async (request, reply) => {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     const form = noteForm.safeParse(request.body);
     if (!form.success) {
       const { body } = (request.body ?? {}) as { body?: unknown };
@@ -307,7 +417,7 @@ function registerRoutes(
     action: string,
     work: (connection: Connection, partyId: number, id: number) => Promise<boolean>,
   ): Promise<FastifyReply> {
-    const party = await requireParty(request);
+    const party = await requireParty(pool, request.params.slug);
     const id = noteId.safeParse(request.params.noteId);
     await change(
       request,
@@ -340,7 +450,12 @@ function registerRoutes(
 
 function formPage(
   reply: FastifyReply,
-  page: { party: Party | null; values: Record<string, unknown>; errors?: FormErrors },
+  page: {
+    party: Party | null;
+    startingPoint?: StartingPoint | undefined;
+    values: Record<string, unknown>;
+    errors?: FormErrors;
+  },
 ): FastifyReply {
   const { party, errors = {} } = page;
   // A repeated field arrives as an array, which no input can show.
@@ -355,6 +470,9 @@ function formPage(
     values,
     errors,
     timezones: [...zones].sort(),
+    startingPoints: STARTING_POINTS,
+    startingPoint: page.startingPoint,
+    maxHeadcount: MAX_HEADCOUNT,
     maxPlusOnes: MAX_PLUS_ONES,
   });
 }
@@ -370,7 +488,6 @@ function submittedForm(request: FastifyRequest): {
   return { fields, updatedAt: version && !Number.isNaN(version.getTime()) ? version : null };
 }
 
-function whenText({ startsAt, endsAt, timezone }: Party): string {
-  const { date, time } = formatPartyTime(startsAt, endsAt, timezone);
-  return `${date}, ${time}`;
+function partyWhen({ dateVoteOpen, startsAt, endsAt, timezone }: Party): string {
+  return dateVoteOpen ? 'To be decided, guests are voting' : whenText(startsAt, endsAt, timezone);
 }

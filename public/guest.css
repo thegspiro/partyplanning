@@ -7,6 +7,8 @@
   --border: light-dark(#e3d6cd, #463e44);
   --accent: light-dark(#7a2e52, #f0a3c4);
   --on-accent: light-dark(#ffffff, #2b0d1b);
+  --danger: light-dark(#a3231c, #ff9d94);
+  --success: light-dark(#1f6b3a, #8fd9a8);
 }
 
 * {
@@ -73,6 +75,9 @@ a {
 .button {
   display: inline-block;
   padding: 0.6rem 1.4rem;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
   background: var(--accent);
   border-radius: 2rem;
   color: var(--on-accent);
@@ -87,7 +92,129 @@ a {
   text-align: center;
 }
 
+.extra ul,
+.extra ol {
+  display: inline-block;
+  margin: 0;
+  text-align: left;
+}
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
+}
+
+.muted,
+.hint {
+  color: var(--muted);
+}
+
+.hint {
+  margin: 0.15rem 0 0.35rem;
+  font-size: 0.92rem;
+}
+
+.notice {
+  padding: 0.6rem 1rem;
+  background: var(--background);
+  border-left: 4px solid var(--success);
+}
+
+.notice-error {
+  border-left-color: var(--danger);
+}
+
+.field-error {
+  margin: 0.25rem 0 0;
+  color: var(--danger);
+}
+
+.rsvp-form,
+.details {
+  text-align: left;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field {
+  margin: 0 0 1.25rem;
+}
+
+.field > label,
+legend {
+  display: block;
+  padding: 0;
+  font-weight: 700;
+}
+
+.field > .check {
+  font-weight: 400;
+}
+
+.check {
+  display: block;
+  margin: 0.35rem 0;
+}
+
+input:not([type='checkbox'], [type='radio'], [type='hidden']),
+select,
+textarea {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-radius: 0.4rem;
+  color: inherit;
+  font: inherit;
+}
+
+[aria-invalid='true']:not(fieldset) {
+  border-color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 0 0 0.6rem;
+  white-space: pre-line;
+}
+
+h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1.0625rem;
+}
+
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.votes {
+  margin-bottom: 0.75rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.qr {
+  margin-top: 0.75rem;
+  background: #fff;
 }
