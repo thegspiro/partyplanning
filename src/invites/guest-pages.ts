@@ -3,7 +3,10 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 import type { Pool } from 'mysql2/promise';
 import { queueConfirmation } from '../email/confirmation.ts';
 import type { EmailOutbox } from '../email/outbox.ts';
-import { renderEndedPage, renderPartyPage } from '../guest/pages.ts';
+import { DATE_ANSWERS, voteField } from '../dates/poll.ts';
+import { findDateVotes, listDateOptions } from '../dates/repository.ts';
+import { submitVotes } from '../dates/service.ts';
+import { renderEndedPage, renderPartyPage, type DateVoteView } from '../guest/pages.ts';
 import { clientIpResolver } from '../http/client-ip.ts';
 import { RequestError } from '../http/errors.ts';
 import { rateLimit } from '../http/rate-limit.ts';
@@ -12,7 +15,7 @@ import { renderView } from '../http/views.ts';
 import { listExtraDetails } from '../parties/extra-details.ts';
 import { partyCalendar, type Party } from '../parties/party.ts';
 import { findPartyById } from '../parties/repository.ts';
-import { momentText } from '../party-time.ts';
+import { momentText, whenText } from '../party-time.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import { foodView } from '../rsvp/courses.ts';
 import { replyLabels, rsvpClosed, rsvpFormValues, type FormValues } from '../rsvp/form.ts';
@@ -152,7 +155,53 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   const endedPage = async (reply: FastifyReply, visit: Visit) =>
     html(reply, renderEndedPage(await photosPath(visit)));
 
-  async function partyPage(visit: Visit, justSaved: boolean): Promise<string> {
+  /** What this guest voted, or null when there is no vote going on. */
+  async function dateVote(
+    { invite, party }: Visit,
+    justSaved: boolean,
+  ): Promise<DateVoteView | null> {
+    if (!party.dateVoteOpen) return null;
+    const options = await listDateOptions(pool, party.id);
+    const saved = await findDateVotes(pool, invite.id);
+    const votes = options.flatMap(({ id, startsAt, endsAt }) => {
+      const answer = saved.get(id);
+      if (answer === undefined) return [];
+      return [{ when: whenText(startsAt, endsAt, party.timezone), answer: DATE_ANSWERS[answer] }];
+    });
+    const incomplete = votes.length < options.length;
+    return { votes, incomplete, justSaved: justSaved && !incomplete };
+  }
+
+  async function datesPage(
+    request: FastifyRequest<GuestRoute>,
+    reply: FastifyReply,
+    { invite, party, path }: Visit,
+    submitted?: { values: Record<string, unknown>; errors: Record<string, string> },
+  ): Promise<FastifyReply> {
+    const saved = await findDateVotes(pool, invite.id);
+    const options = await listDateOptions(pool, party.id);
+    return html(
+      reply,
+      renderView('guest/dates', {
+        title: party.title,
+        path,
+        name: inviteName(invite),
+        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        answers: DATE_ANSWERS,
+        dates: options.map((option) => ({
+          field: voteField(option),
+          when: whenText(option.startsAt, option.endsAt, party.timezone),
+          answer: submitted ? submitted.values[voteField(option)] : saved.get(option.id),
+        })),
+        errors: submitted?.errors ?? {},
+      }),
+    );
+  }
+
+  async function partyPage(
+    visit: Visit,
+    { rsvpSaved, votesSaved }: { rsvpSaved: boolean; votesSaved: boolean },
+  ): Promise<string> {
     const { invite, party, path } = visit;
     const rsvp = await findRsvp(pool, invite.id);
     const saidYes = rsvp?.response === 'yes';
@@ -169,10 +218,11 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         path,
         name: inviteName(invite),
         personalMessage: invite.personalMessage,
-        justSaved: justSaved && rsvp !== null,
+        justSaved: rsvpSaved && rsvp !== null,
         reply: rsvp && replyText(rsvp, replyLabels(party)),
         deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
         closed: rsvpClosed(party, rsvp !== null, new Date()) !== null,
+        dateVote: await dateVote(visit, votesSaved),
         photosPath: await photosPath(visit),
         guestList: guestList(party.guestListVisibility, invites, rsvps),
       },
@@ -240,14 +290,48 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       return reply.redirect(`${visit.path}/party`, 303);
     });
 
-    app.get<GuestRoute & { Querystring: { rsvp?: string } }>(
+    app.get<GuestRoute & { Querystring: { rsvp?: string; votes?: string } }>(
       '/i/:token/party',
       async (request, reply) => {
         const visit = await visitOf(request);
         if (hasEnded(visit)) return endedPage(reply, visit);
-        return html(reply, await partyPage(visit, request.query.rsvp === 'saved'));
+        const { rsvp, votes } = request.query;
+        const saved = { rsvpSaved: rsvp === 'saved', votesSaved: votes === 'saved' };
+        return html(reply, await partyPage(visit, saved));
       },
     );
+
+    app.get<GuestRoute>('/i/:token/dates', async (request, reply) => {
+      const visit = await visitOf(request);
+      if (hasEnded(visit)) return endedPage(reply, visit);
+      // An old link or a page left open leads to the date that was picked.
+      if (!visit.party.dateVoteOpen) return reply.redirect(`${visit.path}/party`, 303);
+      return datesPage(request, reply, visit);
+    });
+
+    app.post<GuestRoute>('/i/:token/dates', async (request, reply) => {
+      const visit = await visitOf(request);
+      if (hasEnded(visit)) return endedPage(reply, visit);
+      if (!submitLimit.use(String(visit.invite.id))) {
+        throw new RequestError(429, 'Too many tries. Wait a minute, then send it again.');
+      }
+      checkCsrf(request);
+      const values = request.body as Record<string, unknown>;
+      const result = await submitVotes(pool, visit.invite, values);
+      switch (result.outcome) {
+        case 'saved':
+          return reply.redirect(`${visit.path}/party?votes=saved`, 303);
+        case 'gone':
+          throw new NoInviteError();
+        case 'closed':
+          throw new RequestError(
+            409,
+            'Voting is over, so your votes were not saved. Open your invitation link again to see the date.',
+          );
+        case 'invalid':
+          return datesPage(request, reply.code(422), visit, { values, errors: result.errors });
+      }
+    });
 
     app.get<GuestRoute>('/i/:token/rsvp', async (request, reply) => {
       const visit = await visitOf(request);
@@ -288,6 +372,7 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     app.get<GuestRoute>('/i/:token/calendar.ics', async (request, reply) => {
       const visit = await visitOf(request);
       if (hasEnded(visit)) return endedPage(reply, visit);
+      if (visit.party.dateVoteOpen) throw new RequestError(404, 'The date is not set yet.');
       const rsvp = await findRsvp(pool, visit.invite.id);
       return reply
         .type('text/calendar; charset=utf-8')

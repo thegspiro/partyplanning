@@ -3,11 +3,12 @@ import type { Connection, Pool } from 'mysql2/promise';
 import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
+import { moveDateOptions } from '../dates/repository.ts';
 import { inTransaction } from '../db/transaction.ts';
 import { renderPartyPage } from '../guest/pages.ts';
 import { RequestError } from '../http/errors.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
-import { formatPartyTime, utcToLocal } from '../party-time.ts';
+import { momentText, utcToLocal, whenText } from '../party-time.ts';
 import type { FieldErrors } from '../http/forms.ts';
 import { foodView } from '../rsvp/courses.ts';
 import { listFields } from '../rsvp/repository.ts';
@@ -153,7 +154,7 @@ function registerRoutes(
     return reply.adminView('admin/parties/list', {
       title: archived ? 'Archived parties' : 'Parties',
       archived,
-      parties: parties.map((party) => ({ ...party, when: whenText(party) })),
+      parties: parties.map((party) => ({ ...party, when: partyWhen(party) })),
     });
   });
 
@@ -210,10 +211,8 @@ function registerRoutes(
     return reply.adminView('admin/parties/show', {
       title: party.title,
       party,
-      when: whenText(party),
-      deadline:
-        party.rsvpDeadlineAt &&
-        whenText({ ...party, startsAt: party.rsvpDeadlineAt, endsAt: null }),
+      when: partyWhen(party),
+      deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
       notes: notes.map((entry) => ({
         ...entry,
         written: utcToLocal(entry.createdAt, party.timezone).slice(0, 10),
@@ -251,6 +250,9 @@ function registerRoutes(
       updatedAt?.getTime() === party.updatedAt.getTime() &&
       (await inTransaction(pool, async (connection) => {
         if (!(await updateParty(connection, party, parsed.details))) return false;
+        if (parsed.details.timezone !== party.timezone) {
+          await moveDateOptions(connection, party.id, party.timezone, parsed.details.timezone);
+        }
         await audit(connection, request, 'party.update', party);
         return true;
       }));
@@ -384,6 +386,7 @@ function registerRoutes(
 
   app.get<PreviewRoute>('/:slug/calendar.ics', async (request, reply) => {
     const party = await requireParty(pool, request.params.slug);
+    if (party.dateVoteOpen) throw new RequestError(404, 'This party has no date yet.');
     return reply
       .type('text/calendar; charset=utf-8')
       .header('content-disposition', `attachment; filename="${party.slug}.ics"`)
@@ -483,7 +486,6 @@ function submittedForm(request: FastifyRequest): {
   return { fields, updatedAt: version && !Number.isNaN(version.getTime()) ? version : null };
 }
 
-function whenText({ startsAt, endsAt, timezone }: Party): string {
-  const { date, time } = formatPartyTime(startsAt, endsAt, timezone);
-  return `${date}, ${time}`;
+function partyWhen({ dateVoteOpen, startsAt, endsAt, timezone }: Party): string {
+  return dateVoteOpen ? 'To be decided, guests are voting' : whenText(startsAt, endsAt, timezone);
 }

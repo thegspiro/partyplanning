@@ -28,9 +28,20 @@ export interface GuestView {
   reply: string | null;
   deadline: string | null;
   closed: boolean;
+  /** Set while guests vote on the date. */
+  dateVote: DateVoteView | null;
   /** Null before the party starts and while there is no photo gallery. */
   photosPath: string | null;
   guestList: GuestList | null;
+}
+
+export interface DateVoteView {
+  /** This guest's votes so far, for dates still on the list. */
+  votes: { when: string; answer: string }[];
+  /** Whether a date is still without a vote from this guest. */
+  incomplete: boolean;
+  /** Set right after the guest voted. */
+  justSaved: boolean;
 }
 
 export interface PartyPageOptions {
@@ -53,7 +64,8 @@ export function renderPartyPage(
   const map = mapUrl({ address, mapUrlOverride });
   return renderView('guest/party', {
     title: party.title,
-    when: formatPartyTime(party.startsAt, party.endsAt, party.timezone),
+    // Null while guests vote on the date.
+    when: party.dateVoteOpen ? null : formatPartyTime(party.startsAt, party.endsAt, party.timezone),
     venueName: party.venueName,
     address,
     mapUrl: map,

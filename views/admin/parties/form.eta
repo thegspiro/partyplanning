@@ -72,7 +72,10 @@ const field = (name, hint) => {
   <input type="hidden" name="startFrom" value="<%= it.startingPoint.key %>">
 <% } %>
 <% input('title', 'Title', { required: true, attributes: 'maxlength="200"' }); %>
-<% input('startsAt', 'Starts', { type: 'datetime-local', required: true }); %>
+<% input('startsAt', 'Starts', { type: 'datetime-local', required: true, hint: party?.dateVoteOpen ? 'Guests are voting on the date, so they do not see this one.' : undefined }); %>
+<% if (!party) { %>
+<p class="hint">Not sure yet? Enter your best guess. After this you can let guests vote on the date.</p>
+<% } %>
 <% input('endsAt', 'Ends (optional)', { type: 'datetime-local' }); %>
 <% select('timezone', 'Time zone', it.timezones.map((zone) => [zone, zone.replaceAll('_', ' ')])); %>
 <% input('venueName', 'Venue (optional)', { attributes: 'maxlength="200"' }); %>

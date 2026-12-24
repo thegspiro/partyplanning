@@ -3,6 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
+import { votedInviteIds } from '../dates/repository.ts';
 import { inTransaction } from '../db/transaction.ts';
 import { guestValues } from '../email/guest-email.ts';
 import { alreadyEmailed } from '../email/messages.ts';
@@ -102,11 +103,12 @@ function registerRoutes(
     const emailed = await alreadyEmailed(pool, party.id, 'invite');
     const wasEmailed = ({ members }: Invite) =>
       members.some(({ contactId }) => emailed.has(contactId));
+    const voted = await votedInviteIds(pool, party.id);
     const lists = {
       new: invites.filter(
         (invite) => invite.linkSentAt === null && !wasEmailed(invite) && !replies.has(invite.id),
       ),
-      waiting: invites.filter(({ id }) => !replies.has(id)),
+      waiting: invites.filter(({ id }) => !(party.dateVoteOpen ? voted : replies).has(id)),
       all: invites,
     };
     const shown = only === '' ? lists[show] : invites.filter(({ id }) => id === only);
@@ -114,7 +116,11 @@ function registerRoutes(
       throw new RequestError(404, 'This invite does not exist, or its link does not work.');
     }
     const hasPhotos = (await photos?.isOpenToGuests(pool, party)) ?? false;
-    const kind: GuestTextKind = show === 'waiting' ? 'text_reminder' : 'text_invite';
+    const kind: GuestTextKind = party.dateVoteOpen
+      ? 'text_date_poll'
+      : show === 'waiting'
+        ? 'text_reminder'
+        : 'text_invite';
     const { bodyMd: saved } = await findTemplate(pool, party.id, kind);
 
     return reply.adminView('admin/invites/links', {
@@ -126,7 +132,7 @@ function registerRoutes(
       kind,
       lists: Object.entries(LISTS).map(([name, label]) => ({
         name,
-        label,
+        label: party.dateVoteOpen && name === 'waiting' ? 'No vote yet' : label,
         count: lists[name as keyof typeof LISTS].length,
       })),
       text: draft?.text ?? saved,

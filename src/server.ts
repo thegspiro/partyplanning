@@ -11,6 +11,7 @@ import { emailProblems } from './email/messages.ts';
 import { createOutbox } from './email/outbox.ts';
 import { emailSender } from './email/sender.ts';
 import { emailTracking } from './email/tracking.ts';
+import { datePages } from './dates/admin-pages.ts';
 import { createPool } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
 import { logSerializers } from './http/logging.ts';
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
         invitePages(pool, links),
         linkPages(pool, links, photos),
         fieldPages(pool),
+        datePages(pool),
         foodPages(pool),
         responsePages(pool),
         partyEmailPages(emailOptions),

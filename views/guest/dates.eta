@@ -1,0 +1,27 @@
+<% layout('/guest/layout', it) %>
+<h1><%= it.title %></h1>
+<p class="muted">Date vote for <%= it.name %></p>
+<p>Which dates work for you? You can change your votes until the date is set.</p>
+<form class="rsvp-form" method="post" action="<%= it.path %>/dates">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% if (Object.keys(it.errors).length > 0) { %>
+  <p class="notice notice-error" role="alert">Not sent yet. Please answer for every date.</p>
+<% } %>
+<% for (const { field, when, answer } of it.dates) { const error = it.errors[field]; %>
+  <fieldset class="field"<% if (error) { %> aria-describedby="<%= field %>-error"<% } %>>
+    <legend><%= when %></legend>
+    <div class="choices">
+<% for (const [value, label] of Object.entries(it.answers)) { %>
+      <label class="check"><input type="radio" name="<%= field %>" value="<%= value %>" required<%= answer === value ? ' checked' : '' %>> <%= label %></label>
+<% } %>
+    </div>
+<% if (error) { %>
+    <p class="field-error" id="<%= field %>-error"><%= error %></p>
+<% } %>
+  </fieldset>
+<% } %>
+  <div class="actions">
+    <button class="button" type="submit">Save my votes</button>
+    <a href="<%= it.path %>/party">Cancel</a>
+  </div>
+</form>
