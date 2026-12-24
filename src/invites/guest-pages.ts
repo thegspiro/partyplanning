@@ -215,18 +215,20 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   async function datesPage(
     request: FastifyRequest<GuestRoute>,
     reply: FastifyReply,
-    { invite, party, path }: Visit,
+    visit: Visit,
     submitted?: { values: Record<string, unknown>; errors: Record<string, string> },
   ): Promise<FastifyReply> {
+    const { invite, party, path } = visit;
     const saved = await findDateVotes(pool, invite.id);
     const options = await listDateOptions(pool, party.id);
     return html(
       reply,
       renderView('guest/dates', {
         title: party.title,
+        theme: themeView(party, themePath(visit)),
         path,
         name: inviteName(invite),
-        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        csrfToken: formToken(request, reply),
         answers: DATE_ANSWERS,
         dates: options.map((option) => ({
           field: voteField(option),
@@ -318,9 +320,10 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   async function addressPage(
     request: FastifyRequest<GuestRoute>,
     reply: FastifyReply,
-    { invite, party, path }: Visit,
+    visit: Visit,
     submitted?: { values: Record<string, unknown>; errors: FieldErrors },
   ): Promise<FastifyReply> {
+    const { invite, party, path } = visit;
     const { members } = invite;
     const saved = await membersWithAddress(invite);
     const without = members.filter((member) => !saved.includes(member));
@@ -331,9 +334,10 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       reply,
       renderView('guest/address', {
         title: party.title,
+        theme: themeView(party, themePath(visit)),
         path,
         name: inviteName(invite),
-        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        csrfToken: formToken(request, reply),
         members: members.map(({ contactId, name }) => ({ contactId, name })),
         savedNames: new Intl.ListFormat('en-US').format(saved.map(({ name }) => name)),
         ticked,

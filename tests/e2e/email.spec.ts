@@ -101,7 +101,7 @@ test('an admin previews an invitation, sends it, and copies a link to send elsew
   await page.getByLabel('Identifier').fill('a'.repeat(32));
   await page.getByLabel('Secret key').fill('gallery-key');
   await page.getByRole('button', { name: 'Use this gallery' }).click();
-  await page.getByRole('link', { name: 'Back to the party' }).click();
+  await page.getByLabel('Party').getByRole('link', { name: 'Overview' }).click();
   // Photos open when the party starts.
   await page.getByRole('link', { name: 'Edit' }).click();
   await page.getByLabel('Starts').fill('2025-09-21T18:30');

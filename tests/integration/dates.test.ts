@@ -266,6 +266,16 @@ describe('while guests vote', () => {
     expect((await app.inject(`${path}/party`)).body).toContain(`href="${path}/address"`);
   });
 
+  test('every page of a guest has the look of the invitation', async () => {
+    const { party, invites } = await poll();
+    await setAskMailingAddress(pool, party.id, true);
+    const path = pathOf(invites[0]);
+    for (const page of ['party', 'dates', 'address', 'rsvp']) {
+      const { body } = await app.inject(`${path}/${page}`);
+      expect(body).toContain(`href="${path}/theme/theme.css`);
+    }
+  });
+
   test('a guest votes, changes it, and the admin sees who can come when', async () => {
     const { party, dates, invites } = await poll();
     const [first, second] = dates.map((id) => `date_${id}`) as [string, string];

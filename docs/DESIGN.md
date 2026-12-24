@@ -1,7 +1,8 @@
 # Party Planning Platform — Design
 
 Status: **Approved design, revision 2** (owner's answers to the open questions
-applied). Phase 0 (§11) is built. All open questions are answered.
+applied). Phases 0 to 8 (§11) are built, except the parts marked there. All open
+questions are answered.
 Library and version choices are proposals; each is listed so it can be
 accepted or swapped.
 Section 13 records every decision.
@@ -205,8 +206,6 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 **Parties**
 
 - `parties` — `id, slug (unique, used in admin URLs, never changes), title, description_md, starts_at, ends_at NULL, timezone, venue_name, address, map_url_override, status ENUM('draft','active','ended'), rsvp_deadline_at NULL, rsvp_locked BOOL, allow_rsvp_edits BOOL, default_plus_ones TINYINT, plus_one_names ENUM('required','optional','count_only'), guest_list_visibility ENUM('hidden','count_only','opted_in_names','all_attending_names'), theme_template VARCHAR, theme_settings JSON, ics_uid CHAR(36) NULL (random, never changes), ics_sequence INT, memtly_gallery_id, memtly_gallery_key_enc, memtly_status ENUM('disabled','pending','ready','failed'), memtly_error, created_by, created_at, updated_at, archived_at`.
-  - Phase 3 creates every column except `theme_*` (Phase 5) and `memtly_*`
-    (Phase 7), which arrive with the features that use them.
   - "On/off" is `status`: `active` is on, `ended` is off and every guest URL
     for the party renders the "This event has ended" page, except the photos
     link (§6.8), which that page also offers once the photos are open. `draft` is not yet
@@ -220,6 +219,11 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
   - `serving_style ENUM('plated','buffet','potluck','mixed') NULL` and
     `show_potluck BOOL` are set on the Food page.
   - `ask_mailing_address BOOL` is set on the Addresses page.
+  - `date_vote_open BOOL`: guests are voting on the date, and `starts_at` and
+    `ends_at` are placeholders that no guest may see. Anything that depends on
+    the date has to check it (`hasStarted` in `src/parties/party.ts` does).
+- `party_date_options` — `id, party_id, starts_at, ends_at NULL, created_at`. The dates guests can vote on.
+- `party_date_votes` — `(invite_id, option_id) PK, answer ENUM('yes','if_needed','no'), updated_at`. One vote per invite.
 - `party_details` — `party_id, kind ENUM('dress_code','schedule','parking','hotels','kids','gift_registry','rain_plan','host_contact'), body_md TEXT, after_yes BOOL` (PK `party_id, kind`). Optional information on the party page; `after_yes` shows it only to guests who said yes.
 - `party_admin_notes` — `id, party_id, admin_id, body TEXT, created_at, updated_at`. Notes to keep for future parties ("ran out of ice", "start music earlier"). Listed on a cross-party "Notes" page as well as on each party.
 
@@ -271,7 +275,7 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 
 **Email**
 
-- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom','text_invite','text_reminder','confirmation','coming'), subject, body_md, updated_at`.
+- `email_templates` — `id, party_id NULL (NULL = default for every party; the built-in wording is in the code), kind ENUM('invite','update','reminder','thank_you','photos','custom','text_invite','text_reminder','confirmation','coming','date_poll','text_date_poll'), subject, body_md, updated_at`.
 - `email_messages` — `id, batch_id NULL, party_id NULL, invite_id NULL, contact_id NULL, admin_recipient_id NULL, kind, to_address, subject, body_enc, open_token_hash, status ENUM('queued','sending','sent','failed','cancelled'), last_error, smtp_message_id, queued_at, sent_at, expires_at, reminder_for DATE NULL`. `reminder_for` is set only on automatic reminders: the local day of the deadline or party they are about.
   - `body_enc` is the encrypted Markdown with its variables not filled in, so an
     invite link is never stored readable. For emails to admins, which can hold a
@@ -340,6 +344,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
 | `GET /i/:token/rsvp` | RSVP form built from `rsvp_fields`, pre-filled when editing. Shows deadline. Read-only after deadline or lock. |
 | `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email when email is set up. |
+| `GET/POST /i/:token/dates` | The vote on the date, only while it is open. Has the same limit as RSVPs. |
 | `GET/POST /i/:token/address` | Optional mailing address form, only while the party asks for it. On a shared invite the guest ticks whose address it is. Has the same limit as RSVPs. |
 | `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = twice `ics_sequence`, plus one for a guest who said yes, so updates and a newly shown address replace earlier copies. |
 | `GET /i/:token/qr.svg` | The guest's own QR code (useful for door check-in). |
@@ -365,6 +370,7 @@ The map link is built from the address as
 | Tags | list, create, rename, delete (removes associations only) |
 | Parties | list, create, edit details, `POST /admin/parties/:id/status` (draft / active / ended), start from a ready-made kind of party (`src/parties/starting-points.ts`), duplicate a past party (copies settings, fields, theme, not guests, notes, RSVP deadline or lock), archive and restore (not while active), `GET /admin/parties/:id/preview` (the guest info page, or the ended page). `:id` in party routes is the slug. |
 | Extra details | `GET/POST /admin/parties/:id/details` — dress code, parking and other optional information, each for everyone or only for guests who said yes |
+| Date poll | `GET/POST /admin/parties/:id/dates` — suggest dates, start and stop the vote, see who can come when, pick a date |
 | Theme | `GET/POST /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/preview?opening=1` (the reveal) |
 | RSVP form | `GET /admin/parties/:id/fields`, add / edit / reorder / hide fields |
 | Food | `GET/POST /admin/parties/:id/food` — serving style, potluck sign-up and whether guests see it; `.../food/courses` — add, edit, reorder, remove courses |
@@ -568,8 +574,11 @@ so it is safe when two copies of the app run during an update.
 - **Reply alerts** are read from `rsvp_history`, so none is lost when the app stops. "Each" waits ten
   minutes after an alert and then reports what came in together. "Daily" is at 8 AM in the party's
   time zone. Only guests' own replies count, and the emails leave out answers such as allergies.
-- **Scheduled emails** look up their audience when they go out. If the party is not on, or the time
-  passed more than 24 hours ago, nothing is sent and the admin who planned it is told.
+- **Scheduled emails** look up their audience when they go out. If the party is not on or has already
+  started, the email does not fit the date poll, or the time passed more than 24 hours ago, nothing
+  is sent and the admin who planned it is told. The photos email cannot be scheduled, because it can
+  only be sent once the party has started.
+- While guests vote on the date, no reminders go out.
 
 ### 6.7b Links that admins send themselves
 
@@ -627,7 +636,16 @@ this. The design contains that risk:
    and clicks are tracked. Exact URL format is confirmed against the pinned
    version by the contract tests.
 
-### 6.9 Follow-up
+### 6.9 Date poll
+
+- An admin suggests 2 to 10 dates and starts the vote. Guests answer Yes, If needed or No for each
+  one, once per invite, and can change it until a date is picked. Only admins see the votes.
+- Until then guests see "To be decided". RSVPs, the calendar file, reminders, photos and thank-you
+  notes wait, and only the emails that make sense without a date can be sent.
+- A vote is not an RSVP. Picking a date sets the party's date and opens RSVPs; the admin then tells
+  the guests.
+
+### 6.10 Follow-up
 
 - **Attendance:** mark attended per invite (with count), either after the
   party or live at the door by scanning the guest's QR on an admin phone
@@ -875,6 +893,14 @@ The app is deployable after Phase 1.
 | 6 | Email: SMTP, templates, queue, batches by audience, open pixel, daily cap, tracking page, failure notifications. | |
 | 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link, Memtly volume in nightly backups. | |
 | 8 | Follow-up: attendance and door check-in, thank-you emails, photo emails, cross-party notes page. | |
+
+Not built yet:
+
+- the dashboard's list of upcoming parties with response counts (it shows email and gallery problems);
+- the notes page across parties and the audit log page (both are recorded, and each party shows its
+  own notes);
+- door check-in by scanning a guest's QR code (attendance is entered by hand);
+- the `rotate-encryption-key` command.
 
 ---
 

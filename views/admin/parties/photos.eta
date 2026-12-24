@@ -10,7 +10,8 @@ const statuses = {
 };
 const retry = { disabled: 'Create gallery', pending: 'Try again now', failed: 'Try again' }[gallery.status];
 %>
-<p><a href="<%= path %>">Back to the party</a></p>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
 <p><strong><%= statuses[gallery.status] %></strong></p>
 <% if (gallery.error) { %>
 <p class="notice notice-error">The last attempt failed: <%= gallery.error %><% if (gallery.status === 'pending') { %> It will be tried again automatically.<% } %></p>

@@ -109,7 +109,7 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <% for (const [name, value] of Object.entries({ ...draft, send_key: preview.sendKey })) { if (name !== 'send_at') { %>
   <input type="hidden" name="<%= name %>" value="<%= value ?? '' %>">
 <% } } %>
-<%~ include('/admin/field', { name: 'send_at', label: 'When', type: 'datetime-local', value: draft.send_at, error: it.errors.send_at, required: true, hint: 'In the party’s time zone, ' + party.timezone + '. ' + (single ? '' : 'It goes to everyone who is in this group at that time. ') + (party.status === 'draft' ? 'Turn the party on before then, or nothing is sent.' : '') }) %>
+<%~ include('/admin/field', { name: 'send_at', label: 'When', type: 'datetime-local', value: draft.send_at, error: it.errors.send_at, required: true, hint: 'In the party’s time zone, ' + party.timezone.replaceAll('_', ' ') + '. ' + (single ? '' : 'It goes to everyone who is in this group at that time. ') + (party.status === 'draft' ? 'Turn the party on before then, or nothing is sent.' : '') }) %>
   <div class="actions"><button class="button-secondary" type="submit"><%= draft.scheduled ? 'Save changes' : 'Send at this time' %></button></div>
 </form>
 <% } %>

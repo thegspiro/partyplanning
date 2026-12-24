@@ -64,10 +64,12 @@ async function sendOne(
   // Stopped or moved to a later time in the meantime.
   if (!email || !party || email.sendAt > now) return null;
 
-  const problem =
-    now.getTime() - email.sendAt.getTime() > MAX_DELAY_MS
-      ? 'The app was not running, or could not send email, at that time.'
-      : whyNotSendable(email.kind, party);
+  const isLate = now.getTime() - email.sendAt.getTime() > MAX_DELAY_MS;
+  // Its date may have moved, or been picked, since the email was planned.
+  const hasBegun = !party.dateVoteOpen && party.startsAt <= now;
+  const problem = isLate
+    ? 'The app was not running, or could not send email, at that time.'
+    : (whyNotSendable(email.kind, party) ?? (hasBegun ? 'The party had already started.' : null));
   if (problem !== null) {
     await finishScheduled(connection, id, { status: 'failed', problem });
     await tellAdmin(connection, outbox, baseUrl, party, email, problem);

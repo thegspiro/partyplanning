@@ -20,7 +20,12 @@ import { listScheduled } from '../../src/email/scheduled.ts';
 import { sendScheduled } from '../../src/email/scheduled-sending.ts';
 import { emailSender } from '../../src/email/sender.ts';
 import { inviteGuestPages } from '../../src/invites/guest-pages.ts';
-import { insertInvite, listInvites, markLinkSent } from '../../src/invites/repository.ts';
+import {
+  insertInvite,
+  listInvites,
+  markLinkSent,
+  mergeInvites,
+} from '../../src/invites/repository.ts';
 import { inviteLinks } from '../../src/invites/token.ts';
 import { createJobRunner } from '../../src/jobs/runner.ts';
 import type { Party, PartyDetails, PartyStatus } from '../../src/parties/party.ts';
@@ -588,6 +593,31 @@ describe('scheduled emails', () => {
     await send('2099-08-01T13:00:00Z');
     const kinds = (await listEmails(pool, { partyId: party.id })).map(({ kind }) => kind);
     expect(kinds).toEqual(['date_poll']);
+  });
+
+  test('are dropped when the party has started, because its date moved', async () => {
+    const party = await newParty();
+    await invite(party, 'Ana');
+    await schedule(party);
+    await pool.execute("UPDATE parties SET starts_at = '2099-05-31' WHERE id = ?", [party.id]);
+    await send(TIME);
+    expect((await listScheduled(pool, party.id))[0]).toMatchObject({
+      status: 'failed',
+      problem: 'The party had already started.',
+    });
+  });
+
+  test('to one invite follow it when it is combined with another', async () => {
+    const party = await newParty();
+    const ana = await invite(party, 'Ana');
+    const ben = await invite(party, 'Ben');
+    await schedule(party, { kind: 'custom', who: 'one', invite: String(ben.id) });
+    await inTransaction(pool, (connection) =>
+      mergeInvites(connection, { id: ana.id, householdName: null }, [ben.id]),
+    );
+    expect((await waiting(party))?.audience).toEqual({ who: 'one', inviteId: ana.id });
+    await send(TIME);
+    expect(await listEmails(pool, { partyId: party.id })).toHaveLength(2);
   });
 
   test('can be changed, sent now instead, or stopped', async () => {

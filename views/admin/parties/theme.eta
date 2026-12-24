@@ -16,7 +16,7 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
 <% if (party.theme.template) { %>
   <a class="button button-secondary" href="/admin/parties/<%= party.slug %>/preview?opening=1">Preview the invitation</a>
 <% } %>
-  <a class="button button-secondary" href="/admin/parties/<%= party.slug %>/preview">Preview the party page</a>
+  <a class="button button-secondary" href="/admin/parties/<%= party.slug %>/preview">Preview guest page</a>
 </div>
 <form class="theme-form" method="post" action="<%= path %>" enctype="multipart/form-data">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">

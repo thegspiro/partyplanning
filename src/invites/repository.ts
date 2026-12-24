@@ -238,7 +238,7 @@ export async function replaceToken(
   );
 }
 
-/** Moves every member, email, date vote and tracking event of some invites into another, then removes them. */
+/** Moves everything of some invites into another, then removes them. */
 export async function mergeInvites(
   connection: Connection,
   target: { id: number; householdName: string | null },
@@ -260,6 +260,11 @@ export async function mergeInvites(
     // Where both voted on a date, the vote of the invite that stays counts.
     await connection.execute(
       'UPDATE IGNORE party_date_votes SET invite_id = ? WHERE invite_id = ?',
+      [target.id, id],
+    );
+    await connection.execute(
+      `UPDATE scheduled_emails SET audience = JSON_SET(audience, '$.inviteId', ?)
+        WHERE status = 'waiting' AND JSON_EXTRACT(audience, '$.inviteId') = ?`,
       [target.id, id],
     );
     await connection.execute('DELETE FROM invites WHERE id = ?', [id]);
