@@ -1,0 +1,140 @@
+/* The instant photo. theme.css of the party, which src/themes/stylesheet.ts writes, sets the
+   colors and the picture. */
+:root {
+  --w: min(78vw, 330px, calc((100vh - 9rem) / 1.2));
+  --h: calc(var(--w) * 1.2);
+  --confetti-at: 1600ms;
+  --grow-w: var(--w);
+  --grow-h: var(--h);
+  --grow-at: 2300ms;
+}
+
+.photo {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  padding: calc(var(--w) * 0.06) calc(var(--w) * 0.06) 0;
+  background: var(--frame);
+  border-radius: 3px;
+  box-shadow:
+    0 30px 50px -20px rgb(0 0 0 / 0.7),
+    0 2px 4px rgb(0 0 0 / 0.3);
+  transform: rotate(-3deg);
+  /* Held by the edge below the picture. */
+  transform-origin: 50% 105%;
+}
+.photo-shot {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: #1c1917;
+}
+.photo-image {
+  position: absolute;
+  inset: 0;
+  background: var(--photo) center / cover;
+  filter: brightness(0.07) sepia(1) hue-rotate(160deg) contrast(0.5) blur(3px);
+  opacity: 0.9;
+  transition:
+    filter 900ms ease-out 150ms,
+    opacity 900ms ease-out 150ms;
+}
+/* A faint sheen while the photo is blank. */
+.photo-shot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.1) 45%, transparent 60%);
+  animation: sheen 3s ease-in-out infinite;
+}
+@keyframes sheen {
+  from {
+    transform: translateX(-60%);
+  }
+  to {
+    transform: translateX(60%);
+  }
+}
+.photo-caption {
+  display: grid;
+  height: calc(var(--w) * 0.26);
+  margin: 0;
+  color: var(--on-frame);
+  clip-path: inset(0 100% 0 0);
+  font: 400 calc(var(--w) * 0.09) / 1.2 var(--font-accent);
+  place-items: center;
+  text-align: center;
+}
+
+/* ---------------- Each tap: photo.js counts them ----------------
+   The photo waves (900 ms) and develops one step further. */
+.photo[data-taps] {
+  animation: wave 900ms ease-in-out forwards;
+}
+@keyframes wave {
+  0%,
+  100% {
+    transform: perspective(900px) rotate(-3deg);
+  }
+  18% {
+    transform: perspective(900px) rotate(12deg) rotateY(-16deg);
+  }
+  40% {
+    transform: perspective(900px) rotate(-15deg) rotateY(16deg);
+  }
+  62% {
+    transform: perspective(900px) rotate(8deg) rotateY(-10deg);
+  }
+  82% {
+    transform: perspective(900px) rotate(-7deg) rotateY(5deg);
+  }
+}
+[data-taps='1'] .photo-image {
+  filter: brightness(0.3) sepia(0.9) hue-rotate(120deg) contrast(0.55) blur(2.5px);
+}
+[data-taps='2'] .photo-image {
+  filter: brightness(0.55) sepia(0.65) hue-rotate(60deg) contrast(0.7) blur(1.8px);
+}
+[data-taps='3'] .photo-image {
+  filter: brightness(0.8) sepia(0.35) hue-rotate(20deg) contrast(0.85) blur(0.8px);
+}
+
+/* ---------------- Timeline (ms after the last tap) ----------------
+   0     waves, develops (1200)     1000 caption is written
+   1600  straightens, confetti      2300 photo grows into the page (600)     2900 done   */
+.is-open .photo {
+  animation:
+    wave 900ms ease-in-out forwards,
+    straighten 600ms ease 1600ms forwards;
+}
+@keyframes straighten {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(0);
+  }
+}
+.is-open .photo-image {
+  filter: brightness(1) sepia(0) hue-rotate(0deg) contrast(1) blur(0);
+  opacity: 1;
+  transition-duration: 1200ms;
+}
+.photo[data-taps] .photo-shot::after,
+.is-open .photo-shot::after {
+  animation: sheen-off 600ms ease forwards;
+}
+@keyframes sheen-off {
+  to {
+    opacity: 0;
+  }
+}
+.is-open .photo-caption {
+  animation: write 900ms steps(14) 1000ms forwards;
+}
+@keyframes write {
+  to {
+    clip-path: inset(0);
+  }
+}

@@ -1,5 +1,5 @@
 /* The party and RSVP pages of a party with a theme. Colors and fonts come from its theme.css,
-   which src/themes/theme.ts writes. */
+   which src/themes/stylesheet.ts writes. */
 .card {
   background:
     linear-gradient(

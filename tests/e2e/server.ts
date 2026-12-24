@@ -36,7 +36,7 @@ import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createJobRunner } from '../../src/jobs/runner.ts';
 import { startMailCatcher } from '../support/mail-catcher.ts';
 import { createTestDatabase } from '../integration/database.ts';
-import { ADMIN, DESIGNER, INVITER, SENDER, THANKER, RESET_EMAIL_FILE } from './admin.ts';
+import { ADMIN, DECORATOR, DESIGNER, INVITER, SENDER, THANKER, RESET_EMAIL_FILE } from './admin.ts';
 
 // Serves the real app on a new database, which is dropped when Playwright stops it.
 const uploadDir = mkdtempSync(join(tmpdir(), 'party-uploads-'));
@@ -44,7 +44,7 @@ const port = Number(process.argv[2]);
 const database = await createTestDatabase();
 const connection = await mysql.createConnection(connectionOptions(database.config));
 await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
-for (const { email, name, password } of [ADMIN, INVITER, SENDER, THANKER, DESIGNER]) {
+for (const { email, name, password } of [ADMIN, INVITER, SENDER, THANKER, DESIGNER, DECORATOR]) {
   await createAdmin(connection, {
     email,
     displayName: name,

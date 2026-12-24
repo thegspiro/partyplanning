@@ -1,7 +1,8 @@
 import type { FastifyReply } from 'fastify';
 import { RequestError } from '../http/errors.ts';
 import type { ThemeImages } from './images.ts';
-import { themeCss, usesImage, type Theme } from './theme.ts';
+import { themeCss } from './stylesheet.ts';
+import { usesImage, type Theme } from './theme.ts';
 
 export const THEME_STYLESHEET = 'theme.css';
 

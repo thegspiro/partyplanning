@@ -1,0 +1,199 @@
+/* The theater curtain. theme.css of the party, which src/themes/stylesheet.ts writes, sets the
+   colors. The party page itself is on the stage, so nothing has to grow into it. */
+:root {
+  --confetti-2: var(--lights);
+  --confetti-3: #2f6fd6;
+  --confetti-at: 1300ms;
+}
+
+.js .stage {
+  z-index: 3;
+  background: none;
+}
+/* The dimmed hall, until the lights come up. */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 40% at 50% 45%, transparent 0, rgb(0 0 0 / 0.55) 100%);
+}
+.js #invitation {
+  z-index: 1;
+  visibility: visible;
+}
+
+.curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52%;
+  background:
+    linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.25),
+      transparent 18%,
+      transparent 80%,
+      rgb(0 0 0 / 0.35)
+    ),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--curtain) 70%, #000) 0,
+      var(--curtain) 10px,
+      color-mix(in srgb, var(--curtain) 80%, #fff) 17px,
+      var(--curtain) 24px,
+      color-mix(in srgb, var(--curtain) 70%, #000) 34px
+    );
+}
+.curtain-left {
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 100% 100%, 0 100%);
+}
+.curtain-right {
+  right: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 60%);
+}
+.curtain-valance {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 64px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--curtain) 55%, #000),
+    color-mix(in srgb, var(--curtain) 80%, #000)
+  );
+  mask: radial-gradient(22px at 50% 100%, #0000 98%, #000) 0 0 / 44px 100%;
+}
+
+.curtain-sign {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: min(80vw, 330px);
+  padding: 14px 16px;
+  background: #1b1416;
+  border: 3px solid var(--lights);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 6px #1b1416,
+    0 0 40px color-mix(in srgb, var(--lights) 40%, transparent);
+  text-align: center;
+  transform: translate(-50%, -55%);
+}
+.curtain-words {
+  margin: 12px 0 4px;
+  color: #fff6dc;
+  font: 700 2.1rem/1.05 var(--font-heading);
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+.curtain-names {
+  margin: 0 0 12px;
+  color: var(--on-sign);
+  font: 400 1.6rem/1.35 var(--font-accent);
+}
+.curtain-bulbs {
+  display: flex;
+  justify-content: space-between;
+}
+.curtain-bulbs i {
+  width: 10px;
+  height: 10px;
+  background: var(--lights);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--lights);
+  animation: twinkle 1.6s ease-in-out infinite alternate;
+}
+.curtain-bulbs i:nth-child(even) {
+  animation-delay: 0.8s;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The button covers the whole screen, so Skip has to be above it and its ring inside it. */
+.skip {
+  z-index: 11;
+}
+.stage .open:focus-visible {
+  outline-color: #fff6dc;
+  outline-offset: -8px;
+}
+.opening-hint {
+  z-index: 4;
+}
+.opening-hint span {
+  padding: 0.5rem 1rem;
+  background: #1b1416;
+  border-radius: 2rem;
+  color: #fff6dc;
+}
+
+/* ---------------- Timeline (ms after tap) ----------------
+   0     sign lifts away          250  curtains gather to the sides (1300)
+   1300  lights up, confetti      2400 done            */
+.is-open .curtain-sign {
+  animation: sign-up 700ms cubic-bezier(0.5, 0, 0.7, 0.3) forwards;
+}
+@keyframes sign-up {
+  to {
+    transform: translate(-50%, -160%);
+    opacity: 0;
+  }
+}
+.is-open .curtain-valance {
+  animation: valance-up 900ms ease-in-out 1100ms forwards;
+}
+@keyframes valance-up {
+  to {
+    transform: translateY(-100%);
+  }
+}
+.is-open .curtain-left {
+  animation:
+    gather-left 1300ms cubic-bezier(0.6, 0, 0.25, 1) 250ms forwards,
+    fade 500ms ease 1850ms forwards;
+}
+.is-open .curtain-right {
+  animation:
+    gather-right 1300ms cubic-bezier(0.6, 0, 0.25, 1) 250ms forwards,
+    fade 500ms ease 1850ms forwards;
+}
+@keyframes gather-left {
+  to {
+    clip-path: polygon(0 0, 26% 0, 9% 58%, 14% 100%, 0 100%);
+    transform: translateX(-6%);
+  }
+}
+@keyframes gather-right {
+  to {
+    clip-path: polygon(74% 0, 100% 0, 100% 100%, 86% 100%, 91% 58%);
+    transform: translateX(6%);
+  }
+}
+.is-open .stage::before {
+  animation: fade 900ms ease 1300ms forwards;
+}
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+/* Nothing moves in the page. The end of this tells opening.js that the curtain is open. */
+.is-open #invitation {
+  animation: on-stage 2400ms linear forwards;
+}
+@keyframes on-stage {
+  to {
+    visibility: visible;
+  }
+}

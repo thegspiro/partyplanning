@@ -27,6 +27,12 @@ export const THANKER = {
   password: 'a fourth horse battery',
 };
 
+export const DECORATOR = {
+  email: 'decorator@example.com',
+  name: 'Decorator',
+  password: 'yet one more horse battery',
+};
+
 export const DESIGNER = {
   email: 'designer@example.com',
   name: 'Designer',

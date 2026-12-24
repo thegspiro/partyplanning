@@ -25,7 +25,7 @@ import {
   updateTheme,
 } from '../../src/parties/repository.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
-import { themeElements } from '../../src/themes/templates.ts';
+import { ALL_ELEMENTS } from '../../src/themes/templates.ts';
 import { themePages } from '../../src/themes/theme-pages.ts';
 import { Browser } from '../support/browser.ts';
 import { CSRF, fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
@@ -126,7 +126,7 @@ async function design(
 ) {
   const body = new FormData();
   const { updatedAt } = await reload(target.slug);
-  const own = themeElements('envelope').flatMap((element) =>
+  const own = ALL_ELEMENTS.flatMap((element) =>
     element.kind === 'image' ? [] : [[element.key, element.fallback]],
   );
   const values = {
@@ -137,7 +137,8 @@ async function design(
     ...fields,
   };
   for (const [name, value] of Object.entries(values)) body.set(name, value);
-  for (const key of ['linerImage', 'cardImage']) {
+  for (const { key, kind } of ALL_ELEMENTS) {
+    if (kind !== 'image') continue;
     const file = files[key];
     body.set(key, new Blob(file ? [new Uint8Array(file)] : []), file ? '../../evil.svg' : '');
   }
@@ -189,7 +190,7 @@ describe('the opening', () => {
     expect((await browser.get(path)).headers.location).toBe(`${path}/invite`);
     const page = await browser.get(`${path}/invite`);
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain('<span class="env-to">Ana &lt;3</span>');
+    expect(page.body).toContain('<span class="env-to opening-names">Ana &lt;3</span>');
     expect(page.body).toContain('Our garden');
     expect(page.body).toContain(`data-party-url="${path}/party"`);
     // The security policy blocks both.
@@ -260,6 +261,44 @@ describe('the opening', () => {
     expect((await reload(target.slug)).theme).toEqual({ template: null, settings: {} });
     const path = await invited(target);
     expect((await app.inject(path)).headers.location).toBe(`${path}/party`);
+  });
+});
+
+describe('every design', () => {
+  test.each([
+    ['scratch', 'Admit Ana &lt;3', '/assets/themes/scratch/scratch.js'],
+    ['gift', 'For Ana &lt;3', 'gift-lid'],
+    ['curtain', 'Starring Ana &lt;3', 'curtain-valance'],
+    ['photo', 'You’re invited!', 'photo-shot'],
+  ])('%s opens for a guest', async (template, words, piece) => {
+    const target = await party();
+    expect((await design(target, { template })).statusCode).toBe(303);
+    const path = await invited(target);
+    expect((await app.inject(path)).headers.location).toBe(`${path}/invite`);
+    const page = await app.inject(`${path}/invite`);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain(`/assets/themes/${template}/theme.css`);
+    expect(page.body).toContain(words);
+    expect(page.body).toContain(piece);
+    expect(page.body).toContain('Our garden');
+    expect(page.body).not.toMatch(/<script>| style=/);
+  });
+
+  test('keeps its settings and picture while another one is picked', async () => {
+    const target = await party();
+    const own = { scratchFoil: '#aa7744', scratchShare: '40' };
+    await design(target, { template: 'scratch', ...own }, { scratchImage: await picture(40, 30) });
+    const { scratchImage = '' } = (await reload(target.slug)).theme.settings;
+    const path = await invited(target);
+    const page = (await app.inject(`${path}/invite`)).body;
+    expect(page).toContain(`src="${path}/theme/${scratchImage}"`);
+    expect(page).toContain('data-share="40"');
+    expect((await app.inject(`${path}/theme/${scratchImage}`)).statusCode).toBe(200);
+    await design(target, { template: 'photo', ...own });
+    expect((await reload(target.slug)).theme).toEqual({
+      template: 'photo',
+      settings: { ...own, scratchImage },
+    });
   });
 });
 

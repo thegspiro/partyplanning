@@ -67,7 +67,9 @@ export interface ViewedReport {
 export interface ThemeView {
   key: ThemeKey;
   stylesheet: string;
-  /** Every setting of the template. */
+  /** The address its pictures are under. */
+  picturePath: string;
+  /** Every setting, by the keys in templates.ts. */
   values: Record<string, string>;
 }
 
@@ -77,6 +79,7 @@ export function themeView({ theme }: Party, themePath: string): ThemeView | null
   return {
     key: theme.template,
     stylesheet: `${themePath}/${THEME_STYLESHEET}`,
+    picturePath: themePath,
     values: themeValues(theme),
   };
 }

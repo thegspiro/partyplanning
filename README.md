@@ -4,8 +4,8 @@ Self-hosted party invitations and RSVPs. The full design is in [docs/DESIGN.md](
 
 **Status: in progress.** Admins can sign in, manage contacts and parties, and invite guests with
 personal links by email, by a text or chat message they send themselves, or as QR codes. Guests open an
-animated envelope, see the party page and reply; each party's **Invitation design** page sets its
-colors, pictures and wording.
+animated envelope, gift box or other design, see the party page and reply; each party's **Invitation
+design** page sets its colors, pictures and wording.
 
 ## Deploy with Docker Compose
 

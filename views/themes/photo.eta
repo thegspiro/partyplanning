@@ -1,0 +1,11 @@
+<% const { values } = it.theme; %>
+<div class="photo">
+  <div class="photo-shot" aria-hidden="true"><div class="photo-image"></div></div>
+  <p class="photo-caption" aria-hidden="true"><span class="opening-names"><%= values.photoCaption %></span></p>
+<% if (values.flourish === 'confetti') { %>
+  <div class="confetti" aria-hidden="true"><%~ '<i></i>'.repeat(12) %></div>
+<% } %>
+  <button class="open" type="button" aria-label="Open your invitation"></button>
+</div>
+<p class="opening-hint" aria-live="polite">Tap the photo to wave it</p>
+<script src="/assets/themes/photo/photo.js" defer></script>

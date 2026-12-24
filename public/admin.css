@@ -385,7 +385,18 @@ td {
   }
 }
 
-.theme-form:has([name='template'][value='none']:checked) .theme-elements {
+/* Only the settings of the picked design show. One with a mistake shows too, or nobody finds it. */
+.theme-form:has([name='template'][value='none']:checked) .theme-elements:not(:has(.field-error)),
+.theme-form:has([name='template'][value='envelope']:checked)
+  .theme-own:not([data-template='envelope'], :has(.field-error)),
+.theme-form:has([name='template'][value='scratch']:checked)
+  .theme-own:not([data-template='scratch'], :has(.field-error)),
+.theme-form:has([name='template'][value='gift']:checked)
+  .theme-own:not([data-template='gift'], :has(.field-error)),
+.theme-form:has([name='template'][value='curtain']:checked)
+  .theme-own:not([data-template='curtain'], :has(.field-error)),
+.theme-form:has([name='template'][value='photo']:checked)
+  .theme-own:not([data-template='photo'], :has(.field-error)) {
   display: none;
 }
 
