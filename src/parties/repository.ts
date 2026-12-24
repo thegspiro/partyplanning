@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
-import { slugify, type Party, type PartyDetails, type PartyStatus } from './party.ts';
+import { copyExtraDetails } from './extra-details.ts';
+import {
+  slugify,
+  type FoodSettings,
+  type Party,
+  type PartyDetails,
+  type PartyStatus,
+} from './party.ts';
 
 type Database = Pool | Connection;
 
@@ -26,9 +33,15 @@ const DETAIL_COLUMNS = {
   venueName: 'venue_name',
   address: 'address',
   mapUrlOverride: 'map_url_override',
+  addressAfterYes: 'address_after_yes',
   rsvpDeadlineAt: 'rsvp_deadline_at',
   rsvpLocked: 'rsvp_locked',
   allowRsvpEdits: 'allow_rsvp_edits',
+  offerMaybe: 'offer_maybe',
+  yesLabel: 'yes_label',
+  maybeLabel: 'maybe_label',
+  noLabel: 'no_label',
+  maxHeadcount: 'max_headcount',
   defaultPlusOnes: 'default_plus_ones',
   plusOneNames: 'plus_one_names',
   guestListVisibility: 'guest_list_visibility',
@@ -45,12 +58,13 @@ const CALENDAR_FIELDS = [
   'timezone',
   'venueName',
   'address',
+  'addressAfterYes',
 ] as const satisfies (keyof PartyDetails)[];
 
 const SELECT_PARTY = `
   SELECT id, slug, status, COALESCE(ics_uid, CONCAT(slug, '@partyplanning')) AS icsUid,
          ics_sequence AS icsSequence, updated_at AS updatedAt,
-         archived_at AS archivedAt,
+         archived_at AS archivedAt, serving_style AS servingStyle, show_potluck AS showPotluck,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
     FROM parties`;
 
@@ -62,6 +76,9 @@ function toParty(row: RowDataPacket): Party {
     ...(row as unknown as Party),
     rsvpLocked: Boolean(row['rsvpLocked']),
     allowRsvpEdits: Boolean(row['allowRsvpEdits']),
+    addressAfterYes: Boolean(row['addressAfterYes']),
+    offerMaybe: Boolean(row['offerMaybe']),
+    showPotluck: Boolean(row['showPotluck']),
   };
 }
 
@@ -92,14 +109,19 @@ export async function findPartyById(database: Database, id: number): Promise<Par
   return rows[0] ? toParty(rows[0]) : null;
 }
 
-/** Saves a draft with the usual RSVP questions and returns its slug. */
+/**
+ * Saves a draft with the usual RSVP questions and returns its slug. `finish` can add to it
+ * before it is returned.
+ */
 export async function createParty(
   database: Database,
   details: PartyDetails,
   adminId: number,
+  finish?: (partyId: number) => Promise<void>,
 ): Promise<string> {
   const { id, slug } = await insertParty(database, details, adminId);
   await addBuiltinFields(database, id);
+  await finish?.(id);
   return slug;
 }
 
@@ -146,6 +168,31 @@ export async function updateParty(
   return result.affectedRows === 1;
 }
 
+/**
+ * Marks a party as changed, for settings kept in other tables. Returns false, changing nothing,
+ * if the party was changed since `party` was read. Also makes other changes wait.
+ */
+export async function touchParty(connection: Connection, party: Party): Promise<boolean> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    `UPDATE parties SET updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
+    [party.id, party.updatedAt],
+  );
+  return result.affectedRows === 1;
+}
+
+export async function saveFoodSettings(
+  database: Database,
+  partyId: number,
+  { servingStyle, showPotluck }: FoodSettings,
+): Promise<void> {
+  await database.execute('UPDATE parties SET serving_style = ?, show_potluck = ? WHERE id = ?', [
+    servingStyle,
+    showPotluck,
+    partyId,
+  ]);
+}
+
 /** Returns false for an archived party. */
 export async function setPartyStatus(
   database: Database,
@@ -184,8 +231,8 @@ function copyTitle(title: string): string {
 }
 
 /**
- * Copies a party's settings and RSVP questions into a new draft and returns its slug. RSVPs
- * start open.
+ * Copies a party's settings, extra details, menu and RSVP questions into a new draft and returns its
+ * slug. RSVPs start open.
  */
 export async function duplicateParty(
   database: Database,
@@ -203,6 +250,8 @@ export async function duplicateParty(
     adminId,
   );
   await copyFields(database, party.id, copy.id);
+  await copyExtraDetails(database, party.id, copy.id);
+  await saveFoodSettings(database, copy.id, party);
   return copy.slug;
 }
 

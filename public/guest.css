@@ -92,6 +92,13 @@ a {
   text-align: center;
 }
 
+.extra ul,
+.extra ol {
+  display: inline-block;
+  margin: 0;
+  text-align: left;
+}
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
@@ -186,7 +193,12 @@ textarea {
   white-space: pre-line;
 }
 
-.guest-list {
+h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1.0625rem;
+}
+
+.plain-list {
   margin: 0;
   padding: 0;
   list-style: none;

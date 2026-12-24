@@ -202,15 +202,30 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
   - "On/off" is `status`: `active` is on, `ended` is off and every guest URL
     for the party renders the "This event has ended" page. `draft` is not yet
     visible to guests.
+  - `address_after_yes` hides the address and map link, on the page and in the
+    calendar file, until a guest says yes. `offer_maybe` and `yes_label`,
+    `maybe_label`, `no_label` (NULL = usual word) set the replies guests can
+    give. Yes and no are always offered.
+  - `max_headcount SMALLINT NULL` is the most people who can say yes; NULL
+    means no maximum.
+  - `serving_style ENUM('plated','buffet','potluck','mixed') NULL` and
+    `show_potluck BOOL` are set on the Food page.
+- `party_details` — `party_id, kind ENUM('dress_code','schedule','parking','hotels','kids','gift_registry','rain_plan','host_contact'), body_md TEXT, after_yes BOOL` (PK `party_id, kind`). Optional information on the party page; `after_yes` shows it only to guests who said yes.
 - `party_admin_notes` — `id, party_id, admin_id, body TEXT, created_at, updated_at`. Notes to keep for future parties ("ran out of ice", "start music earlier"). Listed on a cross-party "Notes" page as well as on each party.
 
 **RSVP form**
 
-- `rsvp_fields` — `id, party_id, field_key, label, help_text, type ENUM('text','textarea','select','multiselect','checkbox','number','yes_no'), options JSON, required BOOL, scope ENUM('invite','each_attendee'), sort_order, is_builtin BOOL, is_hidden BOOL, created_at`. Questions are hidden, never deleted, and their type and scope are fixed once created, so saved answers keep their meaning.
+- `rsvp_fields` — `id, party_id, purpose ENUM('course','potluck','question'), field_key, label, help_text, type ENUM('text','textarea','select','multiselect','checkbox','number','yes_no'), options JSON, required BOOL, scope ENUM('invite','each_attendee'), sort_order, is_builtin BOOL, is_hidden BOOL, created_at`. Questions are hidden, never deleted, and their type and scope are fixed once created, so saved answers keep their meaning.
   - New parties are seeded with built-in fields: **Food allergies / dietary
     needs** and **Accessibility needs**, both `scope = each_attendee`, so each
     plus-one gets their own answer. Built-ins can be relabelled, reordered, or
     hidden but not given a different meaning.
+  - Menu courses are `select` questions with `purpose = 'course'`. Their
+    `options.ask` says whether guests choose; a course is asked only with two
+    or more options, and is otherwise `is_hidden` and only shown on the party
+    page. The potluck sign-up is one question with `purpose = 'potluck'`. Both
+    are managed on the Food page and left out of the RSVP questions page. A
+    course can be removed only while nobody has chosen from it.
   - `scope = invite` is for one-answer-per-invite questions ("Will you need
     parking?").
 
@@ -220,6 +235,10 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
   - Allowed plus-ones = `plus_ones_override` if set, else
     `parties.default_plus_ones`. Plus-ones are extra people beyond the
     invite's members.
+  - `tier TINYINT` (1 or 2) and `released_at NULL`: a second-tier invite is
+    held back until an admin releases it. Until then its link gives the same
+    404 as an unknown one, nobody can reply to it, and it is left out of
+    responses, tracking and the QR sheet. Emails (Phase 6) must skip it too.
 - `invite_members` — `invite_id, party_id, contact_id, is_primary BOOL`
   (PK `invite_id, contact_id`). `party_id` is copied from the invite, with a
   composite foreign key to `invites (id, party_id)` (backed by a unique key on those two columns in `invites`) so it cannot drift, and a
@@ -301,7 +320,7 @@ do not send `PUT`/`DELETE`). Every `POST` carries a CSRF token.
 | `GET /i/:token/party` | Party info: date and time in the party's timezone, venue, map link, "Add to calendar", host message, guest list (per visibility setting), photo gallery link when ready, RSVP status. |
 | `GET /i/:token/rsvp` | RSVP form built from `rsvp_fields`, pre-filled when editing. Shows deadline. Read-only after deadline or lock. |
 | `POST /i/:token/rsvp` | Validate and save; writes history; records `rsvp_submitted` or `rsvp_updated`; queues a confirmation email if enabled. |
-| `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = `ics_sequence` so updates replace earlier copies. |
+| `GET /i/:token/calendar.ics` | iCalendar file (RFC 5545) with `TZID`, stable random `UID` per party, `SEQUENCE` = twice `ics_sequence`, plus one for a guest who said yes, so updates and a newly shown address replace earlier copies. |
 | `GET /i/:token/qr.svg` | The guest's own QR code (useful for door check-in). |
 | `GET /i/:token/photos` | Records `gallery_link_clicked`, redirects to the Memtly gallery link. |
 | `GET /t/o/:openToken.gif` | 1×1 transparent GIF, records `email_opened`. Always returns the image, even for unknown tokens. |
@@ -322,10 +341,12 @@ The map link is built from the address as
 | Dashboard | `GET /admin` — upcoming parties, response counts, failed jobs |
 | Contacts | list with search and tag filter, create, edit, archive, `GET/POST /admin/contacts/import` (upload → column mapping → preview → commit), `GET /admin/contacts/export.csv` |
 | Tags | list, create, rename, delete (removes associations only) |
-| Parties | list, create, edit details, `POST /admin/parties/:id/status` (draft / active / ended), duplicate a past party (copies settings, fields, theme, not guests, notes, RSVP deadline or lock), archive and restore (not while active), `GET /admin/parties/:id/preview` (the guest info page, or the ended page). `:id` in party routes is the slug. |
+| Parties | list, create, edit details, `POST /admin/parties/:id/status` (draft / active / ended), start from a ready-made kind of party (`src/parties/starting-points.ts`), duplicate a past party (copies settings, fields, theme, not guests, notes, RSVP deadline or lock), archive and restore (not while active), `GET /admin/parties/:id/preview` (the guest info page, or the ended page). `:id` in party routes is the slug. |
+| Extra details | `GET/POST /admin/parties/:id/details` — dress code, parking and other optional information, each for everyone or only for guests who said yes |
 | Theme | `GET /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/theme/preview` |
 | RSVP form | `GET /admin/parties/:id/fields`, add / edit / reorder / hide fields |
-| Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, revoke, show link, download QR (SVG/PNG), printable QR sheet |
+| Food | `GET/POST /admin/parties/:id/food` — serving style, potluck sign-up and whether guests see it; `.../food/courses` — add, edit, reorder, remove courses |
+| Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, second tier and release, places left, revoke, show link, download QR (SVG/PNG), printable QR sheet |
 | Tracking | `GET /admin/parties/:id/tracking` — per-guest timeline (sent, opened email, opened link, viewed, responded, edited) and funnel totals |
 | Responses | `GET /admin/parties/:id/responses` — answers per attendee, dietary and accessibility summary, CSV export, admin edit of an RSVP (recorded in history) |
 | Email | compose to an audience (all invited / not responded / yes / maybe / attended), preview, send, history and failures, edit templates |
@@ -402,6 +423,21 @@ The map link is built from the address as
   contact the host. Admins can still edit.
 - Field values validated per type: text ≤ 500 chars, textarea ≤ 2000, select
   value must be one of the configured options, number within configured min/max.
+
+- A guest who changes a yes to anything else no longer sees what only a yes
+  shows. Later features that send party details, such as emails, must apply
+  the same rule (`partyForGuest` in `src/parties/party.ts`).
+- Guests see what others bring to a potluck only if the host allows it, from
+  yes replies only, and named only where the guest list would name them.
+- Saving an RSVP locks the party row first, then the invite, the same order as
+  admin changes to the guest list, form and menu.
+- With a maximum headcount, a guest cannot say yes for more people than there
+  are places left. Everyone on a yes counts, plus-ones included; maybe holds no
+  place. Guests who already said yes keep their places when the maximum is
+  lowered. Admins can go over, with a warning. The party lock makes replies take
+  turns, so two guests cannot take the last place.
+- When maybe is turned off, earlier maybe replies stay until the guest changes
+  them.
 
 ### 6.5 Guest list visibility
 

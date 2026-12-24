@@ -1,0 +1,11 @@
+<% /* Inputs of a menu course: it.values and it.errors. */
+const { values, errors } = it;
+const field = (name, label, options) => include('/admin/field', { name, label, value: values[name], error: errors[name], ...options }); %>
+<%~ field('name', 'Course', { max: 200, required: true, hint: 'For example Main, Dessert or Drinks.' }) %>
+<%~ field('choices', 'Options (optional)', { rows: 4, max: 10000, hint: 'One on each line. One option is shown on the menu and never asked about.' }) %>
+<%~ field('kids', 'Kids’ options (optional)', { rows: 2, max: 10000, hint: 'One on each line. Guests see “(kids)” after each one.' }) %>
+<% for (const [name, label] of [['ask', 'Ask each guest to choose, when there are two or more options'], ['required', 'Guests who are asked have to choose']]) { %>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="<%= name %>"<%= values[name] === 'on' ? ' checked' : '' %>> <%= label %></label>
+  </div>
+<% } %>

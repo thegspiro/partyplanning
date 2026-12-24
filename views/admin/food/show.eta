@@ -1,0 +1,68 @@
+<% layout('/admin/layout', it) %>
+<% const { party, errors } = it; const path = '/admin/parties/' + party.slug + '/food'; const open = !party.archivedAt;
+const styles = [['', 'Not mentioned'], ['plated', 'Plated'], ['buffet', 'Buffet'], ['potluck', 'Potluck'], ['mixed', 'A mix']]; %>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (open) { %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <div class="field">
+    <label for="servingStyle">How food is served</label>
+    <select id="servingStyle" name="servingStyle">
+<% for (const [value, label] of styles) { %>
+      <option value="<%= value %>"<%= (party.servingStyle ?? '') === value ? ' selected' : '' %>><%= label %></option>
+<% } %>
+    </select>
+  </div>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="askPotluck"<%= it.askPotluck ? ' checked' : '' %>> Ask guests what they are bringing</label>
+  </div>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="showPotluck" aria-describedby="showPotluck-hint"<%= party.showPotluck ? ' checked' : '' %>> Show guests what others are bringing</label>
+    <p class="hint" id="showPotluck-hint">This includes answers already given. Names appear only where the guest list shows them.</p>
+  </div>
+  <button type="submit">Save</button>
+</form>
+<% } else { %>
+<p>How food is served: <%= styles.find(([value]) => value === (party.servingStyle ?? ''))[1] %></p>
+<% } %>
+<h2>Menu</h2>
+<% if (it.courses.length === 0) { %>
+<p>No courses yet.</p>
+<% } else { %>
+<ol class="questions">
+<% it.courses.forEach((course, index) => { const base = path + '/courses/' + course.key; %>
+  <li>
+    <p>
+      <strong><%= course.label %></strong>
+      <span class="muted"><%= course.options.choices.length === 0 ? 'No options yet, so guests do not see it' : course.options.choices.join(' · ') %></span>
+      <span class="muted"><%= course.asked ? 'Each guest chooses' + (course.required ? '' : ' (optional)') : 'Shown on the menu, not asked' %></span>
+    </p>
+<% if (open) { %>
+    <form class="actions" method="post">
+      <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+      <a href="<%= base %>" aria-label="Edit <%= course.label %>">Edit</a>
+<% if (index > 0) { %>
+      <button class="link-button" formaction="<%= base %>/up" aria-label="Move up <%= course.label %>">Move up</button>
+<% } %>
+<% if (index < it.courses.length - 1) { %>
+      <button class="link-button" formaction="<%= base %>/down" aria-label="Move down <%= course.label %>">Move down</button>
+<% } %>
+      <button class="link-button" formaction="<%= base %>/remove" aria-label="Remove <%= course.label %>">Remove</button>
+    </form>
+<% } %>
+  </li>
+<% }); %>
+</ol>
+<% } %>
+<% if (open) { %>
+<h2>Add a course</h2>
+<% if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert"><%= errors.form ?? 'Nothing was added yet. Please check the marked fields.' %></p>
+<% } %>
+<form method="post" action="<%= path %>/courses">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/food/course', it) %>
+  <button type="submit">Add course</button>
+</form>
+<% } %>

@@ -10,6 +10,17 @@
 </dl>
 <% if (it.replies.length > 0) { %>
 <p><a href="<%= path %>/responses.csv">Export as CSV</a></p>
+<% for (const course of it.courses) { %>
+<h2><%= course.name %></h2>
+<ul>
+<% for (const option of course.options) { %>
+  <li><strong><%= option.name %></strong>: <%= option.yes %><%= option.maybe > 0 ? ', and ' + option.maybe + ' maybe' : '' %><%= option.offered ? '' : ' (no longer offered)' %></li>
+<% } %>
+<% if (course.unanswered > 0) { %>
+  <li>Not chosen yet: <%= course.unanswered %></li>
+<% } %>
+</ul>
+<% } %>
 <% for (const need of it.needs) { %>
 <h2><%= need.title %></h2>
 <% if (need.people.length === 0) { %>

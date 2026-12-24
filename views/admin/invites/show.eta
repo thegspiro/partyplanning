@@ -17,6 +17,9 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 </p>
 
 <h2>Invite link</h2>
+<% if (it.held && !invite.revokedAt) { %>
+<p class="notice">This invite is in the second tier. Its link does not work until you release it.</p>
+<% } %>
 <% if (it.url) { %>
 <div class="field">
   <label for="link">Personal link</label>
@@ -30,6 +33,12 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 <% } %>
 <% if (open) { %>
 <div class="actions">
+<% if (!invite.revokedAt && (it.held || !it.rsvp)) { %>
+  <form method="post" action="<%= path %>/<%= it.held ? 'release' : 'hold' %>">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <button<% if (!it.held) { %> class="button-secondary"<% } %> type="submit"><%= it.held ? 'Release invite' : 'Hold back as second tier' %></button>
+  </form>
+<% } %>
   <form method="post" action="<%= path %>/new-link">
     <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
     <button class="button-secondary" type="submit"><%= invite.revokedAt ? 'Invite again with a new link' : 'Replace with a new link' %></button>
@@ -66,7 +75,7 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 <% } else { %>
 <p>No reply yet.</p>
 <% } %>
-<% if (open && !invite.revokedAt) { %>
+<% if (open && !invite.revokedAt && !it.held) { %>
 <p><a class="button button-secondary" href="<%= path %>/rsvp"><%= it.rsvp ? 'Change RSVP' : 'Reply for them' %></a></p>
 <% } %>
 <% for (const version of it.earlier) { %>

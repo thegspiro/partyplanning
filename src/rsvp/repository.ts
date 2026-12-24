@@ -7,16 +7,17 @@ import {
   type NewField,
   type RsvpField,
 } from './fields.ts';
+import { courseIsAsked } from './courses.ts';
 import type { Answers, Attendee, RsvpContent } from './form.ts';
 
 type Database = Pool | Connection;
 
-/** Every question of a party, hidden ones included, in form order. */
+/** Every question of a party, food first and hidden ones included, in form order. */
 export async function listFields(database: Database, partyId: number): Promise<RsvpField[]> {
   const [rows] = await database.execute<RowDataPacket[]>(
     `SELECT id, field_key AS \`key\`, label, help_text AS helpText, type, options, required, scope,
-            is_builtin AS isBuiltin, is_hidden AS isHidden
-       FROM rsvp_fields WHERE party_id = ? ORDER BY sort_order, id`,
+            purpose, is_builtin AS isBuiltin, is_hidden AS isHidden
+       FROM rsvp_fields WHERE party_id = ? ORDER BY purpose, sort_order, id`,
     [partyId],
   );
   return rows.map((row) => ({
@@ -51,9 +52,9 @@ export async function copyFields(
   await database.execute(
     `INSERT INTO rsvp_fields
        (party_id, field_key, label, help_text, type, options, required, scope, sort_order,
-        is_builtin, is_hidden, created_at)
+        purpose, is_builtin, is_hidden, created_at)
      SELECT ?, field_key, label, help_text, type, options, required, scope, sort_order,
-            is_builtin, is_hidden, UTC_TIMESTAMP(3)
+            purpose, is_builtin, is_hidden, UTC_TIMESTAMP(3)
        FROM rsvp_fields WHERE party_id = ?`,
     [toPartyId, fromPartyId],
   );
@@ -102,8 +103,85 @@ export async function setFieldHidden(
   await database.execute('UPDATE rsvp_fields SET is_hidden = ? WHERE id = ?', [hidden, fieldId]);
 }
 
+/** Adds a menu course at the end of the menu. */
+export async function insertCourse(
+  connection: Connection,
+  partyId: number,
+  course: FieldSettings,
+): Promise<number> {
+  const id = await insertField(connection, partyId, {
+    ...course,
+    type: 'select',
+    scope: 'each_attendee',
+  });
+  await connection.execute(
+    "UPDATE rsvp_fields SET purpose = 'course', is_hidden = ? WHERE id = ?",
+    [!courseIsAsked(course), id],
+  );
+  return id;
+}
+
+export async function updateCourse(
+  connection: Connection,
+  fieldId: number,
+  course: FieldSettings,
+): Promise<void> {
+  await updateField(connection, fieldId, course);
+  await setFieldHidden(connection, fieldId, !courseIsAsked(course));
+}
+
+/** Turns the potluck question on or off. It is made the first time it is turned on. */
+export async function setPotluckAsked(
+  connection: Connection,
+  partyId: number,
+  asked: boolean,
+): Promise<void> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    "UPDATE rsvp_fields SET is_hidden = ? WHERE party_id = ? AND purpose = 'potluck'",
+    [!asked, partyId],
+  );
+  if (result.affectedRows > 0 || !asked) return;
+  await connection.execute(
+    `INSERT INTO rsvp_fields
+       (party_id, field_key, label, type, options, scope, sort_order, purpose, created_at)
+     VALUES (?, 'bringing', 'What are you bringing?', 'text', JSON_OBJECT(), 'invite', 1,
+             'potluck', UTC_TIMESTAMP(3))`,
+    [partyId],
+  );
+}
+
+/** Returns false, deleting nothing, if any guest has answered the question. */
+export async function deleteUnansweredField(
+  connection: Connection,
+  fieldId: number,
+): Promise<boolean> {
+  const [result] = await connection.execute<ResultSetHeader>(
+    `DELETE FROM rsvp_fields
+      WHERE id = ? AND NOT EXISTS (SELECT 1 FROM rsvp_answers WHERE field_id = ?)`,
+    [fieldId, fieldId],
+  );
+  return result.affectedRows === 1;
+}
+
+/** Moves a question among those of its own kind. Returns its new place, counted from 1. */
+export async function moveField(
+  connection: Connection,
+  partyId: number,
+  { id, purpose }: Pick<RsvpField, 'id' | 'purpose'>,
+  step: -1 | 1,
+): Promise<number> {
+  const ids = (await listFields(connection, partyId))
+    .filter((field) => field.purpose === purpose)
+    .map((field) => field.id);
+  const from = ids.indexOf(id);
+  const to = Math.min(Math.max(from + step, 0), ids.length - 1);
+  ids.splice(to, 0, ...ids.splice(from, 1));
+  await orderFields(connection, ids);
+  return to + 1;
+}
+
 /** Saves the order of a party's questions. */
-export async function orderFields(database: Database, fieldIds: readonly number[]): Promise<void> {
+async function orderFields(database: Database, fieldIds: readonly number[]): Promise<void> {
   for (const [index, id] of fieldIds.entries()) {
     await database.execute('UPDATE rsvp_fields SET sort_order = ? WHERE id = ?', [index + 1, id]);
   }

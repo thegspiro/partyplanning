@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { cleanLine } from '../http/forms.ts';
 import { isTimeZone, localToUtc, utcToLocal } from '../party-time.ts';
 import { GUEST_LIST_VISIBILITIES, PLUS_ONE_NAMES, type PartyDetails } from './party.ts';
 
 export const MAX_PLUS_ONES = 20;
+export const MAX_HEADCOUNT = 10_000;
 
 /** Field name to message. `form` holds problems that belong to no single field. */
 export type FormErrors = Record<string, string>;
@@ -17,6 +19,13 @@ const optionalText = (max: number) =>
     .trim()
     .max(max, `Use at most ${max.toLocaleString('en-US')} characters`)
     .default('')
+    .transform((value) => (value === '' ? null : value));
+const optionalLine = (max: number) =>
+  z
+    .string(singleValue)
+    .default('')
+    .transform(cleanLine)
+    .pipe(z.string().max(max, `Use at most ${max} characters`))
     .transform((value) => (value === '' ? null : value));
 const checkbox = z
   .literal('on', { error: 'Tick or untick the box' })
@@ -38,9 +47,24 @@ const schema = z.strictObject({
   mapUrlOverride: optionalText(2000).refine((value) => value === null || isWebLink(value), {
     error: 'Enter a full link that starts with https://',
   }),
+  addressAfterYes: checkbox,
   rsvpDeadlineAt: z.string(singleValue).default(''),
   rsvpLocked: checkbox,
   allowRsvpEdits: checkbox,
+  offerMaybe: checkbox,
+  yesLabel: optionalLine(60),
+  maybeLabel: optionalLine(60),
+  noLabel: optionalLine(60),
+  maxHeadcount: z
+    .string(singleValue)
+    .trim()
+    .regex(/^\d{0,5}$/, 'Enter a whole number')
+    .default('')
+    .transform((value) => (value === '' ? null : Number(value)))
+    .refine(
+      (value) => value === null || (value >= 1 && value <= MAX_HEADCOUNT),
+      `Enter a number from 1 to ${MAX_HEADCOUNT.toLocaleString('en-US')}`,
+    ),
   defaultPlusOnes: z
     .string({ error: 'Enter a number' })
     .regex(/^\d{1,3}$/, 'Enter a whole number')
@@ -104,9 +128,15 @@ export function partyFormValues(details: PartyDetails): Record<string, string> {
     venueName: details.venueName ?? '',
     address: details.address ?? '',
     mapUrlOverride: details.mapUrlOverride ?? '',
+    ...(details.addressAfterYes ? { addressAfterYes: 'on' } : {}),
     rsvpDeadlineAt: local(details.rsvpDeadlineAt),
     ...(details.rsvpLocked ? { rsvpLocked: 'on' } : {}),
     ...(details.allowRsvpEdits ? { allowRsvpEdits: 'on' } : {}),
+    ...(details.offerMaybe ? { offerMaybe: 'on' } : {}),
+    yesLabel: details.yesLabel ?? '',
+    maybeLabel: details.maybeLabel ?? '',
+    noLabel: details.noLabel ?? '',
+    maxHeadcount: details.maxHeadcount === null ? '' : String(details.maxHeadcount),
     defaultPlusOnes: String(details.defaultPlusOnes),
     plusOneNames: details.plusOneNames,
     guestListVisibility: details.guestListVisibility,

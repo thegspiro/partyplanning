@@ -1,0 +1,35 @@
+<% layout('/admin/layout', it) %>
+<% const { party, values, errors } = it; const path = '/admin/parties/' + party.slug;
+const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (party.archivedAt) { %>
+<p class="notice">This party is archived. Restore it to make changes.</p>
+<% } %>
+<% if (errors.form) { %>
+<p class="notice notice-error" role="alert"><%= errors.form %></p>
+<% } else if (Object.keys(errors).length > 0) { %>
+<p class="notice notice-error" role="alert">Nothing is saved yet. Fix the marked fields and save again.</p>
+<% } %>
+<% if (it.suggested) { %>
+<p class="notice">Suggested for this kind of party: <%= it.suggested %>.</p>
+<% } %>
+<p>Fill in what you need. Guests do not see the ones you leave blank. Links and Markdown work, such as **bold**.</p>
+<form method="post" action="<%= path %>/details">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+  <input type="hidden" name="updatedAt" value="<%= it.updatedAt %>">
+<% for (const { kind, title, hint, box } of it.kinds) { %>
+  <div role="group" aria-label="<%= title %>">
+<%~ include('/admin/field', { name: kind, label: title, hint, value: text(kind), error: errors[kind], rows: 3, max: it.maxLength }) %>
+    <div class="field">
+      <label class="check"><input type="checkbox" name="<%= box %>"<%= values[box] === 'on' ? ' checked' : '' %>> Only for guests who said yes</label>
+    </div>
+  </div>
+<% } %>
+<% if (!party.archivedAt) { %>
+  <div class="actions">
+    <button type="submit">Save details</button>
+    <a href="<%= path %>">Cancel</a>
+  </div>
+<% } %>
+</form>

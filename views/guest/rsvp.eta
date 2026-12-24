@@ -8,12 +8,15 @@
   final: 'Your RSVP is final.',
 }[it.closed] %> To change something, please contact your host.</p>
 <% if (it.saved) { %>
-<%~ include('/rsvp/summary', { rsvp: it.saved }) %>
+<%~ include('/rsvp/summary', { rsvp: it.saved, labels: it.replyLabels }) %>
 <% } %>
 <p><a href="<%= it.path %>/party">Back to the party page</a></p>
 <% } else { %>
 <% if (it.deadline) { %>
 <p>Please reply by <strong><%= it.deadline %></strong>.</p>
+<% } %>
+<% if (it.places) { %>
+<p class="notice"><%= it.places %></p>
 <% } %>
 <form class="rsvp-form" method="post" action="<%= it.path %>/rsvp">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">

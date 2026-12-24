@@ -25,6 +25,7 @@ export interface RsvpFormView {
     fingerprint: string;
     values: FormValues;
     errors: Record<string, string>;
+    replies: RsvpFormSpec['replies'];
     members: PersonView[];
     plusOnes: PersonView[];
     countOnly: boolean;
@@ -52,6 +53,7 @@ export function rsvpFormView(
     form: {
       ...state,
       fingerprint: formFingerprint(spec),
+      replies: spec.replies,
       members: people.members.map(withQuestions),
       plusOnes: people.plusOnes.map(withQuestions),
       countOnly: spec.plusOneNames === 'count_only',

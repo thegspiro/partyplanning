@@ -64,8 +64,8 @@ const described = (name, hint) => {
 <% } %>
 <fieldset class="field"<%~ described('response') %>>
   <legend><%= it.asAdmin ? 'Are they coming?' : 'Will you come?' %></legend>
-<% for (const [value, title] of [['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']]) { %>
-  <label class="check"><input type="radio" name="response" value="<%= value %>" required<%= values.response === value ? ' checked' : '' %>> <%= title %></label>
+<% for (const { value, label } of form.replies) { %>
+  <label class="check"><input type="radio" name="response" value="<%= value %>" required<%= values.response === value ? ' checked' : '' %>> <%= label %></label>
 <% } %>
 <% showError('response'); %>
 </fieldset>

@@ -2,9 +2,10 @@ import { stringify } from 'csv-stringify/sync';
 import type { Pool } from 'mysql2/promise';
 import type { AdminPages } from '../admin/area.ts';
 import { escapeFormula } from '../contacts/csv.ts';
-import { inviteName, listInvites, type Invite } from '../invites/repository.ts';
+import { inviteName, isHeld, listInvites, type Invite } from '../invites/repository.ts';
 import { requireParty } from '../parties/lookup.ts';
 import type { Party } from '../parties/party.ts';
+import { courseTotals } from './courses.ts';
 import { BUILTIN_FIELDS, formatAnswer, type RsvpField } from './fields.ts';
 import type { RsvpResponse } from './form.ts';
 import { listFields, listRsvps, type Rsvp } from './repository.ts';
@@ -25,7 +26,9 @@ const REPLY_NAMES: Record<RsvpResponse, string> = { yes: 'Yes', no: 'No', maybe:
 /** The answers of a party's guests, on a page and as a CSV file. */
 export function responsePages(pool: Pool): AdminPages {
   async function load(party: Party) {
-    const invites = (await listInvites(pool, party.id)).filter(({ revokedAt }) => !revokedAt);
+    const invites = (await listInvites(pool, party.id)).filter(
+      (invite) => !invite.revokedAt && !isHeld(invite),
+    );
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const replies = invites.flatMap((invite): Reply[] => {
       const rsvp = rsvps.get(invite.id);
@@ -58,6 +61,10 @@ export function responsePages(pool: Pool): AdminPages {
             no: replies.filter(({ rsvp }) => rsvp.response === 'no').length,
             waiting: waiting.length,
           },
+          courses: courseTotals(
+            fields,
+            replies.map(({ rsvp }) => rsvp),
+          ),
           needs: needsSummary(fields, replies),
           replies: replies.map(({ invite, rsvp }) => ({
             id: invite.id,
@@ -113,7 +120,14 @@ export function needsSummary(fields: readonly RsvpField[], replies: readonly Rep
 }
 
 /** One row for each person. Answers given once per invite repeat on every row of that invite. */
-export function responsesCsv(fields: readonly RsvpField[], replies: readonly Reply[]): string {
+export function responsesCsv(allFields: readonly RsvpField[], replies: readonly Reply[]): string {
+  // A course nobody chooses from has nothing to say about any guest.
+  const fields = allFields.filter(
+    ({ id, purpose, isHidden }) =>
+      purpose !== 'course' ||
+      !isHidden ||
+      replies.some(({ rsvp }) => rsvp.attendees.some(({ answers }) => id in answers)),
+  );
   const header = ['Invite', 'Name', 'Reply', 'Coming', 'Plus-one'];
   const rows = replies.flatMap(({ invite, rsvp }) => {
     const names = attendeeNames(invite, rsvp.attendees);

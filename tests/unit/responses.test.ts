@@ -18,6 +18,8 @@ function invite(id: number, names: string[], dietary: string | null = null): Inv
     status: 'responded',
     createdAt: new Date(),
     revokedAt: null,
+    tier: 1,
+    releasedAt: null,
     members: names.map((name, index) => ({
       contactId: id * 10 + index,
       name,
@@ -87,6 +89,7 @@ const dietary: RsvpField = {
   options: {},
   required: false,
   scope: 'each_attendee',
+  purpose: 'question',
   isBuiltin: true,
   isHidden: false,
 };

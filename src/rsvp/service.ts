@@ -1,7 +1,10 @@
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { inTransaction } from '../db/transaction.ts';
+import { placesFor, placesText } from '../invites/headcount.ts';
 import {
   inviteName,
+  isHeld,
+  lockGuestList,
   lockInvite,
   markResponded,
   recordEvent,
@@ -12,6 +15,7 @@ import type { Party } from '../parties/party.ts';
 import { formatAnswer, type RsvpField } from './fields.ts';
 import {
   formFingerprint,
+  offeredReplies,
   parseRsvpForm,
   plusOneTitle,
   rsvpClosed,
@@ -20,10 +24,12 @@ import {
   type FormValues,
   type RsvpContent,
   type RsvpFormSpec,
+  type RsvpResponse,
 } from './form.ts';
 import {
   addHistory,
   findRsvp,
+  listRsvps,
   listFields,
   saveRsvp,
   type Rsvp,
@@ -34,10 +40,17 @@ import {
 export function rsvpFormSpec(party: Party, invite: Invite, fields: RsvpField[]): RsvpFormSpec {
   return {
     members: invite.members,
+    replies: offeredReplies(party),
     plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
     plusOneNames: party.plusOneNames,
     guestListVisibility: party.guestListVisibility,
-    fields: fields.filter((field) => !field.isHidden),
+    fields: fields
+      .filter((field) => !field.isHidden)
+      .map((field) =>
+        field.purpose === 'potluck' && party.showPotluck
+          ? { ...field, helpText: 'Other guests can see this.' }
+          : field,
+      ),
   };
 }
 
@@ -50,7 +63,8 @@ export type RsvpAuthor =
     };
 
 export type SubmitResult =
-  | { outcome: 'saved' }
+  /** overBy is how many people more than the maximum are now coming, for admins. */
+  | { outcome: 'saved'; overBy: number }
   | { outcome: 'closed'; reason: ClosedReason }
   /** The invite or party was taken away while the form was open. */
   | { outcome: 'gone' }
@@ -69,9 +83,12 @@ export function submitRsvp(
   delete submitted['_csrf'];
   const byGuest = 'userAgent' in author;
   return inTransaction(pool, async (connection): Promise<SubmitResult> => {
+    // First, as in every change to a guest list or form, so none of them can block each other.
+    await lockGuestList(connection, partyId);
     const invite = await lockInvite(connection, partyId, id);
     const party = await findPartyById(connection, partyId);
     if (!invite || !party || invite.revokedAt !== null) return { outcome: 'gone' };
+    if (isHeld(invite)) return { outcome: 'gone' };
     if (byGuest && party.status !== 'active') return { outcome: 'gone' };
 
     const fields = await listFields(connection, partyId);
@@ -85,6 +102,17 @@ export function submitRsvp(
     }
     const parsed = parseRsvpForm(spec, submitted, previous);
     if (!parsed.ok) return { outcome: 'invalid', errors: parsed.errors };
+
+    // The lock on the party makes replies take turns, so two cannot take the last place.
+    let overBy = 0;
+    const places = placesFor(party, await listRsvps(connection, partyId), id);
+    if (places !== null && parsed.content.response === 'yes') {
+      const coming = parsed.content.attendees.filter(({ attending }) => attending).length;
+      overBy = Math.max(coming - places, 0);
+      if (byGuest && overBy > 0) {
+        return { outcome: 'invalid', errors: { response: placesText(places) } };
+      }
+    }
 
     const rsvpId = await saveRsvp(connection, id, previous, parsed.content);
     await addHistory(
@@ -100,7 +128,7 @@ export function submitRsvp(
     } else {
       await author.audit(connection);
     }
-    return { outcome: 'saved' };
+    return { outcome: 'saved', overBy };
   });
 }
 
@@ -147,9 +175,11 @@ export function readableRsvp(
   };
 }
 
-/** For example "Yes, 2 people" or "No". */
-export function replyText({ response, attendeeCount }: Rsvp): string {
-  if (response === 'no') return 'No';
+const USUAL_LABELS: Record<RsvpResponse, string> = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
+
+/** For example "Yes, 2 people" or "No". Guests get the party's own labels. */
+export function replyText({ response, attendeeCount }: Rsvp, labels = USUAL_LABELS): string {
+  if (response === 'no') return labels.no;
   const people = `${attendeeCount} ${attendeeCount === 1 ? 'person' : 'people'}`;
-  return `${response === 'yes' ? 'Yes' : 'Maybe'}, ${people}`;
+  return `${labels[response]}, ${people}`;
 }

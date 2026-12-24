@@ -34,15 +34,30 @@ const field = (name, hint) => {
 <% showError(name); %>
   </div>
 <% }; %>
-<% const checkbox = (name, label) => { %>
+<% const checkbox = (name, label, hint) => { %>
   <div class="field">
     <label class="checkbox" for="<%= name %>">
-      <input type="checkbox" <%~ field(name) %><%= values[name] === 'on' ? ' checked' : '' %>>
+      <input type="checkbox" <%~ field(name, hint) %><%= values[name] === 'on' ? ' checked' : '' %>>
       <%= label %>
     </label>
+<% if (hint) { %>
+    <p class="hint" id="<%= name %>-hint"><%= hint %></p>
+<% } %>
 <% showError(name); %>
   </div>
 <% }; %>
+<% if (!party) { %>
+<nav aria-label="Starting points">
+  <p>Start from:
+<% [{ key: '', name: 'Blank' }, ...it.startingPoints].forEach(({ key, name }, index) => { %>
+    <%= index > 0 ? '· ' : '' %><% if (key === (it.startingPoint?.key ?? '')) { %><strong><%= name %></strong><% } else { %><a href="/admin/parties/new<%= key && '?from=' + key %>"><%= name %></a><% } %>
+<% }); %>
+  </p>
+</nav>
+<% if (it.startingPoint) { %>
+<p class="hint"><%= it.startingPoint.summary %> You can change everything later.</p>
+<% } %>
+<% } %>
 <% if (errors.form) { %>
 <p class="notice notice-error" role="alert"><%= errors.form %></p>
 <% } else if (Object.keys(errors).length > 0) { %>
@@ -53,6 +68,9 @@ const field = (name, hint) => {
 <% if (party) { %>
   <input type="hidden" name="updatedAt" value="<%= party.updatedAt.toISOString() %>">
 <% } %>
+<% if (it.startingPoint) { %>
+  <input type="hidden" name="startFrom" value="<%= it.startingPoint.key %>">
+<% } %>
 <% input('title', 'Title', { required: true, attributes: 'maxlength="200"' }); %>
 <% input('startsAt', 'Starts', { type: 'datetime-local', required: true }); %>
 <% input('endsAt', 'Ends (optional)', { type: 'datetime-local' }); %>
@@ -60,6 +78,7 @@ const field = (name, hint) => {
 <% input('venueName', 'Venue (optional)', { attributes: 'maxlength="200"' }); %>
 <% input('address', 'Address (optional)', { hint: 'Guests get a map link for this address.', attributes: 'maxlength="500"' }); %>
 <% input('mapUrlOverride', 'Map link (optional)', { type: 'url', hint: 'Used instead of the address, for places maps get wrong.', attributes: 'maxlength="2000"' }); %>
+<% checkbox('addressAfterYes', 'Show the address and map link only to guests who said yes', 'An address in the message below stays visible to everyone.'); %>
   <div class="field">
     <label for="descriptionMd">Message to guests (optional)</label>
     <p class="hint" id="descriptionMd-hint">Markdown works: **bold**, *italic*, lists and links.</p>
@@ -71,6 +90,11 @@ const field = (name, hint) => {
 <% input('rsvpDeadlineAt', 'RSVP deadline (optional)', { type: 'datetime-local', hint: 'In the time zone above.' }); %>
 <% checkbox('allowRsvpEdits', 'Guests can change their RSVP until the deadline'); %>
 <% checkbox('rsvpLocked', 'Close RSVPs now'); %>
+<% checkbox('offerMaybe', 'Guests can reply maybe', 'If you turn this off, guests who already said maybe keep that reply until they change it.'); %>
+<% input('yesLabel', 'Wording for yes (optional)', { hint: 'For example “Joyfully accept”. Blank shows “Yes”.', attributes: 'maxlength="60"' }); %>
+<% input('maybeLabel', 'Wording for maybe (optional)', { attributes: 'maxlength="60"' }); %>
+<% input('noLabel', 'Wording for no (optional)', { attributes: 'maxlength="60"' }); %>
+<% input('maxHeadcount', 'Maximum headcount (optional)', { type: 'number', hint: 'Counts everyone on a yes. Once it is reached, guests can no longer say yes.', attributes: 'min="1" max="' + it.maxHeadcount + '"' }); %>
 <% input('defaultPlusOnes', 'Plus-ones per invite', { type: 'number', required: true, attributes: 'min="0" max="' + it.maxPlusOnes + '"' }); %>
 <% select('plusOneNames', 'Names of plus-ones', [['required', 'Required'], ['optional', 'Optional'], ['count_only', 'Do not ask, only count them']]); %>
 <% select('guestListVisibility', 'What guests see of the guest list', [['hidden', 'Nothing'], ['count_only', 'Number of people only'], ['opted_in_names', 'Names of guests who agree to be listed'], ['all_attending_names', 'Names of everyone attending']]); %>
