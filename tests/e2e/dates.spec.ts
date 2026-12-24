@@ -47,7 +47,7 @@ test('guests vote on the date and the admin picks it', async ({ page, browser })
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(link);
   const envelope = guest.getByRole('button', { name: 'Open your invitation' });
-  await expect(envelope).toContainText('Date to be decided');
+  await expect(guest.locator('.opening-when')).toHaveText('Date to be decided');
   await expectUsable(guest);
   await envelope.press('Enter');
   await expect(guest.getByText('To be decided', { exact: true })).toBeVisible();
@@ -72,7 +72,8 @@ test('guests vote on the date and the admin picks it', async ({ page, browser })
   await expectUsable(page);
 
   await guest.goto(link);
-  await expect(guest.getByText('Saturday, May 2, 2099')).toBeVisible();
+  const when = guest.getByRole('region', { name: 'When' });
+  await expect(when.getByText('Saturday, May 2, 2099')).toBeVisible();
   await expect(guest.getByRole('link', { name: 'Add to calendar' })).toBeVisible();
   await guest.getByRole('link', { name: 'Reply now' }).click();
   await expect(guest.getByLabel('Yes', { exact: true })).toBeVisible();
