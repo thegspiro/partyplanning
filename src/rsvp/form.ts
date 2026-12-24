@@ -279,14 +279,15 @@ function inputValue(field: RsvpField, value: AnswerValue): unknown {
   return value ? 'yes' : 'no';
 }
 
-export type ClosedReason = 'locked' | 'deadline' | 'final';
+export type ClosedReason = 'voting' | 'locked' | 'deadline' | 'final';
 
 /** Why a guest cannot answer now, or null when they can. Admins can always make changes. */
 export function rsvpClosed(
-  party: Pick<Party, 'rsvpLocked' | 'rsvpDeadlineAt' | 'allowRsvpEdits'>,
+  party: Pick<Party, 'dateVoteOpen' | 'rsvpLocked' | 'rsvpDeadlineAt' | 'allowRsvpEdits'>,
   hasReplied: boolean,
   now: Date,
 ): ClosedReason | null {
+  if (party.dateVoteOpen) return 'voting';
   if (party.rsvpLocked) return 'locked';
   if (party.rsvpDeadlineAt !== null && now >= party.rsvpDeadlineAt) return 'deadline';
   return hasReplied && !party.allowRsvpEdits ? 'final' : null;

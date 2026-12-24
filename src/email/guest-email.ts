@@ -39,18 +39,22 @@ export function guestValues(
   { party, invite, member, saidYes, hasPhotos, rsvp }: GuestEmailRecipient,
   link: string,
 ): VariableValues {
-  const when = formatPartyTime(party.startsAt, party.endsAt, party.timezone);
+  const deadline = party.rsvpDeadlineAt;
+  // While guests vote on the date, the party's own is made up.
+  const when = party.dateVoteOpen
+    ? null
+    : formatPartyTime(party.startsAt, party.endsAt, party.timezone);
   return {
     guest_first_name: member.firstName,
     guest_name: member.name,
     party_title: party.title,
-    party_date: when.date,
-    party_time: when.time,
+    party_date: when?.date ?? null,
+    party_time: when?.time ?? null,
     venue: party.venueName,
     address: partyForGuest(party, saidYes).address,
     invite_link: link,
     photos_link: hasPhotos ? `${link}/photos` : null,
-    rsvp_deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
+    rsvp_deadline: when && deadline && momentText(deadline, party.timezone),
     rsvp_reply: rsvp ? replyText(rsvp, replyLabels(party)) : null,
     personal_message: invite.personalMessage,
   };

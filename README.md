@@ -137,6 +137,13 @@ For guests who prefer a text message or an app such as Signal, the party's **Sen
 a message with each guest's link to share or copy. You send it from your own phone, so this needs
 no setup, and the page keeps track of who you marked as sent.
 
+### Let guests vote on the date
+
+If a party's date is not settled, open its **Date poll** page, suggest 2 to 10 dates and start the
+vote. Guests vote through their own link. Until you pick a date they see "To be decided", and
+RSVPs, the calendar button and the photo gallery wait. The **Email** and **Send links** pages have
+a message that asks guests to vote. After you pick a date, tell your guests from the same pages.
+
 ### Connect the Cloudflare tunnel
 
 |                  | Published ports (default)                 | Tunnel network                                 |

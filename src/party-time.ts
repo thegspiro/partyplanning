@@ -74,6 +74,12 @@ export function formatPartyTime(
   };
 }
 
+/** For example "Thursday, July 1, 2027, 7:00 PM to 10:00 PM EDT". */
+export function whenText(startsAt: Date, endsAt: Date | null, zone: string): string {
+  const { date, time } = formatPartyTime(startsAt, endsAt, zone);
+  return `${date}, ${time}`;
+}
+
 /** One moment in the zone, for example "Thursday, July 1, 2027 at 12:00 PM EDT". */
 export function momentText(at: Date, zone: string): string {
   const { date, time } = formatPartyTime(at, null, zone);

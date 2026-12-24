@@ -18,14 +18,13 @@ import { cleanLine, cleanText, idText, parseForm, type FieldErrors } from '../ht
 import { inviteName, lockGuestList, type InviteMember } from '../invites/repository.ts';
 import type { InviteLinks } from '../invites/token.ts';
 import { requireOpenParty, requireParty } from '../parties/lookup.ts';
-import type { Party } from '../parties/party.ts';
+import { hasStarted, type Party } from '../parties/party.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import { momentText } from '../party-time.ts';
 import { listFields } from '../rsvp/repository.ts';
 import { readableRsvp } from '../rsvp/service.ts';
 import { deleteNote, saveNote } from './notes.ts';
 import {
-  canThank,
   chosenThankYous,
   listThankYous,
   reviewFingerprint,
@@ -130,7 +129,7 @@ function registerRoutes(
   function sendBlock(party: Party): string | null {
     if (party.archivedAt !== null) return 'This party is archived. Restore it to send notes.';
     if (!outbox.enabled) return 'Email is not set up on the server yet, so notes cannot be sent.';
-    if (!canThank(party, new Date())) {
+    if (!hasStarted(party)) {
       return 'You can write notes now and send them once the party has started.';
     }
     return null;

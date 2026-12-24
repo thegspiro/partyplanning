@@ -44,6 +44,7 @@ import {
 const KINDS = {
   invite: ['new', 'waiting', 'all'],
   reminder: ['waiting'],
+  date_poll: ['not_voted', 'all'],
   update: ['all', 'yes', 'maybe', 'waiting'],
   custom: ['all', 'yes', 'maybe', 'waiting'],
   photos: ['yes', 'all'],
@@ -148,7 +149,9 @@ function registerPartyRoutes(
       enabled: outbox.enabled,
       kinds: kinds
         // Before the party everything can be written, to be sent later.
-        .filter((kind) => party.status !== 'ended' || canSend(kind, party.status))
+        .filter((kind) =>
+          canSend(kind, party.status === 'ended' ? party : { ...party, status: 'active' }),
+        )
         .map((kind) => ({ kind, label: GUEST_EMAILS[kind].label })),
       totals: {
         sent: count('sent'),
@@ -206,7 +209,7 @@ function registerPartyRoutes(
       notice: notice(request),
       enabled: outbox.enabled,
       automatic: draft.kind === AUTOMATIC,
-      sendable: canSend(draft.kind, party.status),
+      sendable: canSend(draft.kind, party),
       photosProblem: draft.kind === 'photos' ? await photosProblem(party) : null,
       inviteName: invite && inviteName(invite),
       audiences: (invite ? ['one'] : KINDS[draft.kind]).map((who) => ({

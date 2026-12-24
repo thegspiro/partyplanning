@@ -10,6 +10,7 @@ import { buildApp } from '../../src/app.ts';
 import { contactPages } from '../../src/contacts/contact-pages.ts';
 import { tagPages } from '../../src/contacts/tag-pages.ts';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
+import { datePages } from '../../src/dates/admin-pages.ts';
 import { emailStatusPage, partyEmailPages } from '../../src/email/admin-pages.ts';
 import { smtpMailer } from '../../src/email/mailer.ts';
 import { emailProblems } from '../../src/email/messages.ts';
@@ -37,7 +38,16 @@ import { photoGalleries } from '../../src/photos/galleries.ts';
 import { createJobRunner } from '../../src/jobs/runner.ts';
 import { startMailCatcher } from '../support/mail-catcher.ts';
 import { createTestDatabase } from '../integration/database.ts';
-import { ADMIN, DECORATOR, DESIGNER, INVITER, SENDER, THANKER, RESET_EMAIL_FILE } from './admin.ts';
+import {
+  ADMIN,
+  DECORATOR,
+  DESIGNER,
+  INVITER,
+  PLANNER,
+  SENDER,
+  THANKER,
+  RESET_EMAIL_FILE,
+} from './admin.ts';
 
 // Serves the real app on a new database, which is dropped when Playwright stops it.
 const uploadDir = mkdtempSync(join(tmpdir(), 'party-uploads-'));
@@ -45,7 +55,15 @@ const port = Number(process.argv[2]);
 const database = await createTestDatabase();
 const connection = await mysql.createConnection(connectionOptions(database.config));
 await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
-for (const { email, name, password } of [ADMIN, INVITER, SENDER, THANKER, DESIGNER, DECORATOR]) {
+for (const { email, name, password } of [
+  ADMIN,
+  INVITER,
+  SENDER,
+  THANKER,
+  DESIGNER,
+  DECORATOR,
+  PLANNER,
+]) {
   await createAdmin(connection, {
     email,
     displayName: name,
@@ -89,6 +107,7 @@ const app = buildApp({
       invitePages(pool, links),
       linkPages(pool, links, photos),
       fieldPages(pool),
+      datePages(pool),
       foodPages(pool),
       themePages(pool, uploadDir),
       responsePages(pool),

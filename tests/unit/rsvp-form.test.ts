@@ -215,7 +215,12 @@ test('the fingerprint changes with the people, the limit and the questions, not 
 
 describe('rsvpClosed', () => {
   const deadline = new Date('2027-07-01T16:00:00Z');
-  const open = { rsvpLocked: false, rsvpDeadlineAt: deadline, allowRsvpEdits: true };
+  const open = {
+    dateVoteOpen: false,
+    rsvpLocked: false,
+    rsvpDeadlineAt: deadline,
+    allowRsvpEdits: true,
+  };
   const before = new Date(deadline.getTime() - 1);
 
   test('closes exactly at the deadline', () => {
@@ -226,6 +231,7 @@ describe('rsvpClosed', () => {
 
   test('a lock closes at once, and without edits the first reply is final', () => {
     expect(rsvpClosed({ ...open, rsvpLocked: true }, false, before)).toBe('locked');
+    expect(rsvpClosed({ ...open, dateVoteOpen: true }, false, before)).toBe('voting');
     expect(rsvpClosed({ ...open, allowRsvpEdits: false }, false, before)).toBeNull();
     expect(rsvpClosed({ ...open, allowRsvpEdits: false }, true, before)).toBe('final');
   });

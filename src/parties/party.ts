@@ -57,6 +57,8 @@ export interface Party extends PartyDetails, FoodSettings {
   /** Set once from the title. Names the party in admin URLs. */
   slug: string;
   status: PartyStatus;
+  /** Guests are voting on the date. Until one is picked, startsAt and endsAt are placeholders. */
+  dateVoteOpen: boolean;
   /** Random, so it is unique across installations too. Never changes. */
   icsUid: string;
   icsSequence: number;
@@ -116,6 +118,9 @@ export function partyCalendar(party: Party, saidYes = false): string {
   });
 }
 
-export function hasStarted({ startsAt }: Pick<Party, 'startsAt'>): boolean {
-  return startsAt.getTime() <= Date.now();
+export function hasStarted({
+  startsAt,
+  dateVoteOpen,
+}: Pick<Party, 'startsAt' | 'dateVoteOpen'>): boolean {
+  return !dateVoteOpen && startsAt.getTime() <= Date.now();
 }

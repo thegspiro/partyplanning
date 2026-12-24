@@ -66,7 +66,8 @@ const CALENDAR_FIELDS = [
 const SELECT_PARTY = `
   SELECT id, slug, status, COALESCE(ics_uid, CONCAT(slug, '@partyplanning')) AS icsUid,
          ics_sequence AS icsSequence, updated_at AS updatedAt,
-         archived_at AS archivedAt, serving_style AS servingStyle, show_potluck AS showPotluck,
+         archived_at AS archivedAt, date_vote_open AS dateVoteOpen,
+         serving_style AS servingStyle, show_potluck AS showPotluck,
          theme_template AS themeTemplate, theme_settings AS themeSettings,
          ask_mailing_address AS askMailingAddress,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
@@ -83,6 +84,7 @@ function toParty({ themeTemplate, themeSettings, ...row }: RowDataPacket): Party
     allowRsvpEdits: Boolean(row['allowRsvpEdits']),
     addressAfterYes: Boolean(row['addressAfterYes']),
     offerMaybe: Boolean(row['offerMaybe']),
+    dateVoteOpen: Boolean(row['dateVoteOpen']),
     showPotluck: Boolean(row['showPotluck']),
     askMailingAddress: Boolean(row['askMailingAddress']),
   };
@@ -221,6 +223,32 @@ export async function setAskMailingAddress(
   ask: boolean,
 ): Promise<void> {
   await database.execute('UPDATE parties SET ask_mailing_address = ? WHERE id = ?', [ask, partyId]);
+}
+
+/** Opens the vote on the party's date, or stops it and leaves the date as it was. */
+export async function setDateVoteOpen(
+  database: Database,
+  id: number,
+  open: boolean,
+): Promise<void> {
+  await database.execute(
+    `UPDATE parties SET date_vote_open = ?, updated_at = ${NEXT_UPDATED_AT} WHERE id = ?`,
+    [open, id],
+  );
+}
+
+/** Gives the party the date that was picked and ends the vote. */
+export async function pickPartyDate(
+  database: Database,
+  id: number,
+  { startsAt, endsAt }: Pick<Party, 'startsAt' | 'endsAt'>,
+): Promise<void> {
+  await database.execute(
+    `UPDATE parties SET starts_at = ?, ends_at = ?, date_vote_open = FALSE,
+            ics_sequence = ics_sequence + 1, updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ?`,
+    [startsAt, endsAt, id],
+  );
 }
 
 /** Returns false for an archived party. */

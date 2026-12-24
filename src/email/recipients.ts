@@ -1,4 +1,5 @@
 import type { Connection, Pool } from 'mysql2/promise';
+import { votedInviteIds } from '../dates/repository.ts';
 import { isHeld, listInvites, type Invite, type InviteMember } from '../invites/repository.ts';
 import { listRsvps, type Rsvp } from '../rsvp/repository.ts';
 import { alreadyEmailed } from './messages.ts';
@@ -6,6 +7,7 @@ import { alreadyEmailed } from './messages.ts';
 /** Who an email goes to. Revoked invites and ones waiting to be released are never included. */
 export const AUDIENCES = {
   new: 'Guests who have not been sent an invitation yet',
+  not_voted: 'Guests who have not voted on every date yet',
   waiting: 'Guests who have not replied yet',
   yes: 'Guests who said yes',
   maybe: 'Guests who said maybe',
@@ -43,6 +45,7 @@ export async function findRecipients(
   );
   const rsvps = new Map((await listRsvps(database, partyId)).map((rsvp) => [rsvp.inviteId, rsvp]));
   const invited = await alreadyEmailed(database, partyId, 'invite');
+  const voted = await votedInviteIds(database, partyId);
   const included = (invite: Invite, member: InviteMember): boolean => {
     const reply = rsvps.get(invite.id)?.response;
     switch (who) {
@@ -52,6 +55,8 @@ export async function findRecipients(
         return invite.id === inviteId;
       case 'new':
         return !invited.has(member.contactId) && invite.linkSentAt === null;
+      case 'not_voted':
+        return !voted.has(invite.id);
       case 'waiting':
         return reply === undefined;
       case 'yes':

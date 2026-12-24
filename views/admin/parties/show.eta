@@ -36,7 +36,7 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
 <h2>Details</h2>
 <dl class="details">
   <dt>When</dt>
-  <dd><%= it.when %></dd>
+  <dd><%= it.when %><% if (party.dateVoteOpen) { %> <a href="<%= path %>/dates">See the votes</a><% } %></dd>
 <% if (party.venueName) { %>
   <dt>Venue</dt>
   <dd><%= party.venueName %></dd>

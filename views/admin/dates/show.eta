@@ -1,0 +1,128 @@
+<% layout('/admin/layout', it) %>
+<%
+const { party, results, errors, values } = it;
+const base = '/admin/parties/' + party.slug;
+const path = base + '/dates';
+const open = !party.archivedAt;
+const voting = party.dateVoteOpen;
+const hasVotes = results.some(({ names }) => Object.values(names).some((list) => list.length > 0));
+const text = (name) => typeof values[name] === 'string' ? values[name] : '';
+%>
+<p class="muted"><%= party.title %></p>
+<%~ include('/admin/parties/nav', it) %>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (voting) { %>
+<p><strong>Voting is open.</strong> Guests see “To be decided” instead of a date, and can reply once you pick one.</p>
+<% if (party.status !== 'active') { %>
+<p class="notice">Guests can vote only while the party is on. <a href="<%= base %>">Go to the overview</a>.</p>
+<% } %>
+<% } else { %>
+<% if (!hasVotes) { %>
+<p>Not sure about the date? Suggest a few, let your guests vote with their own link, then pick one.</p>
+<% } %>
+<p>The party is on <strong><%= it.partyWhen %></strong>.</p>
+<% if (results.length > 0 && it.deadlineProblem) { %>
+<p class="notice">The RSVP deadline is <%= it.deadlineProblem %>, which does not fit this date. <a href="<%= base %>/edit">Change the deadline</a>.</p>
+<% } %>
+<% } %>
+<% if (it.replyCount > 0 && open) { %>
+<p class="notice"><%= it.replyCount === 1 ? '1 guest has' : it.replyCount + ' guests have' %> already sent an RSVP. It stays as it is when the date changes, so ask them to check it.</p>
+<% } %>
+<% if (open && results.length > 0) { %>
+<p class="actions">
+<% if (voting) { %>
+  <a href="<%= base %>/email/new?kind=date_poll">Ask by email</a>
+  <a href="<%= base %>/links?show=waiting">Ask by text or chat</a>
+<% } else if (it.pickedId !== null && (hasVotes || it.notice)) { %>
+  <a href="<%= base %>/email/new?kind=invite">Email the invitation</a>
+  <a href="<%= base %>/email/new?kind=update">Email an update</a>
+  <a href="<%= base %>/links?show=waiting">Send by text or chat</a>
+<% } %>
+</p>
+<% } %>
+
+<h2>Dates</h2>
+<% if (results.length === 0) { %>
+<p>No dates yet.</p>
+<% } %>
+<% for (const date of results) { %>
+<section class="note" aria-labelledby="date-<%= date.id %>">
+  <h3 id="date-<%= date.id %>"><%= date.when %></h3>
+<% if (date.id === it.pickedId) { %>
+  <p><strong>This is the party’s date.</strong></p>
+<% } else if (date.isBest) { %>
+  <p><strong>Suits the most guests</strong></p>
+<% } %>
+  <dl class="totals">
+<% for (const [answer, label] of Object.entries(it.answers)) { %>
+    <div><dt><%= label %></dt><dd><%= date.names[answer].length %></dd></div>
+<% } %>
+  </dl>
+<% if (Object.values(date.names).some((names) => names.length > 0)) { %>
+  <details>
+    <summary>Who voted</summary>
+    <dl class="details">
+<% for (const [answer, label] of Object.entries(it.answers)) { if (date.names[answer].length > 0) { %>
+      <dt><%= label %></dt><dd><%= date.names[answer].join(', ') %></dd>
+<% } } %>
+    </dl>
+  </details>
+<% } %>
+<% if (open) { %>
+  <form class="actions" method="post">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% if (date.isPast) { %>
+    <span class="muted">This date has passed.</span>
+<% } else if (date.id !== it.pickedId) { %>
+    <button formaction="<%= path %>/<%= date.id %>/pick" aria-describedby="date-<%= date.id %>">Pick this date</button>
+<% } %>
+    <button class="link-button" formaction="<%= path %>/<%= date.id %>/remove" aria-describedby="date-<%= date.id %>">Remove</button>
+  </form>
+<% } %>
+</section>
+<% } %>
+<% if (results.length > 0 && it.inviteCount > 0) { %>
+<p class="hint">Each invite has one vote, also when it is for a household.</p>
+<% if (voting) { %>
+<details class="field">
+  <summary>Still to vote: <%= it.waiting.length %> of <%= it.inviteCount %></summary>
+  <ul>
+<% for (const { id, name } of it.waiting) { %>
+    <li><a href="<%= base %>/guests/<%= id %>"><%= name %></a></li>
+<% } %>
+  </ul>
+</details>
+<% } %>
+<% } %>
+
+<% if (open) { %>
+<% if (results.length < it.maxDates) { %>
+<h2>Suggest a date</h2>
+<% if (voting) { %>
+<p class="hint">Guests who already voted are asked about a new date when they open their link again.</p>
+<% } %>
+<form method="post" action="<%= path %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/field', { name: 'startsAt', label: 'Starts', type: 'datetime-local', required: true, value: text('startsAt'), error: errors.startsAt, hint: 'In the party’s time zone, ' + party.timezone.replaceAll('_', ' ') + '.' }) %>
+<%~ include('/admin/field', { name: 'endsAt', label: 'Ends (optional)', type: 'datetime-local', value: text('endsAt'), error: errors.endsAt }) %>
+  <button class="button-secondary" type="submit">Add date</button>
+</form>
+<% } else { %>
+<p class="hint">A poll can have at most <%= it.maxDates %> dates.</p>
+<% } %>
+<h2>Vote</h2>
+<form method="post" action="<%= path %>/<%= voting ? 'stop' : 'start' %>">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<% if (voting) { %>
+  <p>If you stop the vote without picking a date, guests see <%= it.partyWhen %> again.</p>
+  <button class="button-secondary" type="submit">Stop the vote</button>
+<% } else if (results.length < it.minDates) { %>
+  <p>Add at least <%= it.minDates %> dates to start the vote.</p>
+<% } else { %>
+  <p>While guests vote they do not see the party’s date, and RSVPs, reminders and the calendar button wait until you pick one.</p>
+  <button<%~ hasVotes ? ' class="button-secondary"' : '' %> type="submit"><%= hasVotes ? 'Open the vote again' : 'Start the vote' %></button>
+<% } %>
+</form>
+<% } %>

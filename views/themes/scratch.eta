@@ -5,7 +5,7 @@
   <div class="ticket-panel" aria-hidden="true">
     <div class="ticket-prize">
       <p class="opening-headline"><%= values.headline || it.title %></p>
-      <p class="opening-when"><%= it.when.date %></p>
+      <p class="opening-when"><%= it.when?.date ?? 'Date to be decided' %></p>
     </div>
 <% if (values.scratchImage) { %>
     <img class="ticket-picture" src="<%= picturePath %>/<%= values.scratchImage %>" alt="" hidden>

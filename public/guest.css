@@ -204,6 +204,16 @@ h3 {
   list-style: none;
 }
 
+.votes {
+  margin-bottom: 0.75rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
 .qr {
   margin-top: 0.75rem;
   background: #fff;

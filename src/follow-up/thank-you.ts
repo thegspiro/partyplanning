@@ -111,11 +111,6 @@ export function reviewFingerprint(chosen: readonly ThankYou[]): string {
   return createHash('sha256').update(JSON.stringify(messages)).digest('base64url');
 }
 
-/** Guests are thanked for a party that has at least begun. */
-export function canThank(party: Pick<Party, 'startsAt'>, now: Date): boolean {
-  return party.startsAt <= now;
-}
-
 /**
  * Queues the reviewed messages for the people the admin left ticked, one email each. Returns how many, or null if anything
  * changed since the review. Sending the same review twice finds nobody left to thank.

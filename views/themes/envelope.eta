@@ -4,7 +4,7 @@
   <div class="env-card opening-card" aria-hidden="true">
     <p class="opening-eyebrow"><%= values.eyebrow %></p>
     <p class="opening-headline"><%= values.headline || it.title %></p>
-    <p class="opening-when"><%= it.when.date %></p>
+    <p class="opening-when"><%= it.when?.date ?? 'Date to be decided' %></p>
   </div>
   <div class="env-pocket" aria-hidden="true">
     <span class="env-to opening-names"><%= it.opening.guestName %></span>
