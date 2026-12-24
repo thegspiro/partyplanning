@@ -30,7 +30,14 @@ const auth = fakeAdminAuth();
 /** What Memtly was asked to create. It refuses while problem is set. */
 let created: GalleryRequest[] = [];
 let problem: Error | null = null;
+let refusedKeys: string[] = [];
+let keysToRefuse = 0;
 const memtly = {
+  acceptsKey: ({ key }: { key: string }) => {
+    if (refusedKeys.length >= keysToRefuse) return Promise.resolve(true);
+    refusedKeys.push(key);
+    return Promise.resolve(false);
+  },
   createGallery: (gallery: GalleryRequest) => {
     created.push(gallery);
     return problem ? Promise.reject(problem) : Promise.resolve();
@@ -78,6 +85,8 @@ afterAll(async () => {
 beforeEach(async () => {
   created = [];
   problem = null;
+  refusedKeys = [];
+  keysToRefuse = 0;
   await pool.query('DELETE FROM jobs');
 });
 
@@ -154,6 +163,28 @@ describe('automatic galleries', () => {
     await jobs.runDue();
     const stored = (await row(path))['memtly_gallery_key_enc'] as Buffer;
     expect(stored.includes(created[0]?.key ?? '')).toBe(false);
+  });
+
+  test('a key that Memtly cannot use is replaced before the gallery is made', async () => {
+    const path = await party('Unlucky');
+    keysToRefuse = 2;
+    await jobs.runDue();
+    expect(created).toHaveLength(1);
+    const key = created[0]?.key ?? '';
+    expect(new Set([...refusedKeys, key]).size).toBe(3);
+    expect((await row(path))['memtly_status']).toBe('ready');
+    expect(await guestUrl(path)).toContain(`&key=${key}`);
+  });
+
+  test('gives up for now when Memtly accepts no key at all', async () => {
+    const path = await party('Hopeless');
+    keysToRefuse = Infinity;
+    await jobs.runDue();
+    expect(created).toHaveLength(0);
+    expect(await row(path)).toMatchObject({
+      memtly_status: 'pending',
+      memtly_error: 'Memtly did not accept any key for the gallery.',
+    });
   });
 
   test('a duplicated party gets its own gallery with a name of its own', async () => {

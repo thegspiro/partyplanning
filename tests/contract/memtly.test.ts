@@ -19,12 +19,14 @@ const service = {
 };
 const client = memtlyClient(service);
 
-function gallery(name: string) {
-  return {
-    name,
-    identifier: randomBytes(16).toString('hex'),
-    key: randomBytes(24).toString('hex'),
-  };
+/** A gallery that does not exist yet, with a key that Memtly can use or, if asked, cannot. */
+async function gallery(name: string, { usable }: { usable: boolean } = { usable: true }) {
+  const identifier = randomBytes(16).toString('hex');
+  for (let tried = 0; tried < 2000; tried += 1) {
+    const key = randomBytes(24).toString('hex');
+    if ((await client.acceptsKey({ identifier, key })) === usable) return { name, identifier, key };
+  }
+  throw new Error(`No ${usable ? 'usable' : 'unusable'} key found`);
 }
 
 /** Where a guest without any cookies ends up after following redirects. */
@@ -73,7 +75,7 @@ beforeAll(async () => {
 
 describe('the pinned Memtly', () => {
   test('creates a gallery that opens with the guest link', async () => {
-    const wanted = gallery('Zoë’s party & friends');
+    const wanted = await gallery('Zoë’s party & friends');
     await client.createGallery(wanted);
     const { path, html } = await visit(wanted.identifier, wanted.key);
     expect(path).toBe('/Gallery');
@@ -81,29 +83,37 @@ describe('the pinned Memtly', () => {
   });
 
   test('keeps out guests with a wrong key', async () => {
-    const wanted = gallery('Locked');
+    const wanted = await gallery('Locked');
     await client.createGallery(wanted);
     expect((await visit(wanted.identifier, 'wrong')).path).toBe('/Error');
   });
 
+  // If this fails, Memtly may have fixed its links, and acceptsKey is no longer needed.
+  test('cannot open a gallery whose key acceptsKey refuses', async () => {
+    const wanted = await gallery('Unlucky', { usable: false });
+    await expect(client.createGallery(wanted)).rejects.toThrow('does not open');
+  }, 60_000);
+
   test('accepts the same request twice', async () => {
-    const wanted = gallery('Twice');
+    const wanted = await gallery('Twice');
     await client.createGallery(wanted);
     await expect(client.createGallery(wanted)).resolves.toBeUndefined();
   });
 
   test('reports a name that another gallery has', async () => {
-    await client.createGallery(gallery('Taken'));
-    await expect(client.createGallery(gallery('Taken'))).rejects.toThrow('already exists');
+    await client.createGallery(await gallery('Taken'));
+    await expect(client.createGallery(await gallery('Taken'))).rejects.toThrow('already exists');
   });
 
   test('takes a name of 100 characters', async () => {
-    await expect(client.createGallery(gallery('n'.repeat(100)))).resolves.toBeUndefined();
+    await expect(client.createGallery(await gallery('n'.repeat(100)))).resolves.toBeUndefined();
   });
 
   test('reports a wrong service password', async () => {
     const wrong = memtlyClient({ ...service, password: 'wrong' });
-    await expect(wrong.createGallery(gallery('Never'))).rejects.toThrow('user name or password');
+    await expect(wrong.createGallery(await gallery('Never'))).rejects.toThrow(
+      'user name or password',
+    );
   });
 
   test('does not let visitors register', async () => {

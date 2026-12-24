@@ -30,6 +30,8 @@ const JOB_TYPE = 'memtly.create-gallery';
 const MAX_ATTEMPTS = 5;
 const KEY_CONTEXT = 'memtly-key';
 const MAX_NAME_LENGTH = 100;
+/** Each has a 63 in 64 chance, so needing more than this means something else is wrong. */
+const MAX_KEYS = 10;
 
 const jobPayload = z.object({ partyId: z.number().int().positive() });
 
@@ -39,7 +41,8 @@ export type PhotoGalleries = ReturnType<typeof photoGalleries>;
 export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptions) {
   /**
    * Asks for a gallery to be created in the background. The identifier and key are chosen here
-   * and kept, so that every attempt asks for the same gallery and none is created twice.
+   * and kept, so that every attempt asks for the same gallery and none is created twice. Only a
+   * key that Memtly cannot use is replaced, before there is a gallery.
    * Returns false when the party already has a working gallery.
    */
   async function request(connection: Connection, partyId: number): Promise<boolean> {
@@ -50,11 +53,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
               memtly_gallery_key_enc = COALESCE(memtly_gallery_key_enc, ?),
               memtly_gallery_id = COALESCE(memtly_gallery_id, ?)
         WHERE id = ? AND memtly_status <> 'ready'`,
-      [
-        secrets.seal(randomBytes(24).toString('hex'), KEY_CONTEXT),
-        randomBytes(16).toString('hex'),
-        partyId,
-      ],
+      [secrets.seal(newKey(), KEY_CONTEXT), randomBytes(16).toString('hex'), partyId],
     );
     // affectedRows also counts a row that was found but did not change.
     if (result.affectedRows === 0) return false;
@@ -91,11 +90,16 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
         [status, error, partyId, party.identifier],
       );
     try {
-      await client.createGallery({
-        name: galleryName(party.title, party.slug),
-        identifier: party.identifier,
-        key: secrets.open(party.sealedKey, KEY_CONTEXT),
-      });
+      const { identifier } = party;
+      const key = await usableKey(
+        pool,
+        client,
+        partyId,
+        identifier,
+        secrets.open(party.sealedKey, KEY_CONTEXT),
+      );
+      if (key === null) return;
+      await client.createGallery({ name: galleryName(party.title, party.slug), identifier, key });
     } catch (error) {
       const message =
         error instanceof MemtlyError
@@ -105,6 +109,31 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
       throw error;
     }
     await finish('ready', null);
+  }
+
+  /**
+   * This key, or a new one that is saved if Memtly cannot use it. Null when an admin entered a
+   * gallery by hand in the meantime.
+   */
+  async function usableKey(
+    pool: Pool,
+    client: MemtlyClient,
+    partyId: number,
+    identifier: string,
+    key: string,
+  ): Promise<string | null> {
+    let candidate = key;
+    for (let tried = 0; tried < MAX_KEYS; tried += 1) {
+      if (await client.acceptsKey({ identifier, key: candidate })) return candidate;
+      candidate = newKey();
+      const [saved] = await pool.execute<ResultSetHeader>(
+        `UPDATE parties SET memtly_gallery_key_enc = ?
+          WHERE id = ? AND memtly_status = 'pending' AND memtly_gallery_id = ?`,
+        [secrets.seal(candidate, KEY_CONTEXT), partyId, identifier],
+      );
+      if (saved.affectedRows === 0) return null;
+    }
+    throw new MemtlyError('Memtly did not accept any key for the gallery.');
   }
 
   async function isReady(database: Database, partyId: number): Promise<boolean> {
@@ -183,6 +212,10 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
       return rows as { slug: string; title: string }[];
     },
   };
+}
+
+function newKey(): string {
+  return randomBytes(24).toString('hex');
 }
 
 /**
