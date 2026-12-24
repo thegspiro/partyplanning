@@ -70,6 +70,23 @@ export function parseAddColumn(statement: string): { table: string; column: stri
   return { table, column };
 }
 
+const ADD_CONSTRAINT =
+  /^ALTER\s+TABLE\s+(?:`(\w+)`|(\w+))\s+ADD\s+CONSTRAINT\s+(?:`(\w+)`|(\w+))\s/i;
+
+/** The same for `ALTER TABLE t ADD CONSTRAINT c ...`. */
+export function parseAddConstraint(
+  statement: string,
+): { table: string; constraint: string } | null {
+  const match = ADD_CONSTRAINT.exec(statement);
+  const table = match?.[1] ?? match?.[2];
+  const constraint = match?.[3] ?? match?.[4];
+  if (table === undefined || constraint === undefined) return null;
+  if (hasTopLevelComma(statement)) {
+    throw new Error(`Add only one constraint per statement (${table}.${constraint})`);
+  }
+  return { table, constraint };
+}
+
 function hasTopLevelComma(statement: string): boolean {
   let depth = 0;
   let index = 0;

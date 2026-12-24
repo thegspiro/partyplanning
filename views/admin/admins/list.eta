@@ -1,0 +1,47 @@
+<% layout('/admin/layout', it) %>
+<% if (it.problem) { %>
+<p class="notice notice-error" role="alert"><%= it.problem %></p>
+<% } %>
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Passkeys</th><th scope="col">Actions</th></tr>
+    </thead>
+    <tbody>
+<% const status = { active: 'Active', waiting: 'Setting up', disabled: 'Disabled' } %>
+<% for (const row of it.admins) { %>
+      <tr>
+        <td><%= row.displayName %></td>
+        <td><%= row.email %></td>
+        <td><%= status[row.status] %></td>
+        <td><%= row.passkeys %></td>
+        <td>
+<% if (row.id === it.admin.id) { %>
+          <span class="muted">You</span>
+<% } else { %>
+<% if (row.canGetSetupLink) { %>
+          <form method="post" action="/admin/admins/<%= row.id %>/setup-link">
+            <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+            <button class="link-button" type="submit" aria-label="New setup link for <%= row.displayName %>">New setup link</button>
+          </form>
+<% } %>
+          <form method="post" action="/admin/admins/<%= row.id %>/<%= row.status === 'disabled' ? 'enable' : 'disable' %>">
+            <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+            <button class="link-button" type="submit" aria-label="<%= row.status === 'disabled' ? 'Enable' : 'Disable' %> <%= row.displayName %>"><%= row.status === 'disabled' ? 'Enable' : 'Disable' %></button>
+          </form>
+<% } %>
+        </td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+
+<h2>Invite an admin</h2>
+<p>Admins can see and change everything. You get a link to send them, which they use to choose a password and set up a passkey.</p>
+<form method="post" action="/admin/admins">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+<%~ include('/admin/field', { name: 'display_name', label: 'Name', max: 100, required: true, value: it.values.display_name, error: it.errors.display_name }) %>
+<%~ include('/admin/field', { name: 'email', label: 'Email', type: 'email', max: 254, required: true, value: it.values.email, error: it.errors.email }) %>
+  <button type="submit">Create setup link</button>
+</form>

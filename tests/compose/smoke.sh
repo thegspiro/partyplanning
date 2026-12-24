@@ -55,6 +55,10 @@ for name in db_password db_root_password; do
   od -An -N24 -tx1 /dev/urandom | tr -d ' \n' >"$work/secrets/$name"
   chmod 644 "$work/secrets/$name"
 done
+for name in app_secret_key app_encryption_key; do
+  head -c 32 /dev/urandom | base64 >"$work/secrets/$name"
+  chmod 644 "$work/secrets/$name"
+done
 
 echo '== Published ports =='
 published up --detach --wait
@@ -63,6 +67,8 @@ expect 'healthz before migrating' 200 "$(http_status "$url/healthz")"
 expect 'readyz before migrating' 503 "$(http_status "$url/readyz")"
 published run --rm app node dist/cli.js migrate
 expect 'readyz after migrating' 200 "$(http_status "$url/readyz")"
+expect 'login page' 200 "$(http_status "$url/admin/login")"
+expect 'stylesheet' 200 "$(http_status "$url/assets/admin.css")"
 expect 'readyz through Cloudflare' 404 \
   "$(http_status --header 'CF-Connecting-IP: 203.0.113.7' "$url/readyz")"
 expect 'app user' node "$(published exec -T app id -un)"

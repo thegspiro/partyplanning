@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { adminArea, type AdminOptions } from './admin/area.ts';
@@ -10,10 +11,19 @@ export interface AppOptions {
   checkReadiness: ReadinessCheck;
   /** Without this there are no /admin routes at all. */
   admin?: AdminOptions;
+  /** The signed-out pages under /admin, such as the login form. */
+  loginPages?: (app: FastifyInstance) => Promise<void>;
 }
 
-export function buildApp({ logger, checkReadiness, admin }: AppOptions): FastifyInstance {
+export function buildApp({
+  logger,
+  checkReadiness,
+  admin,
+  loginPages,
+}: AppOptions): FastifyInstance {
   const app = Fastify({ logger });
+
+  void app.register(cookie);
 
   void app.register((health, _options, done) => {
     health.addHook('onRequest', async (request, reply) => {
@@ -43,6 +53,7 @@ export function buildApp({ logger, checkReadiness, admin }: AppOptions): Fastify
   void app.register(fastifyStatic, { root: ASSETS_DIR, prefix: '/assets/', index: false });
   void app.register(guestPages);
   if (admin) void app.register(adminArea, { ...admin, prefix: '/admin' });
+  if (loginPages) void app.register(loginPages, { prefix: '/admin' });
 
   return app;
 }

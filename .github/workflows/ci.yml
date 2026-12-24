@@ -48,6 +48,13 @@ jobs:
           TEST_DB_PORT: 3306
           TEST_DB_USER: root
           TEST_DB_PASSWORD: ci-only
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: 3306
+          TEST_DB_USER: root
+          TEST_DB_PASSWORD: ci-only
 
   compose:
     runs-on: ubuntu-24.04

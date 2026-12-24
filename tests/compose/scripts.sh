@@ -112,6 +112,10 @@ for name in db_password db_root_password; do
   od -An -N24 -tx1 /dev/urandom | tr -d ' \n' >"$work/deploy/secrets/$name"
   chmod 644 "$work/deploy/secrets/$name"
 done
+for name in app_secret_key app_encryption_key; do
+  head -c 32 /dev/urandom | base64 >"$work/deploy/secrets/$name"
+  chmod 644 "$work/deploy/secrets/$name"
+done
 
 docker run --detach --name party-test-registry --publish 127.0.0.1:15000:5000 \
   registry:3 >/dev/null

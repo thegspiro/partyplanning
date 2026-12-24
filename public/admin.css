@@ -234,6 +234,14 @@ td {
   color: var(--muted);
 }
 
+.codes {
+  columns: 2;
+  max-width: 24rem;
+  padding: 0;
+  list-style: none;
+  font-size: 1.1rem;
+}
+
 .details {
   display: grid;
   grid-template-columns: minmax(7rem, max-content) 1fr;

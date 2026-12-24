@@ -14,7 +14,9 @@ services:
       DB_NAME: ${DB_NAME:?set DB_NAME in .env}
       DB_USER: ${DB_USER:?set DB_USER in .env}
       DB_PASSWORD_FILE: /run/secrets/db_password
-    secrets: [db_password]
+      APP_SECRET_KEY_FILE: /run/secrets/app_secret_key
+      APP_ENCRYPTION_KEY_FILE: /run/secrets/app_encryption_key
+    secrets: [db_password, app_secret_key, app_encryption_key]
     depends_on:
       db: { condition: service_healthy }
     ports:
@@ -48,6 +50,10 @@ services:
     restart: unless-stopped
 
 secrets:
+  app_encryption_key:
+    file: ./secrets/app_encryption_key
+  app_secret_key:
+    file: ./secrets/app_secret_key
   db_password:
     file: ./secrets/db_password
   db_root_password:
