@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { isTimeZone } from './party-time.ts';
 
@@ -24,6 +25,8 @@ export interface Config {
   trustedProxies: string[];
   /** Time zone a new party starts with. */
   defaultTimezone: string;
+  /** Folder for uploaded pictures. */
+  uploadDir: string;
   db: DatabaseConfig;
 }
 
@@ -100,6 +103,10 @@ const schema = databaseSchema.extend({
     .string()
     .refine(isTimeZone, 'must be an IANA time zone such as America/New_York')
     .default('America/New_York'),
+  UPLOAD_DIR: z
+    .string()
+    .refine(isAbsolute, 'must be a full path such as /data/uploads')
+    .default('/data/uploads'),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -112,6 +119,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     encryptionKey: parsed.APP_ENCRYPTION_KEY,
     trustedProxies: parsed.TRUSTED_PROXY_CIDRS,
     defaultTimezone: parsed.APP_TIMEZONE_DEFAULT,
+    uploadDir: parsed.UPLOAD_DIR,
     db: databaseConfig(parsed),
   };
 }

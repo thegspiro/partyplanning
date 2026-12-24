@@ -64,6 +64,7 @@ beforeEach(() => {
     inviteGuestPages: inviteGuestPages({
       pool,
       baseUrl: new URL(ORIGIN),
+      uploadDir: '/nonexistent',
       secretKey: Buffer.alloc(32, 1),
       trustedProxies: [],
     }),

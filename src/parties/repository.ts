@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
+import { DEFAULT_THEME, readTheme, type Theme } from '../themes/theme.ts';
 import { copyExtraDetails } from './extra-details.ts';
 import {
   slugify,
@@ -66,15 +67,17 @@ const SELECT_PARTY = `
          ics_sequence AS icsSequence, updated_at AS updatedAt,
          archived_at AS archivedAt, serving_style AS servingStyle, show_potluck AS showPotluck,
          ask_mailing_address AS askMailingAddress,
+         theme_template AS themeTemplate, theme_settings AS themeSettings,
          ${DETAIL_FIELDS.map((field) => `${DETAIL_COLUMNS[field]} AS ${field}`).join(', ')}
     FROM parties`;
 
 /** Later than the stored time even within one millisecond, because edits compare it. */
 const NEXT_UPDATED_AT = 'GREATEST(UTC_TIMESTAMP(3), updated_at + INTERVAL 1000 MICROSECOND)';
 
-function toParty(row: RowDataPacket): Party {
+function toParty({ themeTemplate, themeSettings, ...row }: RowDataPacket): Party {
   return {
-    ...(row as unknown as Party),
+    ...(row as Party),
+    theme: readTheme(themeTemplate, themeSettings),
     rsvpLocked: Boolean(row['rsvpLocked']),
     allowRsvpEdits: Boolean(row['allowRsvpEdits']),
     addressAfterYes: Boolean(row['addressAfterYes']),
@@ -121,7 +124,7 @@ export async function createParty(
   adminId: number,
   finish?: (partyId: number) => Promise<void>,
 ): Promise<string> {
-  const { id, slug } = await insertParty(database, details, adminId);
+  const { id, slug } = await insertParty(database, details, adminId, DEFAULT_THEME);
   await addBuiltinFields(database, id);
   await finish?.(id);
   return slug;
@@ -131,6 +134,7 @@ async function insertParty(
   database: Database,
   details: PartyDetails,
   adminId: number,
+  { template, settings }: Theme,
 ): Promise<{ id: number; slug: string }> {
   const base = slugify(details.title);
   for (let number = 1; ; number += 1) {
@@ -138,10 +142,10 @@ async function insertParty(
     try {
       const [result] = await database.execute<ResultSetHeader>(
         `INSERT INTO parties
-           (slug, ics_uid, created_by, created_at, updated_at,
+           (slug, ics_uid, created_by, theme_template, theme_settings, created_at, updated_at,
             ${DETAIL_FIELDS.map((field) => DETAIL_COLUMNS[field]).join(', ')})
-         VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
-        [slug, randomUUID(), adminId, ...detailValues(details)],
+         VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), ${DETAIL_FIELDS.map(() => '?').join(', ')})`,
+        [slug, randomUUID(), adminId, template, JSON.stringify(settings), ...detailValues(details)],
       );
       return { id: result.insertId, slug };
     } catch (error) {
@@ -179,6 +183,21 @@ export async function touchParty(connection: Connection, party: Party): Promise<
     `UPDATE parties SET updated_at = ${NEXT_UPDATED_AT}
       WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
     [party.id, party.updatedAt],
+  );
+  return result.affectedRows === 1;
+}
+
+/** Returns false, changing nothing, if the party was changed since `party` was read. */
+export async function updateTheme(
+  database: Database,
+  party: Party,
+  { template, settings }: Theme,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    `UPDATE parties
+        SET theme_template = ?, theme_settings = ?, updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = ? AND updated_at = ? AND archived_at IS NULL`,
+    [template, JSON.stringify(settings), party.id, party.updatedAt],
   );
   return result.affectedRows === 1;
 }
@@ -241,8 +260,8 @@ function copyTitle(title: string): string {
 }
 
 /**
- * Copies a party's settings, extra details, menu and RSVP questions into a new draft and returns its
- * slug. RSVPs start open.
+ * Copies a party's settings, theme, extra details, menu and RSVP questions into a new draft and
+ * returns its slug. RSVPs start open.
  */
 export async function duplicateParty(
   database: Database,
@@ -258,6 +277,7 @@ export async function duplicateParty(
       rsvpLocked: false,
     },
     adminId,
+    party.theme,
   );
   await copyFields(database, party.id, copy.id);
   await copyExtraDetails(database, party.id, copy.id);

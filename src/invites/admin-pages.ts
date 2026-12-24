@@ -18,6 +18,7 @@ import { headcount } from './headcount.ts';
 import { qrPng, qrSvg } from './qr.ts';
 import {
   countOpens,
+  firstViews,
   findInvite,
   invitedContactIds,
   inviteName,
@@ -95,6 +96,7 @@ function notice(request: FastifyRequest): string | undefined {
 
 const EVENT_TEXTS = {
   link_opened: 'Opened the link',
+  invite_viewed: 'Saw the invitation',
   rsvp_submitted: 'Sent an RSVP',
   rsvp_updated: 'Changed the RSVP',
 } as const;
@@ -459,6 +461,7 @@ function registerRoutes(
       (invite) => !invite.revokedAt && !isHeld(invite),
     );
     const opens = await countOpens(pool, party.id);
+    const views = await firstViews(pool, party.id);
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const when = (at: Date | undefined) => (at ? momentText(at, party.timezone) : null);
     return reply.adminView('admin/invites/tracking', {
@@ -468,6 +471,7 @@ function registerRoutes(
         invites: invites.length,
         // Someone whose RSVP an admin entered may never have opened the link.
         opened: invites.filter(({ id }) => opens.has(id)).length,
+        viewed: invites.filter(({ id }) => views.has(id)).length,
         replied: invites.filter(({ id }) => rsvps.has(id)).length,
       },
       invites: invites.map((invite) => {
@@ -479,6 +483,7 @@ function registerRoutes(
           opens: open?.opens ?? 0,
           firstOpened: when(open?.firstOpenedAt),
           lastOpened: when(open?.lastOpenedAt),
+          viewed: when(views.get(invite.id)),
           reply: rsvp ? replyText(rsvp) : null,
           replied: when(rsvp?.firstSubmittedAt),
           changed: rsvp && rsvp.version > 1 ? when(rsvp.updatedAt) : null,

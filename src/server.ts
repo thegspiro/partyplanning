@@ -17,6 +17,7 @@ import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
 import { partyPages } from './parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
+import { themePages } from './themes/theme-pages.ts';
 import { databaseReadiness } from './readiness.ts';
 
 async function main(): Promise<void> {
@@ -38,6 +39,7 @@ async function main(): Promise<void> {
         invitePages(pool, inviteLinks(config.baseUrl, createSecretBox(config.encryptionKey))),
         fieldPages(pool),
         foodPages(pool),
+        themePages(pool, config.uploadDir),
         responsePages(pool),
         addressPages(pool),
         contactPages(pool),
@@ -49,6 +51,7 @@ async function main(): Promise<void> {
       baseUrl: config.baseUrl,
       secretKey: config.secretKey,
       trustedProxies: config.trustedProxies,
+      uploadDir: config.uploadDir,
     }),
   });
   app.addHook('onClose', () => pool.end());

@@ -2,11 +2,11 @@ import formbody from '@fastify/formbody';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { findAddresses, isMailable } from '../contacts/address.ts';
-import { renderEndedPage, renderPartyPage } from '../guest/pages.ts';
+import { renderEndedPage, renderPartyPage, themeView } from '../guest/pages.ts';
 import { clientIpResolver } from '../http/client-ip.ts';
 import { RequestError } from '../http/errors.ts';
 import type { FieldErrors } from '../http/forms.ts';
-import { rateLimit } from '../http/rate-limit.ts';
+import { rateLimit, type RateLimit } from '../http/rate-limit.ts';
 import { securityHeaders } from '../http/security-headers.ts';
 import { renderView } from '../http/views.ts';
 import { listExtraDetails } from '../parties/extra-details.ts';
@@ -19,6 +19,8 @@ import { rsvpFormView } from '../rsvp/form-view.ts';
 import { findRsvp, listFields, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
 import { csrfToken, csrfTokenMatches, randomToken } from '../security/tokens.ts';
+import { sendThemeFile } from '../themes/files.ts';
+import { themeImages } from '../themes/images.ts';
 import { giveAddress } from './guest-address.ts';
 import { guestList, potluckDishes } from './guest-list.ts';
 import { placesFor, placesText } from './headcount.ts';
@@ -29,6 +31,7 @@ import {
   isHeld,
   listInvites,
   recordEvent,
+  recordView,
   type Invite,
 } from './repository.ts';
 import { hashToken, isToken } from './token.ts';
@@ -41,6 +44,8 @@ const COOKIE_OPTIONS = {
   path: '/',
   maxAge: 180 * 24 * 60 * 60,
 } as const;
+/** Set on a guest's own pages once they opened the invitation, so it plays only the first time. */
+const OPENED_COOKIE = '__Secure-party_opened';
 const MINUTE_MS = 60_000;
 
 export interface InviteGuestOptions {
@@ -48,10 +53,14 @@ export interface InviteGuestOptions {
   baseUrl: URL;
   secretKey: Buffer;
   trustedProxies: readonly string[];
+  uploadDir: string;
 }
 
 interface GuestRoute {
   Params: { token: string };
+}
+interface ThemeFileRoute {
+  Params: { token: string; file: string };
 }
 
 /** The invite a request's link belongs to, with a party that guests can see. */
@@ -72,15 +81,21 @@ class NoInviteError extends RequestError {
 export function inviteGuestPages(options: InviteGuestOptions) {
   const { pool, baseUrl, secretKey } = options;
   const resolveIp = clientIpResolver(options.trustedProxies);
+  const images = themeImages(options.uploadDir);
   const pageLimit = rateLimit(60, MINUTE_MS);
+  /** For what a page loads by itself, which should not use up the guest's pages. */
+  const pagePartLimit = rateLimit(240, MINUTE_MS);
   const unknownLinkLimit = rateLimit(20, MINUTE_MS);
   const submitLimit = rateLimit(10, MINUTE_MS);
 
   /** Null when the party has ended, after which every address shows the same page. */
-  async function findVisit(request: FastifyRequest<GuestRoute>): Promise<Visit | null> {
+  async function findVisit(
+    request: FastifyRequest<GuestRoute>,
+    limit: RateLimit = pageLimit,
+  ): Promise<Visit | null> {
     const { token } = request.params;
     const { ip } = resolveIp(request.ip, request.headers['cf-connecting-ip']);
-    if (unknownLinkLimit.exceeded(ip) || !pageLimit.use(ip)) {
+    if (unknownLinkLimit.exceeded(ip) || !limit.use(ip)) {
       throw new RequestError(429, 'Too many tries. Wait a minute, then open this page again.');
     }
     const invite = isToken(token) ? await findInviteByToken(pool, hashToken(token)) : null;
@@ -136,10 +151,18 @@ export function inviteGuestPages(options: InviteGuestOptions) {
     });
   }
 
+  function formToken(request: FastifyRequest<GuestRoute>, reply: FastifyReply): string {
+    return csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply)));
+  }
+
+  const themePath = (visit: Visit) => `${visit.path}/theme`;
+
   async function partyPage(
-    { invite, party, path }: Visit,
-    justSaved: 'rsvp' | 'address' | null,
+    visit: Visit,
+    page: { justSaved?: 'rsvp' | 'address' | null; opening?: boolean; viewedToken?: string },
   ): Promise<string> {
+    const { invite, party, path } = visit;
+    const { justSaved = null, opening = false, viewedToken } = page;
     const rsvp = await findRsvp(pool, invite.id);
     const saidYes = rsvp?.response === 'yes';
     const fields = await listFields(pool, party.id);
@@ -151,6 +174,9 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       saidYes,
       food: foodView(party, fields, potluckDishes(party, fields, invites, rsvps)),
       calendarUrl: `${path}/calendar.ics`,
+      themePath: themePath(visit),
+      opening: opening ? { guestName: inviteName(invite), partyUrl: `${path}/party` } : null,
+      viewed: viewedToken === undefined ? null : { url: `${path}/viewed`, csrfToken: viewedToken },
       guest: {
         path,
         name: inviteName(invite),
@@ -173,9 +199,10 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   async function rsvpPage(
     request: FastifyRequest<GuestRoute>,
     reply: FastifyReply,
-    { invite, party, path }: Visit,
+    visit: Visit,
     submitted?: { values?: FormValues; errors: Record<string, string> },
   ): Promise<FastifyReply> {
+    const { invite, party, path } = visit;
     const rsvp = await findRsvp(pool, invite.id);
     const fields = await listFields(pool, party.id);
     const spec = rsvpFormSpec(party, invite, fields);
@@ -186,9 +213,10 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       reply,
       renderView('guest/rsvp', {
         title: party.title,
+        theme: themeView(party, themePath(visit)),
         path,
         name: inviteName(invite),
-        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        csrfToken: formToken(request, reply),
         closed: rsvpClosed(party, rsvp !== null, new Date()),
         replyLabels: replyLabels(party),
         saved: rsvp && readableRsvp(invite, spec.fields, rsvp),
@@ -207,9 +235,10 @@ export function inviteGuestPages(options: InviteGuestOptions) {
   async function addressPage(
     request: FastifyRequest<GuestRoute>,
     reply: FastifyReply,
-    { invite, party, path }: Visit,
+    visit: Visit,
     submitted?: { values: Record<string, unknown>; errors: FieldErrors },
   ): Promise<FastifyReply> {
+    const { invite, party, path } = visit;
     const { members } = invite;
     const saved = await membersWithAddress(invite);
     const without = members.filter((member) => !saved.includes(member));
@@ -220,9 +249,10 @@ export function inviteGuestPages(options: InviteGuestOptions) {
       reply,
       renderView('guest/address', {
         title: party.title,
+        theme: themeView(party, themePath(visit)),
         path,
         name: inviteName(invite),
-        csrfToken: csrfToken(secretKey, csrfSeed(request, guestCookie(request, reply))),
+        csrfToken: formToken(request, reply),
         members: members.map(({ contactId, name }) => ({ contactId, name })),
         savedNames: new Intl.ListFormat('en-US').format(saved.map(({ name }) => name)),
         ticked,
@@ -260,7 +290,38 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         await recordEvent(pool, visit.invite.id, 'link_opened', userAgent);
       }
       guestCookie(request, reply);
-      return reply.redirect(`${visit.path}/party`, 303);
+      const plays =
+        visit.party.theme.template !== null && request.cookies[OPENED_COOKIE] === undefined;
+      return reply.redirect(`${visit.path}/${plays ? 'invite' : 'party'}`, 303);
+    });
+
+    app.get<GuestRoute>('/i/:token/invite', async (request, reply) => {
+      const visit = await findVisit(request);
+      if (!visit) return html(reply, renderEndedPage());
+      if (visit.party.theme.template === null) return reply.redirect(`${visit.path}/party`, 303);
+      const viewedToken = formToken(request, reply);
+      return html(reply, await partyPage(visit, { opening: true, viewedToken }));
+    });
+
+    app.post<GuestRoute>('/i/:token/viewed', async (request, reply) => {
+      const visit = await findVisit(request, pagePartLimit);
+      if (!visit) return reply.code(204).send();
+      checkCsrf(request);
+      await recordView(pool, visit.invite.id, request.headers['user-agent']);
+      if (visit.party.theme.template !== null) {
+        reply.setCookie(OPENED_COOKIE, '1', { ...COOKIE_OPTIONS, path: visit.path });
+      }
+      return reply.code(204).send();
+    });
+
+    app.get<ThemeFileRoute>('/i/:token/theme/:file', async (request, reply) => {
+      const visit = await findVisit(request, pagePartLimit);
+      if (!visit) throw new NoInviteError();
+      return sendThemeFile(reply, images, {
+        theme: visit.party.theme,
+        file: request.params.file,
+        path: themePath(visit),
+      });
     });
 
     app.get<GuestRoute & { Querystring: { rsvp?: string; address?: string } }>(
@@ -270,7 +331,15 @@ export function inviteGuestPages(options: InviteGuestOptions) {
         if (!visit) return html(reply, renderEndedPage());
         const { rsvp, address } = request.query;
         const justSaved = rsvp === 'saved' ? 'rsvp' : address === 'saved' ? 'address' : null;
-        return html(reply, await partyPage(visit, justSaved));
+        // With a theme, seeing the invitation means opening it.
+        const plain = visit.party.theme.template === null;
+        return html(
+          reply,
+          await partyPage(visit, {
+            justSaved,
+            ...(plain ? { viewedToken: formToken(request, reply) } : {}),
+          }),
+        );
       },
     );
 
