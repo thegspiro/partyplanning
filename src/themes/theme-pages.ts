@@ -10,11 +10,29 @@ import type { Party } from '../parties/party.ts';
 import { updateTheme } from '../parties/repository.ts';
 import { sendThemeFile } from './files.ts';
 import { MAX_IMAGE_BYTES, ThemeImageError, themeImages } from './images.ts';
-import { THEME_KEYS, THEME_TEMPLATES, themeElements } from './templates.ts';
+import {
+  ALL_ELEMENTS,
+  SHARED_ELEMENTS,
+  THEME_KEYS,
+  THEME_TEMPLATES,
+  type ThemeElement,
+} from './templates.ts';
 import { parseThemeForm, removeBox, themeValues, type Theme } from './theme.ts';
 
-const ELEMENTS = themeElements('envelope');
-const IMAGE_KEYS = ELEMENTS.filter(({ kind }) => kind === 'image').map(({ key }) => key);
+const IMAGE_KEYS = ALL_ELEMENTS.filter(({ kind }) => kind === 'image').map(({ key }) => key);
+
+const withRemoveBox = (elements: readonly ThemeElement[]) =>
+  elements.map((element) => ({ ...element, removeBox: removeBox(element.key) }));
+
+/** The controls of the page. Those of a template show only while it is picked. */
+const GROUPS = [
+  { template: null, name: 'Words and card', elements: withRemoveBox(SHARED_ELEMENTS) },
+  ...THEME_KEYS.map((key) => ({
+    template: key,
+    name: THEME_TEMPLATES[key].name,
+    elements: withRemoveBox(THEME_TEMPLATES[key].elements),
+  })),
+];
 
 interface PartyRoute {
   Params: { slug: string };
@@ -46,7 +64,7 @@ async function registerRoutes(
     limits: {
       fileSize: MAX_IMAGE_BYTES,
       files: IMAGE_KEYS.length,
-      fields: ELEMENTS.length + 10,
+      fields: ALL_ELEMENTS.length + 10,
       fieldSize: 1000,
     },
   });
@@ -67,7 +85,7 @@ async function registerRoutes(
       path: themePath(party),
       updatedAt: page.updatedAt ?? party.updatedAt.toISOString(),
       templates: THEME_KEYS.map((key) => [key, THEME_TEMPLATES[key].name]),
-      elements: ELEMENTS.map((element) => ({ ...element, removeBox: removeBox(element.key) })),
+      groups: GROUPS,
       images: party.theme.settings,
       values: page.values ?? {
         template: party.theme.template ?? 'none',

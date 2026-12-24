@@ -1,8 +1,15 @@
-/* The envelope. theme.css of the party, which src/themes/theme.ts writes, sets the colors. */
+/* The envelope. theme.css of the party, which src/themes/stylesheet.ts writes, sets the colors. */
 :root {
   --w: min(84vw, 400px);
   --h: calc(var(--w) * 0.68);
   --card-scale: 1.06;
+  --card-unit: var(--w);
+  --confetti-2: var(--seal);
+  --confetti-3: #d6a84a;
+  --confetti-at: 2050ms;
+  --grow-w: calc(var(--w) * 0.9 * var(--card-scale));
+  --grow-h: calc(var(--h) * 0.86 * var(--card-scale));
+  --grow-at: 2750ms;
 }
 
 .envelope {
@@ -46,47 +53,6 @@
   width: 90%;
   height: 86%;
   z-index: 2;
-  border-radius: 5px;
-  background:
-    linear-gradient(
-      color-mix(in srgb, var(--surface) 85%, transparent),
-      color-mix(in srgb, var(--surface) 85%, transparent)
-    ),
-    var(--card-image) center / cover,
-    var(--surface);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.18);
-  outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: -9px;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  text-align: center;
-  padding: 0 8%;
-  color: var(--text);
-}
-.env-eyebrow {
-  font: 400 calc(var(--w) * 0.075) / 1 var(--font-accent);
-  margin: 0 0 4px;
-}
-.env-headline {
-  font: 700 calc(var(--w) * 0.072 * var(--heading-scale)) / 1.1 var(--font-heading);
-  color: var(--accent);
-  margin: 0 0 8px;
-}
-/* Long names are cut here only; the party page shows all of them. */
-.env-headline,
-.env-to {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-.env-when {
-  font-size: calc(var(--w) * 0.036);
-  line-height: 1.3;
-  margin: 0;
-  letter-spacing: 0.02em;
 }
 
 /* Front pocket: side flaps in the base color, a lighter bottom flap, a V notch at the top. */
@@ -115,7 +81,6 @@
   /* Tall enough that the swashes of handwritten letters are not cut off. */
   font: 400 calc(var(--w) * 0.062) / 1.35 var(--font-accent);
   color: var(--on-envelope);
-  -webkit-line-clamp: 2;
 }
 
 /* Top flap: two faces; the back face carries the liner. */
@@ -195,91 +160,6 @@
 }
 .env-seal-right {
   clip-path: polygon(54% 0, 100% 0, 100% 100%, 46% 100%, 56% 62%, 44% 38%);
-}
-
-/* Confetti, unless the theme turns it off. */
-.env-confetti {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 7;
-}
-.env-confetti i {
-  position: absolute;
-  width: 8px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0;
-}
-.env-confetti i:nth-child(3n + 2) {
-  background: var(--seal);
-}
-.env-confetti i:nth-child(3n) {
-  background: #d6a84a;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.env-confetti i:nth-child(1) {
-  --dx: -150px;
-  --dy: -190px;
-  --r: 220deg;
-}
-.env-confetti i:nth-child(2) {
-  --dx: -90px;
-  --dy: -240px;
-  --r: -160deg;
-}
-.env-confetti i:nth-child(3) {
-  --dx: -30px;
-  --dy: -260px;
-  --r: 300deg;
-}
-.env-confetti i:nth-child(4) {
-  --dx: 40px;
-  --dy: -250px;
-  --r: -240deg;
-}
-.env-confetti i:nth-child(5) {
-  --dx: 100px;
-  --dy: -220px;
-  --r: 180deg;
-}
-.env-confetti i:nth-child(6) {
-  --dx: 160px;
-  --dy: -170px;
-  --r: -300deg;
-}
-.env-confetti i:nth-child(7) {
-  --dx: -170px;
-  --dy: -90px;
-  --r: 140deg;
-}
-.env-confetti i:nth-child(8) {
-  --dx: 175px;
-  --dy: -80px;
-  --r: -200deg;
-}
-.env-confetti i:nth-child(9) {
-  --dx: -120px;
-  --dy: -140px;
-  --r: 260deg;
-}
-.env-confetti i:nth-child(10) {
-  --dx: 125px;
-  --dy: -130px;
-  --r: -120deg;
-}
-.env-confetti i:nth-child(11) {
-  --dx: -60px;
-  --dy: -200px;
-  --r: 90deg;
-}
-.env-confetti i:nth-child(12) {
-  --dx: 65px;
-  --dy: -195px;
-  --r: -90deg;
 }
 
 /* ---------------- Timeline (ms after tap) ----------------
@@ -375,39 +255,5 @@
   }
   to {
     z-index: 6;
-  }
-}
-
-.is-open .env-confetti i {
-  animation: confetti 1000ms cubic-bezier(0.15, 0.7, 0.3, 1) 2050ms forwards;
-}
-@keyframes confetti {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) scale(0.4) rotate(0);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), calc(var(--dy) + 60px)) scale(1) rotate(var(--r));
-  }
-}
-
-.is-open #invitation {
-  animation: grow-page 600ms cubic-bezier(0.6, 0, 0.2, 1) 2750ms forwards;
-}
-@keyframes grow-page {
-  from {
-    visibility: visible;
-    clip-path: inset(
-      calc(50% - var(--h) * 0.43 * var(--card-scale))
-        calc(50% - var(--w) * 0.45 * var(--card-scale)) round 5px
-    );
-  }
-  to {
-    visibility: visible;
-    clip-path: inset(0 0 round 0);
   }
 }

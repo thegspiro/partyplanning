@@ -1,11 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { contrast, readableOn } from '../../src/themes/colors.ts';
-import { THEME_KEYS, themeElements } from '../../src/themes/templates.ts';
+import { themeCss } from '../../src/themes/stylesheet.ts';
+import { ALL_ELEMENTS, THEME_KEYS, THEME_TEMPLATES } from '../../src/themes/templates.ts';
 import {
   DEFAULT_THEME,
   parseThemeForm,
   readTheme,
-  themeCss,
   themeValues,
   usesImage,
 } from '../../src/themes/theme.ts';
@@ -15,7 +16,7 @@ const PICTURE = `${'a1'.repeat(16)}.webp`;
 /** What the form sends when nothing was changed. */
 const untouched = Object.fromEntries([
   ['template', 'envelope'],
-  ...themeElements('envelope').flatMap((element) =>
+  ...ALL_ELEMENTS.flatMap((element) =>
     element.kind === 'image' ? [] : [[element.key, element.fallback]],
   ),
 ]) as Record<string, string>;
@@ -25,10 +26,9 @@ function property(css: string, name: string): string {
 }
 
 describe('templates', () => {
-  test.each(THEME_KEYS)('%s has valid settings of its own', (key) => {
-    const elements = themeElements(key);
-    expect(new Set(elements.map((element) => element.key)).size).toBe(elements.length);
-    for (const element of elements) {
+  test('have valid settings, and no two share a key', () => {
+    expect(new Set(ALL_ELEMENTS.map(({ key }) => key)).size).toBe(ALL_ELEMENTS.length);
+    for (const element of ALL_ELEMENTS) {
       if (element.kind === 'choice') {
         expect(Object.keys(element.options)).toContain(element.fallback);
       } else if (element.kind === 'color') expect(element.fallback).toMatch(/^#[0-9a-f]{6}$/);
@@ -36,6 +36,26 @@ describe('templates', () => {
         expect(element.fallback.length).toBeLessThanOrEqual(element.maxLength);
       }
     }
+  });
+
+  test.each(THEME_KEYS)('%s has its files, and shows its settings when picked', (key) => {
+    expect(existsSync(`views/themes/${key}.eta`)).toBe(true);
+    expect(existsSync(`public/themes/${key}/theme.css`)).toBe(true);
+    expect(readFileSync('public/admin.css', 'utf8')).toContain(`[data-template='${key}']`);
+    const css = themeCss({ template: key, settings: {} }, '/t');
+    for (const [, file = ''] of css.matchAll(/url\("\/assets\/([^"]+)"\)/g)) {
+      expect(existsSync(`public/${file}`)).toBe(true);
+    }
+  });
+
+  test.each(THEME_KEYS)('%s colors the party page, readable as designed', (key) => {
+    const css = themeCss({ template: key, settings: {} }, '/t');
+    const values = themeValues(DEFAULT_THEME);
+    const { page } = THEME_TEMPLATES[key];
+    expect(css).not.toContain('undefined');
+    expect(property(css, '--background')).toBe(values[page.surface]);
+    expect(property(css, '--surface')).toBe(values[page.card]);
+    expect(property(css, '--accent')).toBe(values[page.accent]);
   });
 });
 
@@ -66,7 +86,9 @@ describe('the design form', () => {
     ['sealInitials', 'ABCD'],
     ['liner', '../../secret'],
     ['lettering', 'Comic Sans'],
-    ['template', 'scratch'],
+    ['template', 'flipbook'],
+    ['scratchShare', '10'],
+    ['curtainSign', 'x'.repeat(31)],
   ])('refuses %s = %j', (key, value) => {
     const result = parseThemeForm({ ...untouched, [key]: value });
     expect(result.success ? [] : Object.keys(result.errors)).toEqual([key]);
@@ -105,6 +127,22 @@ describe('the stylesheet', () => {
     expect(property(css, '--card-image')).toBe(`url("/i/token/theme/${PICTURE}")`);
     expect(css).not.toContain('red');
     expect(css).not.toContain('undefined');
+  });
+
+  test('has only the picked template, whose text is readable on any color', () => {
+    const settings = { envelopeColor: '#123456', giftImage: PICTURE, photoImage: PICTURE };
+    const gift = themeCss({ template: 'gift', settings }, '/t');
+    expect(property(gift, '--paper')).toBe(`url("/t/${PICTURE}")`);
+    expect(gift).not.toContain('#123456');
+    expect(property(themeCss({ template: 'photo', settings }, '/t'), '--photo')).toContain(PICTURE);
+    for (const color of ['#000000', '#777777', '#ffffff']) {
+      const photo = themeCss({ template: 'photo', settings: { photoFrame: color } }, '/t');
+      expect(contrast(color, property(photo, '--on-frame'))).toBeGreaterThanOrEqual(4.5);
+      const scratch = themeCss({ template: 'scratch', settings: { scratchFoil: color } }, '/t');
+      expect(contrast(color, property(scratch, '--on-foil'))).toBeGreaterThanOrEqual(4.5);
+      const curtain = themeCss({ template: 'curtain', settings: { curtainLights: color } }, '/t');
+      expect(contrast('#1b1416', property(curtain, '--on-sign'))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test.each(['#000000', '#ffffff', '#777777', '#fffaf2', '#ff0000', '#0000ff', '#00ff00'])(

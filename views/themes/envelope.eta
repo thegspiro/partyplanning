@@ -1,13 +1,13 @@
 <% const { values } = it.theme; %>
 <div class="envelope">
   <div class="env-back"></div>
-  <div class="env-card" aria-hidden="true">
-    <p class="env-eyebrow"><%= values.eyebrow %></p>
-    <p class="env-headline"><%= values.headline || it.title %></p>
-    <p class="env-when"><%= it.when.date %></p>
+  <div class="env-card opening-card" aria-hidden="true">
+    <p class="opening-eyebrow"><%= values.eyebrow %></p>
+    <p class="opening-headline"><%= values.headline || it.title %></p>
+    <p class="opening-when"><%= it.when.date %></p>
   </div>
   <div class="env-pocket" aria-hidden="true">
-    <span class="env-to"><%= it.opening.guestName %></span>
+    <span class="env-to opening-names"><%= it.opening.guestName %></span>
   </div>
   <div class="env-flap-wrap" aria-hidden="true">
     <div class="env-flap">
@@ -20,7 +20,7 @@
     <span class="env-seal-half env-seal-right"><%= values.sealInitials %></span>
   </div>
 <% if (values.flourish === 'confetti') { %>
-  <div class="env-confetti" aria-hidden="true"><%~ '<i></i>'.repeat(12) %></div>
+  <div class="confetti" aria-hidden="true"><%~ '<i></i>'.repeat(12) %></div>
 <% } %>
   <button class="open" type="button" aria-label="Open your invitation"></button>
 </div>
