@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createAdmin } from '../../src/admin/admins.ts';
@@ -24,6 +27,7 @@ import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { findRsvp, listFields, listHistory } from '../../src/rsvp/repository.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
+import { themePages } from '../../src/themes/theme-pages.ts';
 import { Browser } from '../support/browser.ts';
 import { CSRF, fakeAdminAuth, SIGNED_IN, TEST_ADMIN } from '../support/fake-admin-auth.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
@@ -31,6 +35,7 @@ import { createTestDatabase, type TestDatabase } from './database.ts';
 const ORIGIN = 'https://party.example.com';
 const links = inviteLinks(new URL(ORIGIN), createSecretBox(Buffer.alloc(32, 7)));
 const auth = fakeAdminAuth();
+const uploadDir = mkdtempSync(join(tmpdir(), 'party-uploads-'));
 
 let database: TestDatabase;
 let pool: Pool;
@@ -57,13 +62,20 @@ beforeEach(() => {
     checkReadiness: () => Promise.resolve({ ready: true }),
     admin: {
       auth,
-      pages: [invitePages(pool, links), fieldPages(pool), foodPages(pool), responsePages(pool)],
+      pages: [
+        invitePages(pool, links),
+        fieldPages(pool),
+        foodPages(pool),
+        themePages(pool, uploadDir),
+        responsePages(pool),
+      ],
     },
     inviteGuestPages: inviteGuestPages({
       pool,
       baseUrl: new URL(ORIGIN),
       secretKey: Buffer.alloc(32, 1),
       trustedProxies: [],
+      uploadDir,
     }),
   });
   return () => app.close();
@@ -326,7 +338,7 @@ describe('a guest link', () => {
     const browser = new Browser(app, ORIGIN);
     const opened = await browser.get(pathOf(ana));
     expect(opened.statusCode).toBe(303);
-    expect(opened.headers.location).toBe(`${pathOf(ana)}/party`);
+    expect(opened.headers.location).toBe(`${pathOf(ana)}/invite`);
     expect(opened.cookies[0]).toMatchObject({
       name: '__Host-party_guest',
       httpOnly: true,
@@ -364,7 +376,7 @@ describe('a guest link', () => {
     await setPartyStatus(pool, draft.id, 'draft');
     const bodies = new Set<string>();
     for (const path of [pathOf(ana), pathOf(ben), '/i/AAAAAAAAAAAAAAAAAAAAAA', '/i/x']) {
-      for (const page of ['', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
+      for (const page of ['', '/invite', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
         const response = await app.inject(`${path}${page}`);
         expect(response.statusCode).toBe(404);
         bodies.add(response.body);
@@ -377,7 +389,7 @@ describe('a guest link', () => {
     const target = await party();
     const ana = first(await invite(target, [await contact('Ana')]));
     await setPartyStatus(pool, target.id, 'ended');
-    for (const page of ['', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
+    for (const page of ['', '/invite', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
       const response = await app.inject(`${pathOf(ana)}${page}`);
       expect(response.statusCode).toBe(200);
       expect(response.body).toContain('This event has ended');
@@ -867,7 +879,7 @@ describe('second-tier invites', () => {
     const [ana, ben] = await held(target, ['Ana', 'Ben']);
     if (!ana || !ben) throw new Error('no invites');
     const browser = new Browser(app, ORIGIN);
-    for (const page of ['', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
+    for (const page of ['', '/invite', '/party', '/rsvp', '/calendar.ics', '/qr.svg']) {
       expect((await browser.get(`${pathOf(ana)}${page}`)).statusCode).toBe(404);
     }
     for (const page of ['responses', 'tracking', 'guests/qr-sheet']) {

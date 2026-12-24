@@ -1,4 +1,5 @@
 import { markdownToText } from '../http/markdown.ts';
+import type { Theme } from '../themes/theme.ts';
 import { buildCalendar } from './calendar.ts';
 
 export const PARTY_STATUSES = ['draft', 'active', 'ended'] as const;
@@ -57,6 +58,7 @@ export interface Party extends PartyDetails, FoodSettings {
   /** Random, so it is unique across installations too. Never changes. */
   icsUid: string;
   icsSequence: number;
+  theme: Theme;
   updatedAt: Date;
   archivedAt: Date | null;
 }

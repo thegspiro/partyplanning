@@ -1,0 +1,59 @@
+/* The party and RSVP pages of a party with a theme. Colors and fonts come from its theme.css,
+   which src/themes/theme.ts writes. */
+.card {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--surface) 85%, transparent),
+      color-mix(in srgb, var(--surface) 85%, transparent)
+    ),
+    var(--card-image) center / cover,
+    var(--surface);
+}
+
+.hero {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+
+.hero p {
+  margin: 0 0 0.5rem;
+}
+
+.hero .eyebrow {
+  font-family: var(--font-accent);
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+h1 {
+  color: var(--accent);
+  font-family: var(--font-heading);
+  font-size: calc(clamp(2rem, 9vw, 3rem) * var(--heading-scale));
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.hero::after {
+  content: '';
+  width: 4rem;
+  height: 2px;
+  margin-top: 1rem;
+  background: var(--decoration);
+}
+
+.hero + section {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* The page behind the card can have any color, so nothing with text uses it. */
+.notice {
+  background: none;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--success);
+}
+
+.notice-error {
+  border-left-color: var(--danger);
+}

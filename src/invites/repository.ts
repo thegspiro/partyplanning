@@ -265,7 +265,7 @@ export async function keepPrimaryMember(connection: Connection, id: number): Pro
   );
 }
 
-export type InviteEventType = 'link_opened' | 'rsvp_submitted' | 'rsvp_updated';
+export type InviteEventType = 'link_opened' | 'invite_viewed' | 'rsvp_submitted' | 'rsvp_updated';
 
 /** Records what a guest did, and moves the invite's status forward, never back. */
 export async function recordEvent(
@@ -285,6 +285,20 @@ export async function recordEvent(
       [inviteId],
     );
   }
+}
+
+/** Records that a guest saw the invitation, at most once a day (UTC). */
+export async function recordView(
+  database: Database,
+  inviteId: number,
+  userAgent: string | undefined,
+): Promise<void> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT 1 FROM invite_events
+      WHERE invite_id = ? AND type = 'invite_viewed' AND occurred_at >= UTC_DATE() LIMIT 1`,
+    [inviteId],
+  );
+  if (rows.length === 0) await recordEvent(database, inviteId, 'invite_viewed', userAgent);
 }
 
 export async function markResponded(database: Database, inviteId: number): Promise<void> {
@@ -310,6 +324,18 @@ export interface OpenCount {
   opens: number;
   firstOpenedAt: Date;
   lastOpenedAt: Date;
+}
+
+/** When each invite was first seen, by invite id. Never seen means no entry. */
+export async function firstViews(database: Database, partyId: number): Promise<Map<number, Date>> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT e.invite_id AS inviteId, MIN(e.occurred_at) AS firstViewedAt
+       FROM invite_events e JOIN invites i ON i.id = e.invite_id
+      WHERE i.party_id = ? AND e.type = 'invite_viewed'
+      GROUP BY e.invite_id`,
+    [partyId],
+  );
+  return new Map(rows.map((row) => [row['inviteId'] as number, row['firstViewedAt'] as Date]));
 }
 
 /** How often each invite's link was opened, by invite id. Never opened means no entry. */
