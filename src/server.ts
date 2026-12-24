@@ -21,6 +21,8 @@ import { inviteLinks } from './invites/token.ts';
 import { fieldPages } from './rsvp/field-pages.ts';
 import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
+import { attendancePages } from './follow-up/attendance-pages.ts';
+import { thankYouPages } from './follow-up/thank-you-pages.ts';
 import { memtlyClient } from './integrations/memtly/client.ts';
 import { createJobRunner } from './jobs/runner.ts';
 import { partyPages } from './parties/admin-pages.ts';
@@ -68,6 +70,8 @@ async function main(): Promise<void> {
         foodPages(pool),
         responsePages(pool),
         partyEmailPages(emailOptions),
+        attendancePages(pool),
+        thankYouPages(pool, outbox, links),
         contactPages(pool),
         tagPages(pool),
         emailStatusPage(emailOptions),

@@ -257,7 +257,8 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
 - `rsvp_answers` — `id, rsvp_id, attendee_id NULL, field_id, value JSON`. `attendee_id` is set for `each_attendee` fields.
 - `rsvp_history` — `id, rsvp_id, snapshot JSON, changed_at, changed_by ENUM('guest','admin'), admin_id NULL`. Every save adds a row with the whole RSVP as saved, so earlier versions stay and admins can see what changed and who changed it.
 - `invite_events` — `id, invite_id, email_message_id NULL, type ENUM('link_opened','invite_viewed','rsvp_submitted','rsvp_updated','email_opened','gallery_link_clicked'), occurred_at, user_agent (truncated to 255)`. No IP addresses are stored.
-- `attendance` — `invite_id (PK), attended_count, checked_in_at, checked_in_by, notes`. Records who actually came, entered after the party or at the door.
+- `attendance` — `invite_id (PK), attended_count, checked_in_at, checked_in_by`. Records who actually came, entered after the party or at the door. No row means not marked yet; 0 means nobody came.
+- `thank_you_notes` — `invite_id (PK), body_md, updated_at, updated_by`. A thank-you message written for one invite. No row means the party's `thank_you` template.
 
 **Email**
 
@@ -570,9 +571,14 @@ this. The design contains that risk:
 - **Attendance:** mark attended per invite (with count), either after the
   party or live at the door by scanning the guest's QR on an admin phone
   (`/admin/parties/:id/checkin`, which reads the token and marks attended).
-- **Thank-you notes:** a `thank_you` email template per party, sent to
-  attended guests (or a hand-picked subset), each personalisable before
-  sending. Tracked like any email.
+- **Thank-you notes:** a `thank_you` email template per party, with an own note
+  per invite where wanted. Guests who came are pre-selected (those who said yes
+  until attendance is marked), and the admin can pick others. Everyone on an
+  invite with an email address gets a copy, except members whose own RSVP says
+  not coming while others came; the admin can tick or untick each person. A note
+  for someone without an email address can be copied as text. Nothing is sent before a review page
+  that shows every email, before the party starts, or twice to the same person
+  unless the first email failed. Tracked like any email.
 - **Photo sharing:** a `photos` email that links to `/i/:token/photos`.
 - **Admin notes:** per-party notes for next time, plus per-contact notes
   ("allergic to cats", "brought great dip") that show on the contact and
