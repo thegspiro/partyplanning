@@ -21,6 +21,13 @@ export const SENDER = {
   password: 'a third long passphrase',
 };
 
+/** For the whole party test. */
+export const HOST = {
+  email: 'host@example.com',
+  name: 'Hana Host',
+  password: 'a seventh long passphrase',
+};
+
 /** For the date poll test. */
 export const PLANNER = {
   email: 'planner@example.com',

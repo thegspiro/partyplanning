@@ -43,6 +43,7 @@ import {
   ADMIN,
   DECORATOR,
   DESIGNER,
+  HOST,
   INVITER,
   PLANNER,
   SENDER,
@@ -64,6 +65,7 @@ for (const { email, name, password } of [
   DESIGNER,
   DECORATOR,
   PLANNER,
+  HOST,
 ]) {
   await createAdmin(connection, {
     email,
