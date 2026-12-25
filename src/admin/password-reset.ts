@@ -16,7 +16,7 @@ export interface AdminEmail {
   /** Queues on the caller's connection, so nothing is sent unless its transaction commits. */
   queueToAdmin: (
     connection: Connection,
-    message: { adminId: number; subject: string; bodyMd: string },
+    message: { adminId: number; subject: string; bodyMd: string; expiresAt: Date },
   ) => Promise<unknown>;
 }
 
@@ -63,6 +63,8 @@ export async function requestPasswordReset(
       adminId,
       subject: 'Reset your party admin password',
       bodyMd: resetEmailBody(new URL(`/admin/reset/${token}`, baseUrl)),
+      // An email that is held up is not sent once its link has stopped working.
+      expiresAt: new Date(Date.now() + RESET_LINK_MINUTES * 60_000),
     });
     return 'queued';
   });

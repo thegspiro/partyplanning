@@ -18,6 +18,11 @@ export interface GalleryRequest {
 }
 
 export interface MemtlyClient {
+  /**
+   * Whether a gallery with this key would open. Ask before creating it. Memtly turns the key in a
+   * link into Base64 and later drops slashes from its ends, so about 1 key in 64 never works.
+   */
+  acceptsKey: (gallery: Pick<GalleryRequest, 'identifier' | 'key'>) => Promise<boolean>;
   /** Creates the gallery, or accepts it if it is already there, and checks that it opens. */
   createGallery: (gallery: GalleryRequest) => Promise<void>;
 }
@@ -141,6 +146,16 @@ export function memtlyClient(options: MemtlyClientOptions): MemtlyClient {
   }
 
   return {
+    acceptsKey: async ({ identifier, key }) => {
+      // Memtly encrypts the key and redirects before it looks at the gallery, which need not exist.
+      const url = new URL(galleryUrl(internalUrl, identifier, key));
+      const response = await request(url);
+      await response.body?.cancel();
+      const location = response.headers.get('location');
+      const encrypted = location === null ? null : new URL(location, url).searchParams.get('key');
+      return encrypted === null || !/^\/|\/$/.test(encrypted);
+    },
+
     createGallery: async (gallery) => {
       const post = await signIn();
       const response = await post('/Account/AddGallery', {

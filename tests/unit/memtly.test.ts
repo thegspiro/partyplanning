@@ -180,6 +180,25 @@ describe('createGallery', () => {
   });
 });
 
+describe('acceptsKey', () => {
+  const encrypted = (key: string) =>
+    redirect(`/Gallery?identifier=abc&enc=true&key=${encodeURIComponent(key)}`);
+
+  test.each([
+    ['a/b+c==', true],
+    ['/abc==', false],
+    ['abc/', false],
+  ])('for a key that Memtly turns into %s is %s', async (key, accepted) => {
+    const client = await clientFor({ 'GET /Gallery': encrypted(key) });
+    expect(await client.acceptsKey(gallery)).toBe(accepted);
+  });
+
+  test('is true when Memtly does not encrypt keys', async () => {
+    const client = await clientFor({});
+    expect(await client.acceptsKey(gallery)).toBe(true);
+  });
+});
+
 test('galleryUrl builds the guest link', () => {
   expect(galleryUrl(new URL('https://memtly.example.com'), 'abc', 'k+y&')).toBe(
     'https://memtly.example.com/Gallery?identifier=abc&key=k%2By%26',
