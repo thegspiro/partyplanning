@@ -1,6 +1,13 @@
-<% /* Links between the pages of one party. */ const path = '/admin/parties/' + it.party.slug; %>
+<%
+/* Links between the pages of one party. On a phone they wait behind the button. */
+const path = '/admin/parties/' + it.party.slug;
+const pages = [['', 'Overview'], ['/details', 'Extra details'], ['/dates', 'Date poll'], ['/food', 'Food'], ['/theme', 'Invitation design'], ['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/addresses', 'Addresses'], ['/email', 'Email'], ['/links', 'Send links'], ['/tracking', 'Tracking'], ['/attendance', 'Attendance'], ['/thank-you', 'Thank-you notes']];
+%>
+<div class="party-menu">
+<button class="menu-button button-secondary" type="button" aria-expanded="false">All pages of this party</button>
 <nav class="party-nav" aria-label="Party">
-<% for (const [suffix, label] of [['', 'Overview'], ['/details', 'Extra details'], ['/dates', 'Date poll'], ['/food', 'Food'], ['/theme', 'Invitation design'], ['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/addresses', 'Addresses'], ['/email', 'Email'], ['/links', 'Send links'], ['/tracking', 'Tracking'], ['/attendance', 'Attendance'], ['/thank-you', 'Thank-you notes']]) { %>
+<% for (const [suffix, label] of pages) { %>
   <a href="<%= path + suffix %>"<% if (it.currentPath === path + suffix) { %> aria-current="page"<% } %>><%= label %></a>
 <% } %>
 </nav>
+</div>

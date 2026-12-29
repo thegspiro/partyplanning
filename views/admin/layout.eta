@@ -7,11 +7,15 @@
     <title><%= it.title %> · Party admin</title>
     <link rel="stylesheet" href="/assets/admin.css">
     <link rel="stylesheet" href="/assets/rsvp.css">
+<% if (it.admin) { %>
+    <script src="/assets/menu.js"></script>
+<% } %>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
 <% if (it.admin) { %>
     <header class="site-header">
+      <button class="menu-button button-secondary" type="button" aria-expanded="false">Menu</button>
       <nav aria-label="Main">
 <% for (const link of it.nav) { %>
         <a href="<%= link.path %>"<% if (it.currentPath === link.path || (link.path !== '/admin' && it.currentPath.startsWith(link.path + '/'))) { %> aria-current="page"<% } %>><%= link.label %></a>

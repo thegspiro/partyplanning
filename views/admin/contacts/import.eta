@@ -18,7 +18,7 @@
 <% if (it.imports.length > 0) { %>
 <h2>Recent imports</h2>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Date (UTC)</th><th scope="col">File</th><th scope="col">Added</th><th scope="col">Updated</th><th scope="col">Skipped</th><th scope="col">Not valid</th></tr>
     </thead>
@@ -27,10 +27,10 @@
       <tr>
         <td><a href="/admin/contacts/import/<%= record.id %>"><%= record.created_at.toISOString().slice(0, 16).replace('T', ' ') %></a></td>
         <td><%= record.filename %></td>
-        <td><%= record.created %></td>
-        <td><%= record.updated %></td>
-        <td><%= record.skipped %></td>
-        <td><%= record.errors.length %></td>
+        <td data-label="Added"><%= record.created %></td>
+        <td data-label="Updated"><%= record.updated %></td>
+        <td data-label="Skipped"><%= record.skipped %></td>
+        <td data-label="Not valid"><%= record.errors.length %></td>
       </tr>
 <% } %>
     </tbody>

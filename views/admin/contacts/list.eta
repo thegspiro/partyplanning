@@ -33,7 +33,7 @@
 <% } else { %>
 <p class="muted"><%= it.total %> <%= it.total === 1 ? 'contact' : 'contacts' %></p>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Tags</th></tr>
     </thead>

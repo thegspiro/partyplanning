@@ -33,14 +33,14 @@
 <% for (const [heading, rows] of [['To add', plan.create], ['To update', plan.update], ['To skip', plan.skip]]) { if (rows.length === 0) continue %>
 <h2><%= heading %></h2>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Line</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Tags</th></tr>
     </thead>
     <tbody>
 <% for (const row of rows.slice(0, limit)) { %>
       <tr>
-        <td><%= row.line %></td>
+        <td data-label="Line"><%= row.line %></td>
         <td><%= row.contact.first_name %> <%= row.contact.last_name ?? '' %></td>
         <td><%= row.contact.email ?? '' %><% if (row.warnings.length > 0) { %><span class="muted"><%= row.warnings.join(' ') %></span><% } %></td>
         <td><%= row.contact.tags.join('; ') %></td>

@@ -18,7 +18,18 @@ export async function addPasskeyDevice(page: Page) {
   });
 }
 
-/** Checks accessibility, and that a phone does not have to scroll sideways. */
+/** What a phone cannot show or a finger can hardly hit. Checkboxes count with their label. */
+const PHONE_PROBLEMS = `[
+  ...[...document.querySelectorAll('.table-scroll')]
+    .filter((table) => table.scrollWidth > table.clientWidth)
+    .map((table) => 'cut off: ' + table.textContent.trim().slice(0, 40)),
+  ...[...document.querySelectorAll('button, .button, input, select, summary, .check, .checkbox')]
+    .filter((control) => !control.matches('[type=checkbox], [type=radio]'))
+    .filter((control) => control.checkVisibility() && control.getBoundingClientRect().height < 43.5)
+    .map((control) => 'too small: ' + control.outerHTML.slice(0, 80)),
+]`;
+
+/** Checks accessibility, and that the page fits a phone and can be used with a finger. */
 export async function expectUsable(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
@@ -28,6 +39,7 @@ export async function expectUsable(page: Page) {
     'document.documentElement.scrollWidth - document.documentElement.clientWidth',
   );
   expect(overflow).toBe(0);
+  expect(await page.evaluate<string[]>(PHONE_PROBLEMS)).toEqual([]);
   if (desktop) await page.setViewportSize(desktop);
 }
 

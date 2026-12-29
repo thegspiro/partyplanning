@@ -9,6 +9,16 @@
   --on-accent: light-dark(#ffffff, #2b0d1b);
   --danger: light-dark(#a3231c, #ff9d94);
   --success: light-dark(#1f6b3a, #8fd9a8);
+  /* The space around the card, and inside it. */
+  --page-space: 1.25rem;
+  --card-space: clamp(1.5rem, 6vw, 3rem);
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --page-space: 0.75rem;
+    --card-space: 1.25rem;
+  }
 }
 
 * {
@@ -18,8 +28,9 @@
 body {
   display: grid;
   min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
-  padding: 1.25rem;
+  padding: var(--page-space);
   place-items: center;
   background: var(--background);
   color: var(--text);
@@ -32,7 +43,7 @@ body {
 .card {
   width: 100%;
   max-width: 36rem;
-  padding: clamp(1.5rem, 6vw, 3rem);
+  padding: var(--card-space);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.75rem;
@@ -217,4 +228,69 @@ h3 {
 .qr {
   margin-top: 0.75rem;
   background: #fff;
+}
+
+/* Phones. 40rem is 640px. */
+@media (max-width: 40rem) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  .button,
+  input:not([type='checkbox'], [type='radio'], [type='hidden']),
+  select {
+    min-width: 0;
+    min-height: 2.75rem;
+  }
+
+  .rsvp-form .actions .button {
+    flex: 1;
+  }
+
+  .actions > a:not(.button),
+  summary {
+    padding: 0.6rem;
+  }
+
+  /* Each answer is a box that can be tapped anywhere. */
+  .rsvp-form .check {
+    position: relative;
+    margin: 0.5rem 0;
+    padding: 0.6rem 0.75rem 0.6rem 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+
+  .rsvp-form .check:has(> :checked) {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .rsvp-form .check:has(> :focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .check > input {
+    position: absolute;
+    top: 0.85rem;
+    left: 0.85rem;
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .choices {
+    gap: 0 0.5rem;
+  }
+
+  .choices > .check {
+    flex: 1 1 auto;
+  }
+
+  .if-ticked {
+    padding-left: 0.75rem;
+  }
 }

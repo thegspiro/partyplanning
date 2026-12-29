@@ -10,7 +10,7 @@
 <p class="notice notice-error" role="alert"><%= it.errors.passkey %></p>
 <% } %>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Name</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col">Remove</th></tr>
     </thead>
@@ -24,8 +24,8 @@
             <button class="button-secondary" type="submit">Rename</button>
           </form>
         </td>
-        <td><%= passkey.createdAt.toISOString().slice(0, 10) %></td>
-        <td><%= passkey.lastUsedAt ? passkey.lastUsedAt.toISOString().slice(0, 10) : 'Not yet' %></td>
+        <td data-label="Added"><%= passkey.createdAt.toISOString().slice(0, 10) %></td>
+        <td data-label="Last used"><%= passkey.lastUsedAt ? passkey.lastUsedAt.toISOString().slice(0, 10) : 'Not yet' %></td>
         <td>
           <form method="post" action="/admin/account/passkeys/<%= passkey.id %>/delete">
             <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">

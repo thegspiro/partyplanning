@@ -41,6 +41,7 @@ import { startMailCatcher } from '../support/mail-catcher.ts';
 import { createTestDatabase } from '../integration/database.ts';
 import {
   ADMIN,
+  CALLER,
   DECORATOR,
   DESIGNER,
   HOST,
@@ -59,6 +60,7 @@ const connection = await mysql.createConnection(connectionOptions(database.confi
 await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
 for (const { email, name, password } of [
   ADMIN,
+  CALLER,
   INVITER,
   SENDER,
   THANKER,

@@ -11,7 +11,7 @@
 <p><%= it.archived ? 'No archived parties.' : 'No parties yet.' %></p>
 <% } else { %>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr>
         <th scope="col">Party</th>
