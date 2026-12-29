@@ -35,6 +35,13 @@ export const PLANNER = {
   password: 'a sixth long passphrase',
 };
 
+/** For the test on a phone. */
+export const CALLER = {
+  email: 'caller@example.com',
+  name: 'Cal Caller',
+  password: 'an eighth long passphrase',
+};
+
 export const THANKER = {
   email: 'thanker@example.com',
   name: 'Thanker',

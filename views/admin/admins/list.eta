@@ -3,7 +3,7 @@
 <p class="notice notice-error" role="alert"><%= it.problem %></p>
 <% } %>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Passkeys</th><th scope="col">Actions</th></tr>
     </thead>
@@ -13,8 +13,8 @@
       <tr>
         <td><%= row.displayName %></td>
         <td><%= row.email %></td>
-        <td><%= status[row.status] %></td>
-        <td><%= row.passkeys %></td>
+        <td data-label="Status"><%= status[row.status] %></td>
+        <td data-label="Passkeys"><%= row.passkeys %></td>
         <td>
 <% if (row.id === it.admin.id) { %>
           <span class="muted">You</span>

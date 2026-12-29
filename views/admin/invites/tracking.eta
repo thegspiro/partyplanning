@@ -12,7 +12,7 @@
 <p class="hint">Chat apps open links on their own to show a preview. The ones we recognize are not counted, but others may show up as opened. Seeing the invitation counts once the envelope is open, and is not noticed in browsers without JavaScript.</p>
 <% if (it.invites.length > 0) { %>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Invite</th><th scope="col">Sent</th><th scope="col">Opened</th><th scope="col">Seen</th><th scope="col">Reply</th></tr>
     </thead>
@@ -20,7 +20,7 @@
 <% for (const invite of it.invites) { %>
       <tr>
         <td><a href="<%= guests %>/<%= invite.id %>"><%= invite.name %></a></td>
-        <td>
+        <td data-label="Sent">
 <% if (invite.lastEmailed) { %>
           <%= invite.emailOpened ? 'By email, probably read' : 'By email' %>
           <span class="muted">Last: <%= invite.lastEmailed %></span>
@@ -33,7 +33,7 @@
           Not yet
 <% } %>
         </td>
-        <td>
+        <td data-label="Opened">
 <% if (invite.opens === 0) { %>
           Not yet
 <% } else { %>
@@ -44,8 +44,8 @@
 <% } %>
 <% } %>
         </td>
-        <td><%= invite.viewed ?? 'Not yet' %></td>
-        <td>
+        <td data-label="Seen"><%= invite.viewed ?? 'Not yet' %></td>
+        <td data-label="Reply">
           <%= invite.reply ?? 'Not yet' %>
 <% if (invite.replied) { %>
           <span class="muted">Sent: <%= invite.replied %></span>

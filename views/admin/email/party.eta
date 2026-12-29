@@ -45,7 +45,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% if (it.planned.length > 0) { %>
 <h2>Planned emails</h2>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Email</th><th scope="col">Goes out</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
     </thead>
@@ -99,7 +99,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% } %>
 </div>
 <div class="table-scroll">
-  <table>
+  <table class="stack">
     <thead>
       <tr><th scope="col">Guest</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Opened</th></tr>
     </thead>
@@ -109,7 +109,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
         <td><a href="/admin/parties/<%= party.slug %>/guests/<%= email.inviteId %>"><%= email.name %></a> <span class="muted"><%= email.to %></span></td>
         <td><%= email.label %></td>
         <td><%= statuses[email.status] %> <span class="muted"><%= email.lastError ?? email.when %></span></td>
-        <td><% if (email.opened) { %>Probably <span class="muted"><%= email.opened %></span><% } else if (email.status === 'sent') { %>Not that we know<% } %></td>
+        <td data-label="Opened"><% if (email.opened) { %>Probably <span class="muted"><%= email.opened %></span><% } else if (email.status === 'sent') { %>Not that we know<% } %></td>
       </tr>
 <% } %>
     </tbody>

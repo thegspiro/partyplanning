@@ -39,7 +39,7 @@
 <form method="post" action="<%= path %>/group">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <div class="table-scroll">
-    <table>
+    <table class="stack">
       <thead>
         <tr>
 <% if (open) { %>
@@ -54,7 +54,7 @@
 <% for (const invite of it.invites) { %>
         <tr>
 <% if (open) { %>
-          <td><% if (!invite.reply && !invite.revokedAt) { %><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"><% } %></td>
+          <td class="pick"><% if (!invite.reply && !invite.revokedAt) { %><label><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"></label><% } %></td>
 <% } %>
           <td>
             <a href="<%= path %>/<%= invite.id %>"><%= invite.name %></a>
@@ -63,7 +63,7 @@
 <% } %>
           </td>
           <td><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : invite.status === 'sent' ? 'Sent, not opened yet' : 'Not opened yet' %></td>
-          <td><%= invite.plusOnes %></td>
+          <td data-label="Plus-ones allowed"><%= invite.plusOnes %></td>
         </tr>
 <% } %>
       </tbody>

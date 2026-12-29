@@ -11,8 +11,8 @@
 
 /* Centers the title where the card of the opening ends up. Subtracts the space around it. */
 .opening .hero {
-  min-height: calc(100vh - 2 * (1.25rem + clamp(1.5rem, 6vw, 3rem)) - 2px);
-  min-height: calc(100svh - 2 * (1.25rem + clamp(1.5rem, 6vw, 3rem)) - 2px);
+  min-height: calc(100vh - 2 * (var(--page-space) + var(--card-space)) - 2px);
+  min-height: calc(100svh - 2 * (var(--page-space) + var(--card-space)) - 2px);
 }
 
 .stage {
@@ -44,7 +44,7 @@
   z-index: 2;
   align-content: start;
   overflow: hidden;
-  padding: 1.25rem;
+  padding: var(--page-space);
   background: var(--background);
   visibility: hidden;
 }
@@ -62,6 +62,7 @@
 }
 
 .skip {
+  min-height: 2.75rem;
   position: absolute;
   top: max(0.75rem, env(safe-area-inset-top));
   right: 0.75rem;

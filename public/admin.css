@@ -49,6 +49,10 @@ a {
   padding: 0.5rem 1rem;
 }
 
+.menu-button {
+  display: none;
+}
+
 .site-header {
   display: flex;
   flex-wrap: wrap;
@@ -410,4 +414,278 @@ td {
 pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Phones. 40rem is 640px. */
+@media screen and (max-width: 40rem) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  main {
+    padding: 0.25rem 1rem 3rem;
+  }
+
+  h1 {
+    margin: 0.85rem 0 0.75rem;
+    font-size: 1.5rem;
+  }
+
+  h2 {
+    margin-top: 1.75rem;
+  }
+
+  /* The menus: one button each, and links in two columns once it is pressed. */
+  .site-header {
+    padding: 0.5rem 1rem;
+  }
+
+  .js .menu-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .menu-button::after {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid currentcolor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-0.15rem) rotate(45deg);
+  }
+
+  .menu-button[aria-expanded='true']::after {
+    transform: translateY(0.1rem) rotate(225deg);
+  }
+
+  .js .menu-button[aria-expanded='false'] ~ nav {
+    display: none;
+  }
+
+  .site-header form {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .site-header nav,
+  .party-menu .party-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 1rem;
+    width: 100%;
+  }
+
+  .js .site-header nav {
+    order: 1;
+  }
+
+  .site-header nav a,
+  .party-nav a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .party-menu {
+    margin: 0.75rem 0 1.25rem;
+  }
+
+  .party-menu .menu-button {
+    width: 100%;
+  }
+
+  .party-menu .party-nav {
+    margin: 0.25rem 0 0;
+  }
+
+  /* Everything that is tapped is at least 44px high. */
+  button,
+  .button,
+  input:not([type='checkbox'], [type='radio'], [type='hidden']),
+  select {
+    min-width: 0;
+    min-height: 2.75rem;
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  input[type='color'] {
+    width: 4.5rem;
+    padding: 0.2rem;
+  }
+
+  .actions > a:not(.button),
+  li > a:only-child,
+  td > a:only-child,
+  summary {
+    padding-block: 0.65rem;
+  }
+
+  li > a:only-child,
+  td > a:only-child {
+    display: inline-block;
+  }
+
+  /* The text of a tick box stays next to it when it wraps. */
+  .check,
+  .field > .checkbox {
+    position: relative;
+    margin: 0;
+    padding: 0.65rem 0 0.65rem 2rem;
+  }
+
+  .check > input,
+  .checkbox > input {
+    position: absolute;
+    top: 0.75rem;
+    left: 0;
+  }
+
+  .check > input,
+  .checkbox > input,
+  .pick input {
+    width: 1.3rem;
+    height: 1.3rem;
+    margin: 0;
+  }
+
+  legend {
+    margin-bottom: 0.4rem;
+    padding: 0;
+  }
+
+  /* Buttons fill the line instead of leaving ragged gaps. */
+  .actions > :is(button, .button, form):not(.link-button) {
+    flex: 1 1 auto;
+  }
+
+  .actions > form > button:not(.link-button),
+  main form:not(.actions, .filters) > button:not(.link-button) {
+    width: 100%;
+  }
+
+  .filters > div {
+    flex: 1 1 40%;
+  }
+
+  .filters > div:first-of-type {
+    flex-basis: 100%;
+  }
+
+  .filters {
+    margin-bottom: 1.25rem;
+  }
+
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+    gap: 1rem;
+  }
+
+  .totals > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .totals dt {
+    line-height: 1.3;
+  }
+
+  .details {
+    grid-template-columns: fit-content(40%) 1fr;
+    gap: 0.4rem 1rem;
+  }
+
+  .note > :is(h2, h3) {
+    margin-top: 0;
+  }
+
+  /* Each row of a wide table becomes a block, so that no column is cut off. */
+  .stack,
+  .stack tbody,
+  .stack tr,
+  .stack td {
+    display: block;
+  }
+
+  .stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .stack tr {
+    position: relative;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stack tbody > tr:first-child {
+    border-top: 1px solid var(--border);
+  }
+
+  .stack td {
+    padding: 0.1rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .stack td:empty {
+    display: none;
+  }
+
+  .stack td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
+  }
+
+  .stack td[data-label] > .muted {
+    display: inline;
+  }
+
+  /* The first thing in a row names it. */
+  .stack td:first-child,
+  .stack .pick + td {
+    font-weight: 600;
+  }
+
+  .stack td > :is(.muted, form) {
+    font-weight: 400;
+  }
+
+  .stack td > .actions {
+    flex-wrap: nowrap;
+    margin: 0.25rem 0;
+  }
+
+  .stack tr:has(> .pick) {
+    padding-left: 2.75rem;
+  }
+
+  .stack .pick {
+    position: absolute;
+    top: 0.6rem;
+    left: 0;
+    padding: 0;
+  }
+
+  .pick > label {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    align-items: center;
+  }
 }
