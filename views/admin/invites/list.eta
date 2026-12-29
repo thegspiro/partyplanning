@@ -41,17 +41,21 @@ const guessing = it.invites.some(canGuess);
 <% if (headcount.overBy > 0) { %>
 <p class="notice"><%= headcount.overBy %> more <%= headcount.overBy === 1 ? 'person is' : 'people are' %> coming than your maximum.</p>
 <% } %>
-<% if (guessing) { %>
+<% if (guessing || estimate.maybe > 0) { %>
 <h2>Who might come</h2>
 <dl class="totals">
   <div><dt>Likely to come</dt><dd><%= estimate.likely %></dd></div>
   <div><dt>Might come</dt><dd><%= estimate.maybe %></dd></div>
+<% if (guessing) { %>
   <div><dt>Unlikely</dt><dd><%= estimate.unlikely %></dd></div>
   <div><dt>No guess yet</dt><dd><%= estimate.unguessed %></dd></div>
+<% } %>
 </dl>
 <p>Plan for about <%= people(estimate.likely) %><% if (estimate.maybe > 0) { %>, or up to <%= estimate.likely + estimate.maybe %> if every maybe comes<% } %>.<% if (estimate.plusOnes > 0) { %> The likely and maybe guests who have not replied could also bring up to <%= estimate.plusOnes %> <%= estimate.plusOnes === 1 ? 'plus-one' : 'plus-ones' %>.<% } %></p>
+<% if (guessing) { %>
 <p class="hint">All admins share these guesses, and guests never see them. A guest’s reply replaces the guess.<% if (headcount.heldInvites > 0) { %> Second-tier guests count once you release them.<% } %></p>
-<% if (open) { %>
+<% } %>
+<% if (open && guessing) { %>
 <form id="guesses" method="post" action="<%= path %>/guesses">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
 </form>

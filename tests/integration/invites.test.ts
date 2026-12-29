@@ -1020,6 +1020,20 @@ describe('guesses about who might come', () => {
     }
   });
 
+  test('the estimate stays after the last reply while a maybe is open', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    await reply(new Browser(app, ORIGIN), pathOf(ana), { response: 'yes' });
+    await reply(new Browser(app, ORIGIN), pathOf(ben), { response: 'maybe' });
+    const list = async () => (await admin(`${target.slug}/guests`)).body;
+    const open = await list();
+    expect(open).toContain('Plan for about 1 person, or up to 2 if every maybe comes.');
+    expect(open).not.toMatch(/guess/i);
+    await reply(new Browser(app, ORIGIN), pathOf(ben), { response: 'no' });
+    expect(await list()).not.toContain('Plan for about');
+  });
+
   test('a page opened earlier does not undo what another admin saved since', async () => {
     const target = await party();
     const [ana, ben] = [await contact('Ana'), await contact('Ben')];
