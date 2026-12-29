@@ -970,6 +970,130 @@ describe('maximum headcount', () => {
   });
 });
 
+describe('guesses about who might come', () => {
+  const guessed = async (target: Party) =>
+    (await listInvites(pool, target.id)).flatMap(({ members }) =>
+      members.map(({ name, guess }) => [name, guess]),
+    );
+
+  test('are saved per person, counted, and replaced by the reply', async () => {
+    const target = await party();
+    const [ana, ben, cy] = [await contact('Ana'), await contact('Ben'), await contact('Cy')];
+    await invite(target, [ana, ben], 'together');
+    const cyInvite = (await invite(target, [cy])).find(({ kind }) => kind === 'individual');
+    if (!cyInvite) throw new Error('no invite');
+    const saved = await post(`${target.slug}/guests/guesses`, [
+      [`guess_${ana}`, 'likely'],
+      [`was_${ana}`, ''],
+      [`guess_${ben}`, 'unlikely'],
+      [`was_${ben}`, ''],
+      [`guess_${cy}`, 'likely'],
+      [`was_${cy}`, ''],
+    ]);
+    expect(saved.statusCode).toBe(303);
+    expect(saved.headers.location).toContain('done=guesses');
+    expect(auth.audit.at(-1)).toMatchObject({
+      action: 'party.guesses',
+      entityType: 'party',
+      entityId: target.id,
+      details: { changed: 3 },
+    });
+    expect(await guessed(target)).toEqual([
+      ['Ana', 'likely'],
+      ['Ben', 'unlikely'],
+      ['Cy', 'likely'],
+    ]);
+    const before = (await admin(`${target.slug}/guests`)).body;
+    expect(before).toMatch(/Likely to come<\/dt><dd>2</);
+    expect(before).toMatch(/Unlikely<\/dt><dd>1</);
+    expect(before).toContain('Plan for about 2 people');
+
+    const browser = new Browser(app, ORIGIN);
+    await reply(browser, pathOf(cyInvite), { response: 'maybe' });
+    const after = (await admin(`${target.slug}/guests`)).body;
+    expect(after).toMatch(/Likely to come<\/dt><dd>1</);
+    expect(after).toMatch(/Might come<\/dt><dd>1</);
+    expect(after).not.toContain(`name="guess_${cy}"`);
+
+    for (const page of ['party', 'rsvp']) {
+      expect((await browser.get(`${pathOf(cyInvite)}/${page}`)).body).not.toMatch(/likely|guess/i);
+    }
+  });
+
+  test('a page opened earlier does not undo what another admin saved since', async () => {
+    const target = await party();
+    const [ana, ben] = [await contact('Ana'), await contact('Ben')];
+    await invite(target, [ana, ben]);
+    await post(`${target.slug}/guests/guesses`, [
+      [`guess_${ana}`, 'likely'],
+      [`was_${ana}`, ''],
+    ]);
+    await post(`${target.slug}/guests/guesses`, [
+      [`guess_${ana}`, ''],
+      [`was_${ana}`, ''],
+      [`guess_${ben}`, 'maybe'],
+      [`was_${ben}`, ''],
+    ]);
+    expect(await guessed(target)).toEqual([
+      ['Ana', 'likely'],
+      ['Ben', 'maybe'],
+    ]);
+    await post(`${target.slug}/guests/guesses`, [
+      [`guess_${ana}`, ''],
+      [`was_${ana}`, 'likely'],
+    ]);
+    expect(await guessed(target)).toEqual([
+      ['Ana', null],
+      ['Ben', 'maybe'],
+    ]);
+  });
+
+  test('stay with each person when invites are combined and split', async () => {
+    const target = await party();
+    const [ana, ben] = [await contact('Ana'), await contact('Ben')];
+    const invites = await invite(target, [ana, ben]);
+    await post(`${target.slug}/guests/guesses`, [
+      [`guess_${ana}`, 'likely'],
+      [`guess_${ben}`, 'maybe'],
+    ]);
+    await post(
+      `${target.slug}/guests/group`,
+      invites.map(({ id }): [string, string] => ['invite_ids', String(id)]),
+    );
+    const kept = [
+      ['Ana', 'likely'],
+      ['Ben', 'maybe'],
+    ];
+    expect(await guessed(target)).toEqual(kept);
+    await post(`${target.slug}/guests/${first(invites).id}/split`);
+    expect(await listInvites(pool, target.id)).toHaveLength(2);
+    expect(await guessed(target)).toEqual(kept);
+  });
+
+  test('are refused when invalid, forged or for an archived party, and stay within a party', async () => {
+    const [target, other] = [await party(), await party()];
+    const ana = await contact('Ana');
+    await invite(target, [ana]);
+    await invite(other, [ana]);
+    const path = `${target.slug}/guests/guesses`;
+    expect((await post(path, [[`guess_${ana}`, 'surely']])).statusCode).toBe(422);
+    expect((await post(path, [['guess_x', 'likely']])).statusCode).toBe(422);
+    expect((await post(path, [[`guess_${ana}`, 'likely']], 'wrong')).statusCode).toBe(403);
+    expect(await guessed(target)).toEqual([['Ana', null]]);
+    await post(path, [[`guess_${ana}`, 'likely']]);
+    expect(await guessed(target)).toEqual([['Ana', 'likely']]);
+    expect(await guessed(other)).toEqual([['Ana', null]]);
+
+    await pool.execute('UPDATE parties SET archived_at = UTC_TIMESTAMP(3) WHERE id = ?', [
+      target.id,
+    ]);
+    expect((await post(path, [[`guess_${ana}`, 'maybe']])).statusCode).toBe(409);
+    const archived = (await admin(`${target.slug}/guests`)).body;
+    expect(archived).toContain('>Likely</td>');
+    expect(archived).not.toContain('<select');
+  });
+});
+
 describe('second-tier invites', () => {
   async function held(target: Party, names: string[]): Promise<Invite[]> {
     const ids = await Promise.all(names.map((name) => contact(name)));

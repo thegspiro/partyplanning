@@ -22,7 +22,12 @@
 <% if (it.invites.length === 0) { %>
 <p>Nobody is invited yet.</p>
 <% } else { %>
-<% const { headcount } = it; %>
+<%
+const { headcount, estimate } = it;
+const people = (count) => count + (count === 1 ? ' person' : ' people');
+const canGuess = (invite) => !invite.reply && !invite.revokedAt;
+const guessing = it.invites.some(canGuess);
+%>
 <dl class="totals">
   <div><dt>People coming</dt><dd><%= headcount.coming %></dd></div>
 <% if (headcount.placesLeft !== null) { %>
@@ -36,39 +41,84 @@
 <% if (headcount.overBy > 0) { %>
 <p class="notice"><%= headcount.overBy %> more <%= headcount.overBy === 1 ? 'person is' : 'people are' %> coming than your maximum.</p>
 <% } %>
+<% if (guessing) { %>
+<h2>Who might come</h2>
+<dl class="totals">
+  <div><dt>Likely to come</dt><dd><%= estimate.likely %></dd></div>
+  <div><dt>Might come</dt><dd><%= estimate.maybe %></dd></div>
+  <div><dt>Unlikely</dt><dd><%= estimate.unlikely %></dd></div>
+  <div><dt>No guess yet</dt><dd><%= estimate.unguessed %></dd></div>
+</dl>
+<p>Plan for about <%= people(estimate.likely) %><% if (estimate.maybe > 0) { %>, or up to <%= estimate.likely + estimate.maybe %> if every maybe comes<% } %>.<% if (estimate.plusOnes > 0) { %> The likely and maybe guests who have not replied could also bring up to <%= estimate.plusOnes %> <%= estimate.plusOnes === 1 ? 'plus-one' : 'plus-ones' %>.<% } %></p>
+<p class="hint">All admins share these guesses, and guests never see them. A guest’s reply replaces the guess.<% if (headcount.heldInvites > 0) { %> Second-tier guests count once you release them.<% } %></p>
+<% if (open) { %>
+<form id="guesses" method="post" action="<%= path %>/guesses">
+  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+</form>
+<% } %>
+<% } %>
 <form method="post" action="<%= path %>/group">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <div class="table-scroll">
-    <table class="stack">
-      <thead>
-        <tr>
+    <table class="stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
 <% if (open) { %>
-          <th scope="col">Select</th>
+          <th role="columnheader" scope="col">Select</th>
 <% } %>
-          <th scope="col">Invite</th>
-          <th scope="col">Status</th>
-          <th scope="col">Plus-ones allowed</th>
+          <th role="columnheader" scope="col">Invite</th>
+          <th role="columnheader" scope="col">Status</th>
+          <th role="columnheader" scope="col">Plus-ones allowed</th>
+<% if (guessing) { %>
+          <th role="columnheader" scope="col">Your guess</th>
+<% } %>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
 <% for (const invite of it.invites) { %>
-        <tr>
+        <tr role="row">
 <% if (open) { %>
-          <td class="pick"><% if (!invite.reply && !invite.revokedAt) { %><label><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"></label><% } %></td>
+          <td role="cell" class="pick"><% if (!invite.reply && !invite.revokedAt) { %><label><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"></label><% } %></td>
 <% } %>
-          <td>
+          <td role="cell">
             <a href="<%= path %>/<%= invite.id %>"><%= invite.name %></a>
 <% if (invite.householdName) { %>
             <span class="muted"><%= invite.members.map((member) => member.name).join(', ') %></span>
 <% } %>
           </td>
-          <td><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : invite.status === 'sent' ? 'Sent, not opened yet' : 'Not opened yet' %></td>
-          <td data-label="Plus-ones allowed"><%= invite.plusOnes %></td>
+          <td role="cell"><%= invite.revokedAt ? 'Revoked' : invite.held ? 'Second tier, not released' : invite.reply ? 'Replied: ' + invite.reply : invite.status === 'opened' ? 'Opened, no reply yet' : invite.status === 'sent' ? 'Sent, not opened yet' : 'Not opened yet' %></td>
+          <td role="cell" data-label="Plus-ones allowed"><%= invite.plusOnes %></td>
+<% if (guessing) { %>
+<% if (!canGuess(invite)) { %>
+          <td role="cell"></td>
+<% } else if (open) { %>
+          <td role="cell" data-label="Your guess">
+<% for (const { contactId, name, guess } of invite.members) { %>
+            <label class="guess"><% if (invite.members.length > 1) { %><span><%= name %></span><% } %>
+              <select form="guesses" name="guess_<%= contactId %>" aria-label="Guess for <%= name %>">
+                <option value="">No guess</option>
+<% for (const [value, label] of Object.entries(it.guessLabels)) { %>
+                <option value="<%= value %>"<%= guess === value ? ' selected' : '' %>><%= label %></option>
+<% } %>
+              </select>
+            </label>
+            <input form="guesses" type="hidden" name="was_<%= contactId %>" value="<%= guess ?? '' %>">
+<% } %>
+          </td>
+<% } else { %>
+          <td role="cell" data-label="Your guess"><%= invite.members.map(({ name, guess }) => (invite.members.length > 1 ? name + ': ' : '') + (guess ? it.guessLabels[guess] : 'No guess')).join(', ') %></td>
+<% } %>
+<% } %>
         </tr>
 <% } %>
       </tbody>
     </table>
   </div>
+<% if (open && guessing) { %>
+  <div class="actions">
+    <button form="guesses" type="submit">Save guesses</button>
+  </div>
+<% } %>
 <% if (open && headcount.heldInvites > 0) { %>
   <h2>Release second-tier invites</h2>
   <p class="hint">Releasing makes their links work. <% if (headcount.waitingInvites > 0) { %>Guests who have not replied yet could still bring up to <%= headcount.waitingPeople %> <%= headcount.waitingPeople === 1 ? 'person' : 'people' %>.<% } %></p>

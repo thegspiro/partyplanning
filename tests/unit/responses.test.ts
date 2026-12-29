@@ -28,6 +28,7 @@ function invite(id: number, names: string[], dietary: string | null = null): Inv
       email: null,
       dietary,
       accessibility: null,
+      guess: null,
     })),
   };
 }

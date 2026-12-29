@@ -4,6 +4,10 @@ import type { SealedToken } from './token.ts';
 
 type Database = Pool | Connection;
 
+/** What admins can guess about whether someone will come. */
+export const GUESSES = ['likely', 'maybe', 'unlikely'] as const;
+export type Guess = (typeof GUESSES)[number];
+
 export interface InviteMember {
   contactId: number;
   name: string;
@@ -12,6 +16,8 @@ export interface InviteMember {
   /** What admins noted on the contact. Guests never see these. */
   dietary: string | null;
   accessibility: string | null;
+  /** Whether admins think they will come. Guests never see this. */
+  guess: Guess | null;
 }
 
 export interface Invite {
@@ -63,7 +69,8 @@ async function loadInvites(
   if (rows.length === 0) return [];
   const [members] = await database.execute<RowDataPacket[]>(
     `SELECT m.invite_id AS inviteId, c.id AS contactId, c.first_name, c.last_name, c.display_name,
-            c.email, c.default_dietary AS dietary, c.default_accessibility AS accessibility
+            c.email, c.default_dietary AS dietary, c.default_accessibility AS accessibility,
+            m.guess
        FROM invites i
        JOIN invite_members m ON m.invite_id = i.id
        JOIN contacts c ON c.id = m.contact_id
@@ -81,6 +88,7 @@ async function loadInvites(
       email: row['email'] as string | null,
       dietary: row['dietary'] as string | null,
       accessibility: row['accessibility'] as string | null,
+      guess: row['guess'] as Guess | null,
     });
   }
   return [...invites.values()];
@@ -191,6 +199,20 @@ export async function insertInvite(
     );
   }
   return result.insertId;
+}
+
+/** Returns false if this contact is not on the party's guest list. */
+export async function setGuess(
+  database: Database,
+  partyId: number,
+  contactId: number,
+  guess: Guess | null,
+): Promise<boolean> {
+  const [result] = await database.execute<ResultSetHeader>(
+    'UPDATE invite_members SET guess = ? WHERE party_id = ? AND contact_id = ?',
+    [guess, partyId, contactId],
+  );
+  return result.affectedRows === 1;
 }
 
 export async function updateInvite(

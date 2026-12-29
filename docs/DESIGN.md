@@ -258,6 +258,10 @@ Host-side settings, read by the shell scripts from `/path/to/deploy/.env`:
   composite foreign key to `invites (id, party_id)` (backed by a unique key on those two columns in `invites`) so it cannot drift, and a
   unique key on `(party_id, contact_id)` so a contact is never invited twice
   to one party.
+  - `guess ENUM('likely','maybe','unlikely') NULL` is what admins think about
+    whether this person will come, one shared guess for all admins. Guests
+    never see it. The Guests page adds the guesses up with the replies to
+    estimate the headcount; once an invite has a reply, only the reply counts.
   - Households are the admin's choice per invite (Q1). An `individual` invite
     has exactly one member. A `household` invite has two or more members who
     share one link and one RSVP, and each member answers the per-attendee
@@ -374,7 +378,7 @@ The map link is built from the address as
 | Theme | `GET/POST /admin/parties/:id/theme` (pick template, edit elements, upload images), `GET /admin/parties/:id/preview?opening=1` (the reveal) |
 | RSVP form | `GET /admin/parties/:id/fields`, add / edit / reorder / hide fields |
 | Food | `GET/POST /admin/parties/:id/food` — serving style, potluck sign-up and whether guests see it; `.../food/courses` — add, edit, reorder, remove courses |
-| Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, second tier and release, places left, revoke, show link, download QR (SVG/PNG), printable QR sheet |
+| Guests | `GET /admin/parties/:id/guests` — invite contacts individually or by tag, group selected contacts into a household invite or split one apart, per-invite plus-one override, second tier and release, places left, private guesses and estimated headcount, revoke, show link, download QR (SVG/PNG), printable QR sheet |
 | Tracking | `GET /admin/parties/:id/tracking` — per-guest timeline (sent, opened email, opened link, viewed, responded, edited) and funnel totals |
 | Addresses | `GET/POST /admin/parties/:id/addresses` — whether guests are asked, one line per card to send, and who has no address yet; `.../addresses.csv` for printing |
 | Responses | `GET /admin/parties/:id/responses` — answers per attendee, dietary and accessibility summary, CSV export, admin edit of an RSVP (recorded in history) |
