@@ -1,7 +1,5 @@
 <% layout('/admin/layout', it) %>
 <% const path = '/admin/parties/' + it.party.slug + '/guests'; const open = !it.party.archivedAt; %>
-<p class="muted party-name"><%= it.party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
 <% } %>

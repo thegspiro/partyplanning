@@ -111,6 +111,10 @@ Kept deliberately small. Each one is well maintained and widely used.
   the scratch-off canvas, waving the instant photo), the passkey ceremony (WebAuthn requires JS),
   and the "invite viewed" beacon. Approved by the owner (Q9), limited to
   these uses.
+- A few more small files only make pages easier to use, which all work without
+  them: the menu on phones, sharing and copying invite links, and `forms.js`
+  (asks before something cannot be undone or unsaved changes are lost, and stops
+  a form from being sent twice).
 - All scripts are external files served from the same origin, so the Content
   Security Policy can forbid inline script.
 - The reveal respects `prefers-reduced-motion` and always offers a "Skip"
@@ -509,6 +513,7 @@ Only names, never emails or answers, are ever shown to other guests.
   values reach CSS only as custom properties set from validated hex, never as
   raw CSS. They come in a stylesheet of their own, because the security policy
   forbids inline styles. Text colors are adjusted until they are readable.
+  In dark mode a light card and background turn dark; the envelope or box keeps its colors.
 - Images: PNG, JPEG or WebP, ≤ 10 MB, content-sniffed (not trusted by
   extension), re-encoded by `sharp` to WebP, resized to ≤ 2400 px, metadata
   stripped, stored under `UPLOAD_DIR/themes/` with random filenames. Replaced

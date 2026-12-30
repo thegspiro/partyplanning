@@ -9,14 +9,6 @@
   justify-items: center;
 }
 
-/* Centers the title where the card of the opening ends up. Subtracts the space around it. */
-@media (min-width: 40.01rem) {
-  .opening .hero {
-    min-height: calc(100vh - 2 * (var(--page-space) + var(--card-space)) - 2px);
-    min-height: calc(100svh - 2 * (var(--page-space) + var(--card-space)) - 2px);
-  }
-}
-
 .stage {
   display: none;
 }
@@ -273,30 +265,13 @@
   }
 }
 
-/* The party page grows out of the card, which each opening leaves in the middle of the screen. */
+/* The party page grows out of the card, which each opening leaves in the middle of the screen.
+   It fades in, because its top has another color than the card. */
 .is-open #invitation {
   animation: grow-page 600ms cubic-bezier(0.6, 0, 0.2, 1) var(--grow-at) forwards;
 }
 
 @keyframes grow-page {
-  from {
-    visibility: visible;
-    clip-path: inset(calc(50% - var(--grow-h) / 2) calc(50% - var(--grow-w) / 2) round 5px);
-  }
-  to {
-    visibility: visible;
-    clip-path: inset(0 0 round 0);
-  }
-}
-
-/* On a phone the page has another color than the card, so it fades in while it grows. */
-@media (max-width: 40rem) {
-  .is-open #invitation {
-    animation-name: grow-page-in;
-  }
-}
-
-@keyframes grow-page-in {
   from {
     visibility: visible;
     opacity: 0;

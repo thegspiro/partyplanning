@@ -57,8 +57,9 @@ const people = (count) => count + (count === 1 ? ' person' : ' people');
 <h2 id="preview">Preview</h2>
 <% if (preview.email) { %>
 <p>This is what <%= preview.firstName %> <%= it.automatic ? 'would get after saying yes' : 'gets' %>.</p>
+<p>Subject: <strong><%= preview.email.subject %></strong></p>
 <div class="email-preview">
-  <p><strong><%= preview.email.subject %></strong></p>
+  <p class="top"><%= it.party.title %></p>
 <%~ preview.email.bodyHtml %>
 </div>
 <% if (!it.automatic) { %>

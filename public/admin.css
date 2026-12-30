@@ -1,6 +1,6 @@
 :root {
   color-scheme: light dark;
-  --background: light-dark(#fbfaf8, #1b1a1d);
+  --background: light-dark(#ffffff, #1b1a1d);
   --surface: light-dark(#ffffff, #252428);
   --text: light-dark(#262329, #eeecf0);
   --muted: light-dark(#625d68, #aaa5b0);
@@ -51,10 +51,7 @@ a {
   padding: 0.5rem 1rem;
 }
 
-.menu-button,
-.up,
-.figure,
-.group {
+.menu-button {
   display: none;
 }
 
@@ -163,15 +160,96 @@ a {
 }
 
 main {
-  max-width: 64rem;
+  max-width: 68rem;
   margin: 0 auto;
   padding: 1rem 1.25rem 4rem;
 }
 
 h1 {
-  font-size: 1.6rem;
-  line-height: 1.25;
+  margin: 1.75rem 0 1.25rem;
+  font: 600 2.6rem/1.08 var(--font-heading);
+  font-variant-numeric: lining-nums;
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* The top of a party's pages, in its color. */
+.of-party {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0 1rem;
+  margin: -1rem 0 2rem;
+  padding: 1rem 0 1.75rem;
+  background: var(--header);
+  /* As wide as the screen, with its text in line with the page. */
+  box-shadow: 0 0 0 100vmax var(--header);
+  clip-path: inset(0 -100vmax);
+  color: #fff;
+}
+
+.of-party h1 {
+  margin: 0.25rem 0 0;
+}
+
+.of-party h1:last-child {
+  grid-column: 1 / -1;
+}
+
+.of-party :focus-visible {
+  outline-color: #fff;
+}
+
+.up {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.up::before {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: solid;
+  border-width: 0 0 2px 2px;
+  transform: rotate(45deg);
+}
+
+.figure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.figure strong {
+  font: 600 4.25rem/0.8 var(--font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+/* The top of the page already says these. */
+.in-figure {
+  display: none !important;
+}
+
+.content:focus {
+  outline: none;
+}
+
+.signed-out main {
+  max-width: 29rem;
+}
+
+@media screen and (min-width: 40.01rem) {
+  .signed-out main {
+    padding-top: 10vh;
+  }
 }
 
 h2 {
@@ -185,7 +263,7 @@ button,
   font: inherit;
   padding: 0.45rem 1rem;
   border: 1px solid var(--accent);
-  border-radius: 0.4rem;
+  border-radius: 2rem;
   background: var(--accent);
   color: var(--on-accent);
   text-decoration: none;
@@ -205,6 +283,7 @@ button,
 
 .link-button {
   border: 0;
+  border-radius: 0;
   padding: 0;
   background: none;
   color: var(--accent);
@@ -217,6 +296,56 @@ button,
   align-items: center;
   gap: 0.75rem;
   margin: 1.25rem 0;
+}
+
+/* What a party needs now. */
+.next {
+  margin: 0 0 2rem;
+  padding: 1.25rem 1.5rem;
+  background: color-mix(in srgb, var(--accent) 9%, var(--background));
+  border-radius: 0.75rem;
+}
+
+.next h2 {
+  margin: 0 0 0.25rem;
+  font: 600 1.5rem/1.25 var(--font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+.next p {
+  margin: 0;
+}
+
+.next .actions {
+  margin: 1rem 0 0;
+}
+
+/* A form that was sent takes no second click. forms.js marks it. */
+[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.question {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.question::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.question p {
+  margin: 0;
+}
+
+.question .actions {
+  margin: 1.25rem 0 0;
 }
 
 .field {
@@ -234,6 +363,16 @@ fieldset {
   border: 0;
   margin: 0 0 1.1rem;
   padding: 0;
+}
+
+/* A group of fields reads like a part of the page. */
+fieldset:has(> .field) > legend {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.field + .hint {
+  margin: -0.6rem 0 1.1rem;
 }
 
 .hint {
@@ -256,6 +395,10 @@ textarea {
 
 input.short {
   width: 5rem;
+}
+
+.table-scroll > table:not(.stack) td {
+  vertical-align: middle;
 }
 
 [aria-invalid='true']:not(fieldset) {
@@ -303,6 +446,15 @@ table {
   white-space: nowrap;
 }
 
+/* A tag can have any color, so the ring keeps it visible in light and in dark mode. */
+.tag svg {
+  overflow: visible;
+}
+
+.tag circle {
+  stroke: var(--muted);
+}
+
 .check {
   display: block;
   margin: 0.25rem 0;
@@ -322,6 +474,33 @@ table {
 
 td > .muted {
   display: block;
+}
+
+/* The first thing in a row names it. */
+.table-scroll td:first-child > a,
+.stack :is(td:first-child:not([data-label], .pick), .pick + td, td[data-label]:first-child + td) {
+  font: 600 1.25rem/1.3 var(--font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+.stack td > :is(.muted, form) {
+  font:
+    400 1rem/1.5 system-ui,
+    sans-serif;
+}
+
+.stack td > .actions > button:not(.link-button) {
+  flex: none;
+  overflow-wrap: normal;
+}
+
+.stack td > .actions {
+  flex-wrap: nowrap;
+  margin: 0.25rem 0;
+}
+
+.group > th {
+  padding-top: 1.5rem;
 }
 
 th,
@@ -378,17 +557,82 @@ td {
   overflow-wrap: anywhere;
 }
 
-.party-nav {
+/* The pages of one party, by what they are for. On a phone they wait behind the menu button. */
+.party-menu {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
-  margin: 1rem 0 1.5rem;
-  padding-bottom: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
 }
 
-.party-nav [aria-current] {
+.group-of-links {
+  display: contents;
+}
+
+.group-of-links > p {
+  display: none;
+}
+
+.party-menu [aria-current] {
   font-weight: 600;
+}
+
+@media screen and (min-width: 60rem) {
+  main:has(> .party-menu) {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0 3.5rem;
+  }
+
+  main:has(> .party-menu) > .page-head {
+    grid-column: 1 / -1;
+  }
+
+  .party-menu {
+    position: sticky;
+    top: 0;
+    display: block;
+    margin: 0;
+    padding: 0.25rem 0 1rem;
+    border: 0;
+  }
+
+  .group-of-links {
+    display: block;
+    margin-bottom: 1.25rem;
+  }
+
+  .group-of-links > p {
+    display: block;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+
+  .group-of-links > a {
+    display: block;
+    margin-inline: -0.75rem;
+    padding: 0.3rem 0.75rem;
+    border-radius: 0.4rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .group-of-links > a:hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .group-of-links > [aria-current] {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+  }
+
+  .content > :first-child {
+    margin-top: 0.25rem;
+  }
 }
 
 .totals {
@@ -403,7 +647,66 @@ td {
 
 .totals dd {
   margin: 0;
-  font-size: 1.6rem;
+  font: 600 2.1rem/1.2 var(--font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+/* Lists of links: one row each, that can be tapped anywhere. */
+.links {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.links > li {
+  border-bottom: 1px solid var(--border);
+}
+
+.links > li > a:only-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  text-decoration: none;
+}
+
+.links > li > a::after {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border: solid var(--muted);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+/* Which guests to show: buttons, with the current one filled. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices a {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 1.4rem;
+  text-decoration: none;
+}
+
+.choices [aria-current] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .columns {
@@ -436,8 +739,19 @@ td {
   padding: 0.25rem 1.25rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  border-radius: 0.75rem;
+  overflow: clip;
   overflow-wrap: anywhere;
+}
+
+.email-preview > .top {
+  margin: -0.25rem -1.25rem 1rem;
+  padding: 1.25rem;
+  background: var(--header);
+  color: #fff;
+  font:
+    700 1.5rem/1.2 Georgia,
+    serif;
 }
 
 .qr {
@@ -474,8 +788,17 @@ td {
 @media print {
   .site-header,
   .skip-link,
+  .party-menu,
+  .up,
   .screen-only {
     display: none;
+  }
+
+  .of-party {
+    margin: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
   }
 }
 
@@ -506,12 +829,25 @@ pre {
   overflow-wrap: anywhere;
 }
 
-/* Phones. 40rem is 640px. */
-@media screen and (max-width: 40rem) {
-  :root {
-    --background: light-dark(#ffffff, #1b1a1d);
+/* The save button of a long form stays in view. */
+@media screen and (min-height: 30rem) {
+  html:has(.save-bar) {
+    scroll-padding-bottom: 5rem;
   }
 
+  .save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-bottom: 0;
+    padding-block: 0.75rem;
+    background: var(--background);
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* Phones. 40rem is 640px. */
+@media screen and (max-width: 40rem) {
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -523,72 +859,16 @@ pre {
 
   h1 {
     margin: 1.5rem 0 1rem;
-    font: 600 2.4rem/1.08 var(--font-heading);
-    font-variant-numeric: lining-nums;
-    text-wrap: balance;
+    font-size: 2.4rem;
   }
 
-  /* The top of a party's pages, in its color. */
   .of-party {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: end;
-    gap: 0 1rem;
-    margin: -0.25rem -1rem 1.25rem;
-    padding: 0.6rem 1.25rem 1.4rem;
-    background: var(--header);
-    color: #fff;
+    margin: -0.25rem 0 1.25rem;
+    padding: 0.6rem 0.25rem 1.4rem;
   }
 
   .of-party h1 {
     margin: 0.25rem 0 0;
-  }
-
-  .of-party h1:last-child {
-    grid-column: 1 / -1;
-  }
-
-  .of-party :focus-visible {
-    outline-color: #fff;
-  }
-
-  .up {
-    display: flex;
-    grid-column: 1 / -1;
-    align-items: center;
-    gap: 0.6rem;
-    min-height: 2.75rem;
-    color: inherit;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-  }
-
-  .up::before {
-    content: '';
-    flex: none;
-    width: 0.6rem;
-    height: 0.6rem;
-    border: solid;
-    border-width: 0 0 2px 2px;
-    transform: rotate(45deg);
-  }
-
-  .figure {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-    margin: 0;
-  }
-
-  .figure strong {
-    font: 600 4.25rem/0.8 var(--font-heading);
-    font-variant-numeric: lining-nums;
-  }
-
-  /* The top of the page already says these. */
-  .party-name,
-  .in-figure {
-    display: none !important;
   }
 
   h2 {
@@ -625,7 +905,7 @@ pre {
   }
 
   .js:not(.menu-open) :is(.site-header nav, .party-menu),
-  .menu-open main > :not(.page-head, .party-menu) {
+  .menu-open .content {
     display: none;
   }
 
@@ -637,7 +917,7 @@ pre {
   }
 
   .site-header nav,
-  .party-menu .party-nav {
+  .group-of-links {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 1rem;
@@ -649,13 +929,13 @@ pre {
   }
 
   .site-header nav a,
-  .party-nav a {
+  .group-of-links a {
     display: flex;
     align-items: center;
     min-height: 2.75rem;
   }
 
-  .menu-open :is(.site-header nav, .party-nav) a {
+  .menu-open :is(.site-header nav, .group-of-links) a {
     min-height: 3.25rem;
     border-bottom: 1px solid var(--border);
     color: var(--text);
@@ -663,19 +943,24 @@ pre {
     text-decoration: none;
   }
 
-  .menu-open :is(.site-header nav, .party-nav) [aria-current] {
+  .menu-open :is(.site-header nav, .group-of-links) [aria-current] {
     color: var(--accent);
     text-decoration: underline;
     text-underline-offset: 0.3em;
   }
 
   .party-menu {
+    display: block;
     margin: 0 0 1.25rem;
+    padding: 0;
+    border: 0;
   }
 
-  .party-menu .party-nav {
-    margin: 0;
-    border: 0;
+  .group-of-links > p {
+    display: block;
+    grid-column: 1 / -1;
+    margin: 1.25rem 0 0;
+    color: var(--muted);
   }
 
   /* Everything that is tapped is at least 44px high. */
@@ -685,11 +970,6 @@ pre {
   select {
     min-width: 0;
     min-height: 2.75rem;
-  }
-
-  button:not(.link-button),
-  .button {
-    border-radius: 2rem;
   }
 
   .button {
@@ -782,11 +1062,6 @@ pre {
     line-height: 1.3;
   }
 
-  .totals dd {
-    font: 600 2.1rem/1.2 var(--font-heading);
-    font-variant-numeric: lining-nums;
-  }
-
   .details {
     grid-template-columns: fit-content(40%) 1fr;
     gap: 0.4rem 1rem;
@@ -841,18 +1116,6 @@ pre {
     display: inline;
   }
 
-  /* The first thing in a row names it. */
-  .stack :is(td:first-child:not([data-label], .pick), .pick + td, td[data-label]:first-child + td) {
-    font: 600 1.25rem/1.3 var(--font-heading);
-    font-variant-numeric: lining-nums;
-  }
-
-  .stack td > :is(.muted, form) {
-    font:
-      400 1rem/1.5 system-ui,
-      sans-serif;
-  }
-
   .stack :is(td:first-child, .pick + td) > a:first-child {
     padding: 0;
     color: inherit;
@@ -903,16 +1166,6 @@ pre {
     border-top: 0;
   }
 
-  .stack td > .actions > button:not(.link-button) {
-    flex: none;
-    overflow-wrap: normal;
-  }
-
-  .stack td > .actions {
-    flex-wrap: nowrap;
-    margin: 0.25rem 0;
-  }
-
   .stack tr:has(> .pick) {
     padding-left: 2.75rem;
   }
@@ -930,59 +1183,6 @@ pre {
     height: 2.75rem;
     align-items: center;
   }
-  /* Lists of links: one row each, that can be tapped anywhere. */
-  .links {
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--border);
-    list-style: none;
-  }
-
-  .links > li {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .links > li > a:only-child {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    text-decoration: none;
-  }
-
-  .links > li > a::after {
-    content: '';
-    flex: none;
-    width: 0.5rem;
-    height: 0.5rem;
-    margin-right: 0.25rem;
-    border: solid var(--muted);
-    border-width: 2px 2px 0 0;
-    transform: rotate(45deg);
-  }
-
-  /* Which guests to show: buttons, with the current one filled. */
-  .choices {
-    gap: 0.5rem;
-    margin: 0.75rem 0 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .choices a {
-    padding: 0 0.85rem;
-    border: 1px solid var(--border);
-    border-radius: 1.4rem;
-    text-decoration: none;
-  }
-
-  .choices [aria-current] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
-  }
-
   .choices + .note {
     border-top: 0;
   }

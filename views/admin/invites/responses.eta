@@ -1,7 +1,5 @@
 <% layout('/admin/layout', it) %>
 <% const path = '/admin/parties/' + it.party.slug; %>
-<p class="muted party-name"><%= it.party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <dl class="totals">
   <div><dt>People coming</dt><dd><%= it.totals.yes %></dd></div>
   <div><dt>People who may come</dt><dd><%= it.totals.maybe %></dd></div>

@@ -50,6 +50,7 @@ import {
   PLANNER,
   SENDER,
   THANKER,
+  WRITER,
   RESET_EMAIL_FILE,
 } from './admin.ts';
 
@@ -66,6 +67,7 @@ for (const { email, name, password } of [
   INVITER,
   SENDER,
   THANKER,
+  WRITER,
   DESIGNER,
   DECORATOR,
   PLANNER,

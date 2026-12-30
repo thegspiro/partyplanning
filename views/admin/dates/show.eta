@@ -8,8 +8,6 @@ const voting = party.dateVoteOpen;
 const hasVotes = results.some(({ names }) => Object.values(names).some((list) => list.length > 0));
 const text = (name) => typeof values[name] === 'string' ? values[name] : '';
 %>
-<p class="muted party-name"><%= party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
 <% } %>
@@ -78,7 +76,7 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : '';
 <% } else if (date.id !== it.pickedId) { %>
     <button formaction="<%= path %>/<%= date.id %>/pick" aria-describedby="date-<%= date.id %>">Pick this date</button>
 <% } %>
-    <button class="link-button" formaction="<%= path %>/<%= date.id %>/remove" aria-describedby="date-<%= date.id %>">Remove</button>
+    <button class="link-button" formaction="<%= path %>/<%= date.id %>/remove" aria-describedby="date-<%= date.id %>" data-confirm="Remove this date? The votes for it are removed too.">Remove</button>
   </form>
 <% } %>
 </section>

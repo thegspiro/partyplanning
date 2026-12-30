@@ -4,6 +4,7 @@ import type { Invite, InviteMember } from '../invites/repository.ts';
 import { replyLabels } from '../rsvp/form.ts';
 import type { Rsvp } from '../rsvp/repository.ts';
 import { replyText } from '../rsvp/service.ts';
+import { headerColor, lightColor, partyColor } from '../themes/cover.ts';
 import {
   renderEmail,
   type EmailTemplate,
@@ -25,13 +26,26 @@ export interface GuestEmailRecipient {
   rsvp?: Pick<Rsvp, 'response' | 'attendeeCount'> | null;
 }
 
+export interface GuestEmail extends RenderedEmail {
+  /**
+   * For the top of the email. The color is dark enough for white text, and `darkModeColor` light
+   * enough for links on a dark background.
+   */
+  party: { title: string; color: string; darkModeColor: string };
+}
+
 /** An email to one guest. Without a link it is a preview. */
 export function renderGuestEmail(
   template: EmailTemplate,
   recipient: GuestEmailRecipient,
   link: string = PREVIEW_LINK,
-): RenderedEmail {
-  return renderEmail(template, guestValues(recipient, link));
+): GuestEmail {
+  const { title, theme } = recipient.party;
+  const color = partyColor(theme);
+  return {
+    ...renderEmail(template, guestValues(recipient, link)),
+    party: { title, color: headerColor(color), darkModeColor: lightColor(color) },
+  };
 }
 
 /** What the {{variables}} stand for in a message to one guest. */

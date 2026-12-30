@@ -1,7 +1,5 @@
 <% layout('/admin/layout', it) %>
 <% const guests = '/admin/parties/' + it.party.slug + '/guests'; %>
-<p class="muted party-name"><%= it.party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <dl class="totals">
   <div><dt>Invites</dt><dd><%= it.totals.invites %></dd></div>
   <div><dt>Sent</dt><dd><%= it.totals.sent %></dd></div>

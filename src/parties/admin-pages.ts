@@ -3,15 +3,18 @@ import type { Connection, Pool } from 'mysql2/promise';
 import { z } from 'zod';
 import type { AdminPages } from '../admin/area.ts';
 import { currentAdmin, type AdminAuth } from '../admin/auth.ts';
-import { moveDateOptions } from '../dates/repository.ts';
+import { moveDateOptions, votedInviteIds } from '../dates/repository.ts';
 import { inTransaction } from '../db/transaction.ts';
+import { alreadyEmailed } from '../email/messages.ts';
 import { renderPartyPage } from '../guest/pages.ts';
 import { RequestError } from '../http/errors.ts';
+import { peopleComing } from '../invites/headcount.ts';
+import { listInvites } from '../invites/repository.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import { momentText, utcToLocal, whenText } from '../party-time.ts';
 import type { FieldErrors } from '../http/forms.ts';
 import { foodView } from '../rsvp/courses.ts';
-import { listFields } from '../rsvp/repository.ts';
+import { listFields, listRsvps } from '../rsvp/repository.ts';
 import { offeredReplies } from '../rsvp/form.ts';
 import {
   afterYesName,
@@ -23,6 +26,7 @@ import {
   saveExtraDetails,
 } from './extra-details.ts';
 import { ARCHIVED, requireOpenParty, requireParty } from './lookup.ts';
+import { nextStep } from './next-step.ts';
 import {
   MAX_HEADCOUNT,
   MAX_PLUS_ONES,
@@ -207,10 +211,18 @@ function registerRoutes(
     party: Party,
     note: { error?: string; body?: string } = {},
   ): Promise<FastifyReply> {
-    const notes = await listNotes(pool, party.id);
+    const [notes, invites, rsvps, voted, emailed] = await Promise.all([
+      listNotes(pool, party.id),
+      listInvites(pool, party.id),
+      listRsvps(pool, party.id),
+      votedInviteIds(pool, party.id),
+      alreadyEmailed(pool, party.id, party.dateVoteOpen ? 'date_poll' : 'invite'),
+    ]);
     return reply.adminView('admin/parties/show', {
       title: party.title,
       party,
+      next: nextStep(party, { invites, rsvps, voted, emailed }),
+      ...(invites.length > 0 && { figure: { value: peopleComing(rsvps), label: 'coming' } }),
       when: partyWhen(party),
       deadline: party.rsvpDeadlineAt && momentText(party.rsvpDeadlineAt, party.timezone),
       notes: notes.map((entry) => ({

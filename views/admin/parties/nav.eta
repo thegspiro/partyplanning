@@ -1,12 +1,21 @@
 <%
 /* Links between the pages of one party. On a phone they wait behind the menu button. */
 const path = '/admin/parties/' + it.party.slug;
-const pages = [['', 'Overview'], ['/details', 'Extra details'], ['/dates', 'Date poll'], ['/food', 'Food'], ['/theme', 'Invitation design'], ['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/addresses', 'Addresses'], ['/email', 'Email'], ['/links', 'Send links'], ['/tracking', 'Tracking'], ['/attendance', 'Attendance'], ['/thank-you', 'Thank-you notes']];
+const groups = [
+  ['Party', [['', 'Overview'], ['/details', 'Extra details'], ['/dates', 'Date poll'], ['/food', 'Food'], ['/theme', 'Invitation design']]],
+  ['Guests', [['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/addresses', 'Addresses']]],
+  ['Messages', [['/email', 'Email'], ['/links', 'Send links'], ['/tracking', 'Tracking']]],
+  ['Afterwards', [['/attendance', 'Attendance'], ['/thank-you', 'Thank-you notes']]],
+];
+const isHere = (suffix) => it.currentPath === path + suffix || (suffix === '' && ['/edit', '/photos'].some((page) => it.currentPath === path + page)) || (suffix !== '' && it.currentPath.startsWith(path + suffix + '/'));
 %>
-<div class="party-menu">
-<nav class="party-nav" aria-label="Party">
+<nav class="party-menu" aria-label="Party">
+<% for (const [heading, pages] of groups) { %>
+  <div class="group-of-links" role="group" aria-label="<%= heading %>">
+    <p aria-hidden="true"><%= heading %></p>
 <% for (const [suffix, label] of pages) { %>
-  <a href="<%= path + suffix %>"<% if (it.currentPath === path + suffix) { %> aria-current="page"<% } %>><%= label %></a>
+    <a href="<%= path + suffix %>"<% if (isHere(suffix)) { %> aria-current="page"<% } %>><%= label %></a>
+<% } %>
+  </div>
 <% } %>
 </nav>
-</div>

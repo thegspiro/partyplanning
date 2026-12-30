@@ -1,5 +1,7 @@
 <% layout('/guest/layout', it) %>
-<h1>This event has ended</h1>
+<header class="hero">
+  <h1>This event has ended</h1>
+</header>
 <p>Thank you for being part of it.</p>
 <% if (it.photosPath) { %>
 <p><a class="button" href="<%= it.photosPath %>">See the photos</a></p>

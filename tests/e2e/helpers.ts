@@ -29,10 +29,14 @@ const PHONE_PROBLEMS = `[
     .map((control) => 'too small: ' + control.outerHTML.slice(0, 80)),
 ]`;
 
-/** Checks accessibility, and that the page fits a phone and can be used with a finger. */
+/** Checks accessibility, colors in light and dark mode included, and that the page fits a phone and can be used with a finger. */
 export async function expectUsable(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const found = violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]);
+    expect(found, `${colorScheme} mode`).toEqual([]);
+  }
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 740 });
   const overflow = await page.evaluate<number>(

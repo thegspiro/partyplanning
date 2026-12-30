@@ -29,7 +29,7 @@
         <td role="cell">
           <form method="post" action="/admin/account/passkeys/<%= passkey.id %>/delete">
             <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-            <button class="button-danger" type="submit" aria-label="Remove <%= passkey.nickname %>">Remove</button>
+            <button class="button-danger" type="submit" aria-label="Remove <%= passkey.nickname %>" data-confirm="Remove the passkey “<%= passkey.nickname %>”? It can no longer sign you in.">Remove</button>
           </form>
         </td>
       </tr>

@@ -10,5 +10,5 @@
 <p>This takes the tag off every contact that has it. The contacts stay.</p>
 <form method="post" action="/admin/tags/<%= it.tag.id %>/delete">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-  <button class="button-danger" type="submit">Delete tag</button>
+  <button class="button-danger" type="submit" data-confirm="Delete this tag? It comes off every contact that has it.">Delete tag</button>
 </form>

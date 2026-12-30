@@ -27,6 +27,19 @@ export function mix(from: string, to: string, share: number): string {
     .join('')}`;
 }
 
+/** What light colors are turned toward in dark mode. */
+const NIGHT = '#151113';
+
+/** What a card becomes in dark mode. A dark one stays, and a light one keeps some of its tint. */
+export function darkCard(card: string): string {
+  return contrast(card, '#ffffff') >= 10 ? card : mix(card, NIGHT, 0.88);
+}
+
+/** What the page behind the card becomes: darker than the card, so that the card stands out. */
+export function darkPage(surface: string): string {
+  return contrast(surface, '#ffffff') >= 10 ? surface : mix(surface, NIGHT, 0.96);
+}
+
 /** The first color that is easy to read on a background. White or black always is. */
 export function readableOn(background: string, ...preferred: string[]): string {
   return [...preferred, '#ffffff'].find((color) => contrast(background, color) >= 4.5) ?? '#000000';

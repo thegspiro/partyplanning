@@ -6,8 +6,6 @@ const open = !party.archivedAt;
 const presences = { came: 'Came', said_yes: 'Said yes, attendance not marked', unmarked: 'Attendance not marked', absent: 'Did not come' };
 const field = (name, label, options) => include('/admin/field', { name, label, value: it.values[name], error: it.errors[name], ...options });
 %>
-<p class="muted party-name"><%= party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
 <% } %>

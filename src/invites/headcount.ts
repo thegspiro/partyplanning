@@ -24,6 +24,18 @@ function waitingInvites(invites: readonly Invite[], rsvps: readonly CountedRsvp[
   );
 }
 
+/** Those of them whose guests were sent nothing yet. `emailed` has the contacts who were. */
+export function uninvited(
+  invites: readonly Invite[],
+  rsvps: readonly CountedRsvp[],
+  emailed: ReadonlySet<number>,
+): Invite[] {
+  return waitingInvites(invites, rsvps).filter(
+    ({ linkSentAt, members }) =>
+      linkSentAt === null && !members.some(({ contactId }) => emailed.has(contactId)),
+  );
+}
+
 /**
  * The most people one invite may say yes for, or null without a maximum. Those who already said
  * yes keep their places, even if the maximum was lowered since.

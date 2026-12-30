@@ -49,6 +49,13 @@ export const TEXTER = {
   password: 'a ninth long passphrase',
 };
 
+/** For the test of forms and the next step of a party. */
+export const WRITER = {
+  email: 'writer@example.com',
+  name: 'Wren Writer',
+  password: 'a tenth long passphrase',
+};
+
 export const THANKER = {
   email: 'thanker@example.com',
   name: 'Thanker',

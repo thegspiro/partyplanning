@@ -1,8 +1,6 @@
 <% layout('/admin/layout', it) %>
 <% const { party, errors } = it; const path = '/admin/parties/' + party.slug + '/food'; const open = !party.archivedAt;
 const styles = [['', 'Not mentioned'], ['plated', 'Plated'], ['buffet', 'Buffet'], ['potluck', 'Potluck'], ['mixed', 'A mix']]; %>
-<p class="muted party-name"><%= party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (open) { %>
 <form method="post" action="<%= path %>">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
@@ -48,7 +46,7 @@ const styles = [['', 'Not mentioned'], ['plated', 'Plated'], ['buffet', 'Buffet'
 <% if (index < it.courses.length - 1) { %>
       <button class="link-button" formaction="<%= base %>/down" aria-label="Move down <%= course.label %>">Move down</button>
 <% } %>
-      <button class="link-button" formaction="<%= base %>/remove" aria-label="Remove <%= course.label %>">Remove</button>
+      <button class="link-button" formaction="<%= base %>/remove" aria-label="Remove <%= course.label %>" data-confirm="Remove “<%= course.label %>” from the menu?">Remove</button>
     </form>
 <% } %>
   </li>
