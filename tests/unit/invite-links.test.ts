@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { createSecretBox } from '../../src/crypto/secret-box.ts';
 import { qrPng, qrSvg } from '../../src/invites/qr.ts';
-import { hashToken, inviteLinks, isToken } from '../../src/invites/token.ts';
+import { hashToken, inviteLinks, isToken, tokenInCode } from '../../src/invites/token.ts';
 
 const links = inviteLinks(new URL('https://party.example.com'), createSecretBox(randomBytes(32)));
 
@@ -27,4 +27,20 @@ test('QR codes come as SVG and PNG', async () => {
   const url = links.url(links.create().sealed);
   expect(await qrSvg(url)).toMatch(/^<svg .*<\/svg>\s*$/s);
   expect((await qrPng(url)).subarray(1, 4).toString()).toBe('PNG');
+});
+
+test('a scanned code gives its token, also from another address of the site', () => {
+  const url = links.url(links.create().sealed);
+  const token = url.slice(-22);
+  expect(tokenInCode(url)).toBe(token);
+  expect(tokenInCode(`http://192.168.1.5:1993/i/${token}/`)).toBe(token);
+  for (const other of [
+    '',
+    token,
+    `${url}/party`,
+    'https://party.example.com/i/short',
+    'WIFI:S:x;;',
+  ]) {
+    expect(tokenInCode(other)).toBeNull();
+  }
 });

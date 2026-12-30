@@ -6,7 +6,8 @@ import {
   resetPasskeysCommand,
   resetPasswordCommand,
 } from './admin/cli-commands.ts';
-import { loadConfig, loadDatabaseConfig } from './config.ts';
+import { loadConfig, loadDatabaseConfig, parseEncryptionKey } from './config.ts';
+import { rotateEncryptionKey } from './crypto/rotate-key.ts';
 import { createSecretBox } from './crypto/secret-box.ts';
 import { connectionOptions } from './db/connection.ts';
 import { loadMigrations } from './db/migration-files.ts';
@@ -24,6 +25,7 @@ const USAGE = `Usage: node dist/cli.js <command>
   create-admin                     Ask for an email, name and password, and create an admin
   reset-password --email <email>   Ask for a new password; the passkeys stay
   reset-passkeys --email <email>   Remove an admin's passkeys, recovery codes and sessions
+  rotate-encryption-key            Encrypt stored secrets with the new key on stdin; stop the app first
   report-failure backup|update     Email the admins that a nightly step failed, with the text on stdin
 `;
 
@@ -65,6 +67,17 @@ function parseCommand(args: string[]): Command | Standalone | null {
         if (flags > 1 || email === undefined) return null;
         return async (connection) => {
           print(await resetPasswordCommand(connection, email));
+        };
+      case 'rotate-encryption-key':
+        if (flags > 0) return null;
+        return async (connection) => {
+          print(
+            await rotateEncryptionKey(
+              connection,
+              loadConfig(process.env).encryptionKey,
+              parseEncryptionKey(await text(process.stdin)),
+            ),
+          );
         };
       case 'report-failure backup':
       case 'report-failure update':

@@ -30,8 +30,11 @@ import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
+import { checkInPages } from '../../src/follow-up/checkin-pages.ts';
 import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
+import { notesPage } from '../../src/parties/notes-page.ts';
+import { activityPage } from '../../src/admin/activity-page.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { themePages } from '../../src/themes/theme-pages.ts';
 import { photoPages } from '../../src/photos/admin-pages.ts';
@@ -45,6 +48,7 @@ import {
   TEXTER,
   DECORATOR,
   DESIGNER,
+  GREETER,
   HOST,
   INVITER,
   PLANNER,
@@ -69,6 +73,7 @@ for (const { email, name, password } of [
   THANKER,
   WRITER,
   DESIGNER,
+  GREETER,
   DECORATOR,
   PLANNER,
   HOST,
@@ -124,10 +129,13 @@ const app = buildApp({
       partyEmailPages(email),
       automaticEmailPages(email),
       attendancePages(pool),
+      checkInPages(pool),
       thankYouPages(pool, email.outbox, links, photos),
       contactPages(pool),
       tagPages(pool),
       emailStatusPage(email),
+      notesPage(pool),
+      activityPage(pool, 'America/New_York'),
     ],
     emailProblems: () => emailProblems(pool),
     // The test reads the reset link from here instead of from a mailbox.

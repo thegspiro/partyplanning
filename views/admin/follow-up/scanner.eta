@@ -1,0 +1,12 @@
+<%
+/* The camera. checkin.js shows it and keeps it running while the part below it changes. */
+%>
+<section class="scanner" id="scanner" aria-label="Scan codes" data-scan="/admin/parties/<%= it.party.slug %>/checkin/scan" data-csrf="<%= it.csrfToken %>" hidden>
+  <video id="camera" playsinline muted hidden></video>
+  <div class="actions">
+    <button type="button" id="camera-button">Scan codes with the camera</button>
+  </div>
+  <p class="hint" id="camera-hint">Guests find their code at the bottom of their party page, under “Your invitation code”.</p>
+  <p class="field-error" id="camera-problem" role="alert"></p>
+</section>
+<script type="module" src="/assets/checkin.js"></script>

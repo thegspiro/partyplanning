@@ -18,6 +18,27 @@ export async function listAttendance(
   return new Map(rows.map((row) => [row['inviteId'] as number, row['came'] as number]));
 }
 
+export interface AttendanceMark {
+  came: number;
+  at: Date;
+  /** The name of the admin who marked it last. */
+  by: string;
+}
+
+/** Who marked one invite last, and when. Null means nobody marked it yet. */
+export async function findAttendance(
+  database: Database,
+  inviteId: number,
+): Promise<AttendanceMark | null> {
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT a.attended_count AS came, a.checked_in_at AS at, d.display_name AS \`by\`
+       FROM attendance a JOIN admins d ON d.id = a.checked_in_by
+      WHERE a.invite_id = ?`,
+    [inviteId],
+  );
+  return (rows[0] as AttendanceMark | undefined) ?? null;
+}
+
 /** Null takes the mark away. */
 export async function setAttendance(
   database: Database,
@@ -45,18 +66,21 @@ export interface Guest {
   came: number | null;
 }
 
+/** Whether the link of an invite works. Only those guests can be marked. */
+export function isGuest(invite: Pick<Invite, 'revokedAt' | 'tier' | 'releasedAt'>): boolean {
+  return invite.revokedAt === null && !isHeld(invite);
+}
+
 /** Every invite whose link works, with what its guests said and did. */
 export async function listGuests(database: Database, partyId: number): Promise<Guest[]> {
   const invites = await listInvites(database, partyId);
   const rsvps = new Map((await listRsvps(database, partyId)).map((rsvp) => [rsvp.inviteId, rsvp]));
   const attendance = await listAttendance(database, partyId);
-  return invites
-    .filter((invite) => invite.revokedAt === null && !isHeld(invite))
-    .map((invite) => ({
-      invite,
-      rsvp: rsvps.get(invite.id) ?? null,
-      came: attendance.get(invite.id) ?? null,
-    }));
+  return invites.filter(isGuest).map((invite) => ({
+    invite,
+    rsvp: rsvps.get(invite.id) ?? null,
+    came: attendance.get(invite.id) ?? null,
+  }));
 }
 
 /** How many people of an invite said they would come. */

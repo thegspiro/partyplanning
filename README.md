@@ -83,6 +83,14 @@ Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
 sending invites: without it, all guests count as one visitor and share one limit of 60 pages a
 minute.
 
+### Let guests in at the door
+
+Each party has a **Check-in** page. On a phone, press **Scan codes with the camera** and hold it over
+the QR code from the bottom of a guest's party page, or over a printed one, then confirm how many
+people came. Guests without their code are found by name. The camera only works on the `https` address
+of the site. What you enter is also on the **Attendance** page and decides who is suggested for a
+thank-you note.
+
 ### Set up photo galleries
 
 [Memtly](https://github.com/Memtly/Memtly.Community) runs next to the app and holds the photos.
@@ -233,6 +241,31 @@ server itself was off.
 Only the app image updates itself. When a release changes `docker-compose.yml`, `.env` or the
 scripts, its notes say so and those files need copying by hand. Backups do not include `.env`
 or `secrets/`, so keep a copy of both somewhere safe.
+
+### Change the encryption key
+
+Only needed if somebody else may have seen `secrets/app_encryption_key`. Links and QR codes that
+guests already have keep working. Do this in the deploy folder, not around 3 AM:
+
+```sh
+scripts/backup.sh
+openssl rand -base64 32 > secrets/app_encryption_key.new
+chmod 644 secrets/app_encryption_key.new
+docker compose stop app
+docker compose run --rm -T app node dist/cli.js rotate-encryption-key < secrets/app_encryption_key.new
+```
+
+When it says that everything is encrypted with the new key, put that key in place and start the app:
+
+```sh
+mv secrets/app_encryption_key secrets/app_encryption_key.old
+mv secrets/app_encryption_key.new secrets/app_encryption_key
+docker compose up -d --wait --force-recreate app
+```
+
+If the command fails, nothing has changed: start the app again with `docker compose up -d`. Backups
+from before the change need the old key, so keep that file for as long as you keep them, and store a
+copy of the new one outside the server.
 
 ### Databases outside Compose
 

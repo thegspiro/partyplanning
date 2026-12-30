@@ -29,11 +29,14 @@ import { fieldPages } from './rsvp/field-pages.ts';
 import { foodPages } from './rsvp/food-pages.ts';
 import { responsePages } from './rsvp/response-pages.ts';
 import { attendancePages } from './follow-up/attendance-pages.ts';
+import { checkInPages } from './follow-up/checkin-pages.ts';
 import { thankYouPages } from './follow-up/thank-you-pages.ts';
 import { memtlyClient } from './integrations/memtly/client.ts';
 import { createJobRunner } from './jobs/runner.ts';
 import { createTicker } from './jobs/ticker.ts';
 import { partyPages } from './parties/admin-pages.ts';
+import { notesPage } from './parties/notes-page.ts';
+import { activityPage } from './admin/activity-page.ts';
 import { MIGRATIONS_DIR } from './paths.ts';
 import { photoPages } from './photos/admin-pages.ts';
 import { photoGalleries } from './photos/galleries.ts';
@@ -85,11 +88,14 @@ async function main(): Promise<void> {
         partyEmailPages(emailOptions),
         automaticEmailPages(emailOptions),
         attendancePages(pool),
+        checkInPages(pool),
         thankYouPages(pool, outbox, links, photos),
         addressPages(pool),
         contactPages(pool),
         tagPages(pool),
         emailStatusPage(emailOptions),
+        notesPage(pool),
+        activityPage(pool, config.defaultTimezone),
       ],
       emailProblems: () => emailProblems(pool),
       ...(photos && { failedGalleries: () => photos.listFailed(pool) }),

@@ -1,0 +1,51 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug; const open = !it.party.archivedAt; %>
+<% if (open && it.anyGuests) { %>
+<%~ include('/admin/follow-up/scanner', it) %>
+<% } %>
+<div id="checkin" class="checkin" tabindex="-1">
+<% if (it.problem) { %>
+<p class="notice notice-error" role="alert"><%= it.problem %></p>
+<% } %>
+<% if (it.saved) { %>
+<p class="notice" role="status"><%= it.saved.name %>: <%= it.saved.here === null ? 'not marked as here any more' : it.saved.here + ' here' %>. <% if (open) { %><a href="<%= path %>/checkin/<%= it.saved.id %>">Change</a><% } %></p>
+<% } %>
+<% if (!it.anyGuests) { %>
+<p>Nobody is invited yet.</p>
+<% } else { %>
+<dl class="totals">
+  <div><dt>People here</dt><dd><%= it.totals.here %></dd></div>
+  <div><dt>People who said yes</dt><dd><%= it.totals.expected %></dd></div>
+</dl>
+<form class="filters" method="get" action="<%= path %>/checkin">
+  <div>
+    <label for="q">Find a guest by name</label>
+    <input id="q" name="q" type="search" maxlength="<%= it.maxSearch %>" autocomplete="off" value="<%= it.search %>">
+  </div>
+  <button class="button-secondary" type="submit">Find</button>
+<% if (it.search !== '') { %>
+  <a class="button button-secondary" href="<%= path %>/checkin">Show everyone</a>
+<% } %>
+</form>
+<% if (it.guests.length === 0) { %>
+<p>No guest has this name. Someone who came along may be on the invite of another guest.</p>
+<% } else { %>
+<div class="table-scroll">
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Guest</th><th role="columnheader" scope="col">Reply</th><th role="columnheader" scope="col">At the party</th></tr>
+    </thead>
+    <tbody role="rowgroup">
+<% for (const guest of it.guests) { %>
+      <tr role="row">
+        <td role="cell"><% if (open) { %><a href="<%= path %>/checkin/<%= guest.id %>"><%= guest.name %></a><% } else { %><%= guest.name %><% } %></td>
+        <td role="cell"><%= guest.reply %></td>
+        <td role="cell"><% if (guest.here) { %><strong><%= guest.here %></strong><% } %></td>
+      </tr>
+<% } %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<% } %>
+</div>

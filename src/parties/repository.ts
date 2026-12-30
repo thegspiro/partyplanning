@@ -3,6 +3,7 @@ import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/pr
 import { findReminders, saveReminders } from '../email/reminders.ts';
 import { copyTemplates } from '../email/templates.ts';
 import { addBuiltinFields, copyFields } from '../rsvp/repository.ts';
+import { containsPattern } from '../db/like.ts';
 import { DEFAULT_THEME, readTheme, type Theme } from '../themes/theme.ts';
 import { copyExtraDetails } from './extra-details.ts';
 import {
@@ -348,6 +349,38 @@ export async function listNotes(database: Database, partyId: number): Promise<Pa
     [partyId],
   );
   return rows as unknown as PartyNote[];
+}
+
+export interface FoundNote {
+  id: number;
+  body: string;
+  createdAt: Date;
+  /** Null when the account is gone. */
+  author: string | null;
+  slug: string;
+  partyTitle: string;
+  timezone: string;
+}
+
+/** Notes of all parties with this text in them or in the party's title, newest first. */
+export async function searchNotes(
+  database: Database,
+  search: string,
+  beforeId: number | null,
+  limit: number,
+): Promise<FoundNote[]> {
+  const pattern = containsPattern(search);
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `SELECT n.id, n.body, n.created_at AS createdAt, a.display_name AS author,
+            p.slug, p.title AS partyTitle, p.timezone
+       FROM party_admin_notes n
+       JOIN parties p ON p.id = n.party_id
+       LEFT JOIN admins a ON a.id = n.admin_id
+      WHERE (n.body LIKE ? OR p.title LIKE ?) AND (? IS NULL OR n.id < ?)
+      ORDER BY n.id DESC LIMIT ?`,
+    [pattern, pattern, beforeId, beforeId, String(limit)],
+  );
+  return rows as FoundNote[];
 }
 
 export async function addNote(

@@ -56,6 +56,13 @@ export const WRITER = {
   password: 'a tenth long passphrase',
 };
 
+/** For the test of letting guests in at the door. */
+export const GREETER = {
+  email: 'greeter@example.com',
+  name: 'Gia Greeter',
+  password: 'an eleventh long passphrase',
+};
+
 export const THANKER = {
   email: 'thanker@example.com',
   name: 'Thanker',

@@ -1,4 +1,5 @@
 import type { Connection, Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { containsPattern } from '../db/like.ts';
 import { ADDRESS_PARTS, type Address } from './address.ts';
 import {
   DEFAULT_TAG_COLOR,
@@ -64,8 +65,7 @@ const MATCHES_FILTER = `
                             WHERE ct.contact_id = c.id AND ct.tag_id = ?))`;
 
 function filterValues({ search, tagId, archived }: ContactFilter): (string | number)[] {
-  const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-  return [archived ? 1 : 0, pattern, tagId ?? 0, tagId ?? 0];
+  return [archived ? 1 : 0, containsPattern(search), tagId ?? 0, tagId ?? 0];
 }
 
 function toContact(row: RowDataPacket): Contact {
