@@ -21,7 +21,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% } %>
 <% if (it.kinds.length > 0) { %>
 <h2>Write an email</h2>
-<ul>
+<ul class="links">
 <% for (const { kind, label } of it.kinds) { %>
   <li><a href="<%= path %>/new?kind=<%= kind %>"><%= label %></a></li>
 <% } %>
@@ -45,16 +45,16 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% if (it.planned.length > 0) { %>
 <h2>Planned emails</h2>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Email</th><th scope="col">Goes out</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Email</th><th role="columnheader" scope="col">Goes out</th><th role="columnheader" scope="col"><span class="visually-hidden">Actions</span></th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const email of it.planned) { %>
-      <tr>
-        <td><%= email.label %> <span class="muted"><%= email.to %></span></td>
-        <td><%= email.when %><% if (email.status === 'failed') { %> <span class="field-error">Not sent. <%= email.problem %></span><% } else if (email.status === 'sent') { %> <span class="muted">Nobody was left to send it to.</span><% } %></td>
-        <td>
+      <tr role="row">
+        <td role="cell"><%= email.label %> <span class="muted"><%= email.to %></span></td>
+        <td role="cell"><%= email.when %><% if (email.status === 'failed') { %> <span class="field-error">Not sent. <%= email.problem %></span><% } else if (email.status === 'sent') { %> <span class="muted">Nobody was left to send it to.</span><% } %></td>
+        <td role="cell">
 <% if (email.status === 'waiting') { %>
 <% if (open) { %>
           <a href="<%= path %>/scheduled/<%= email.id %>" aria-label="Change <%= email.label %>, <%= email.when %>">Change</a>
@@ -99,17 +99,17 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% } %>
 </div>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Guest</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Opened</th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Guest</th><th role="columnheader" scope="col">Email</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Opened</th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const email of it.emails) { %>
-      <tr>
-        <td><a href="/admin/parties/<%= party.slug %>/guests/<%= email.inviteId %>"><%= email.name %></a> <span class="muted"><%= email.to %></span></td>
-        <td><%= email.label %></td>
-        <td><%= statuses[email.status] %> <span class="muted"><%= email.lastError ?? email.when %></span></td>
-        <td data-label="Opened"><% if (email.opened) { %>Probably <span class="muted"><%= email.opened %></span><% } else if (email.status === 'sent') { %>Not that we know<% } %></td>
+      <tr role="row">
+        <td role="cell"><a href="/admin/parties/<%= party.slug %>/guests/<%= email.inviteId %>"><%= email.name %></a> <span class="muted"><%= email.to %></span></td>
+        <td role="cell"><%= email.label %></td>
+        <td role="cell"><%= statuses[email.status] %> <span class="muted"><%= email.lastError ?? email.when %></span></td>
+        <td role="cell" data-label="Opened"><% if (email.opened) { %>Probably <span class="muted"><%= email.opened %></span><% } else if (email.status === 'sent') { %>Not that we know<% } %></td>
       </tr>
 <% } %>
     </tbody>

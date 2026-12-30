@@ -15,6 +15,18 @@
   min-height: calc(100svh - 2 * (var(--page-space) + var(--card-space)) - 2px);
 }
 
+/* On a phone, what comes next starts in the empty space below the title, so that guests see how
+   to reply without scrolling. The same space above keeps the title in the center. */
+@media (max-width: 40rem) and (min-height: 40rem) {
+  .opening .hero {
+    padding-block: 9.5rem;
+  }
+
+  .opening .hero + * {
+    margin-top: -9.5rem;
+  }
+}
+
 .stage {
   display: none;
 }

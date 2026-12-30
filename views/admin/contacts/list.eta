@@ -33,16 +33,16 @@
 <% } else { %>
 <p class="muted"><%= it.total %> <%= it.total === 1 ? 'contact' : 'contacts' %></p>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Tags</th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Email</th><th role="columnheader" scope="col">Tags</th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const contact of it.contacts) { %>
-      <tr>
-        <td><a href="/admin/contacts/<%= contact.id %>"><%= it.contactName(contact) %></a></td>
-        <td><%= contact.email ?? '' %></td>
-        <td><% for (const tag of contact.tags) { %><%~ include('/admin/contacts/tag', tag) %><% } %></td>
+      <tr role="row">
+        <td role="cell"><a href="/admin/contacts/<%= contact.id %>"><%= it.contactName(contact) %></a></td>
+        <td role="cell"><%= contact.email ?? '' %></td>
+        <td role="cell"><% for (const tag of contact.tags) { %><%~ include('/admin/contacts/tag', tag) %><% } %></td>
       </tr>
 <% } %>
     </tbody>

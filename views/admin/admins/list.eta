@@ -3,19 +3,19 @@
 <p class="notice notice-error" role="alert"><%= it.problem %></p>
 <% } %>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Passkeys</th><th scope="col">Actions</th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Email</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Passkeys</th><th role="columnheader" scope="col">Actions</th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% const status = { active: 'Active', waiting: 'Setting up', disabled: 'Disabled' } %>
 <% for (const row of it.admins) { %>
-      <tr>
-        <td><%= row.displayName %></td>
-        <td><%= row.email %></td>
-        <td data-label="Status"><%= status[row.status] %></td>
-        <td data-label="Passkeys"><%= row.passkeys %></td>
-        <td>
+      <tr role="row">
+        <td role="cell"><%= row.displayName %></td>
+        <td role="cell"><%= row.email %></td>
+        <td role="cell" data-label="Status"><%= status[row.status] %></td>
+        <td role="cell" data-label="Passkeys"><%= row.passkeys %></td>
+        <td role="cell">
 <% if (row.id === it.admin.id) { %>
           <span class="muted">You</span>
 <% } else { %>

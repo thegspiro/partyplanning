@@ -10,23 +10,23 @@
 <p class="notice notice-error" role="alert"><%= it.errors.passkey %></p>
 <% } %>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Name</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col">Remove</th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Added</th><th role="columnheader" scope="col">Last used</th><th role="columnheader" scope="col">Remove</th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const passkey of it.passkeys) { %>
-      <tr>
-        <td>
+      <tr role="row">
+        <td role="cell">
           <form class="actions" method="post" action="/admin/account/passkeys/<%= passkey.id %>">
             <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
             <input name="nickname" type="text" maxlength="100" value="<%= passkey.nickname %>" aria-label="Name of <%= passkey.nickname %>">
             <button class="button-secondary" type="submit">Rename</button>
           </form>
         </td>
-        <td data-label="Added"><%= passkey.createdAt.toISOString().slice(0, 10) %></td>
-        <td data-label="Last used"><%= passkey.lastUsedAt ? passkey.lastUsedAt.toISOString().slice(0, 10) : 'Not yet' %></td>
-        <td>
+        <td role="cell" data-label="Added"><%= passkey.createdAt.toISOString().slice(0, 10) %></td>
+        <td role="cell" data-label="Last used"><%= passkey.lastUsedAt ? passkey.lastUsedAt.toISOString().slice(0, 10) : 'Not yet' %></td>
+        <td role="cell">
           <form method="post" action="/admin/account/passkeys/<%= passkey.id %>/delete">
             <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
             <button class="button-danger" type="submit" aria-label="Remove <%= passkey.nickname %>">Remove</button>

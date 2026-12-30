@@ -42,6 +42,13 @@ export const CALLER = {
   password: 'an eighth long passphrase',
 };
 
+/** For the test of long forms on a phone. */
+export const TEXTER = {
+  email: 'texter@example.com',
+  name: 'Tess Texter',
+  password: 'a ninth long passphrase',
+};
+
 export const THANKER = {
   email: 'thanker@example.com',
   name: 'Thanker',

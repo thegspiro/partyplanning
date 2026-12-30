@@ -193,6 +193,7 @@ describe('the opening', () => {
     expect(page.body).toContain('<span class="env-to opening-names">Ana &lt;3</span>');
     expect(page.body).toContain('Our garden');
     expect(page.body).toContain(`data-party-url="${path}/party"`);
+    expect(page.body).toContain('<meta name="theme-color" content="#e8dfd3">');
     // The security policy blocks both.
     expect(page.body).not.toMatch(/<script>| style=/);
     const css = await browser.get(`${path}/theme/theme.css`);
@@ -239,6 +240,7 @@ describe('the opening', () => {
     const page = (await browser.get(`${path}/party`)).body;
     expect(page).toContain('<h1>Garden party</h1>');
     expect(page).not.toContain('theme.css');
+    expect(page).toContain('content="#f4ece6" media="(prefers-color-scheme: light)"');
     // No cookie, so the opening plays if the party gets one later.
     expect((await browser.submit(`${path}/viewed`)).cookies).toEqual([]);
     expect(await views(target)).toBe(1);

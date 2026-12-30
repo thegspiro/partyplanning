@@ -11,20 +11,20 @@
 <p><%= it.archived ? 'No archived parties.' : 'No parties yet.' %></p>
 <% } else { %>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr>
-        <th scope="col">Party</th>
-        <th scope="col">When</th>
-        <th scope="col">Status</th>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th role="columnheader" scope="col">Party</th>
+        <th role="columnheader" scope="col">When</th>
+        <th role="columnheader" scope="col">Status</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const party of it.parties) { %>
-      <tr>
-        <td><a href="/admin/parties/<%= party.slug %>"><%= party.title %></a></td>
-        <td><%= party.when %></td>
-        <td><%= { draft: 'Draft', active: 'Active', ended: 'Ended' }[party.status] %></td>
+      <tr role="row">
+        <td role="cell"><a href="/admin/parties/<%= party.slug %>"><%= party.title %></a></td>
+        <td role="cell"><%= party.when %></td>
+        <td role="cell"><%= { draft: 'Draft', active: 'Active', ended: 'Ended' }[party.status] %></td>
       </tr>
 <% } %>
     </tbody>

@@ -47,7 +47,7 @@
 <%~ field('dietary', 'Allergies and dietary needs', { rows: 2, max: 2000 }) %>
 <%~ field('accessibility', 'Accessibility needs', { rows: 2, max: 2000 }) %>
 <%~ field('notes', 'Notes', { rows: 5, max: 5000, hint: 'Only admins see these. For example: brought a great dip.' }) %>
-  <div class="actions">
+  <div class="actions save-bar">
     <button type="submit"><%= it.contact ? 'Save changes' : 'Add contact' %></button>
     <a href="/admin/contacts">Back to contacts</a>
   </div>
