@@ -1,34 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { GREETER } from './admin.ts';
-import { addPasskeyDevice, expectUsable, signIn } from './helpers.ts';
+import { addCamera, addPasskeyDevice, expectUsable, showToCamera, signIn } from './helpers.ts';
 
 test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-
-/** Gives the page a camera that sees whatever showToCamera holds up. */
-const CAMERA = `
-  const canvas = document.createElement('canvas');
-  canvas.width = 640;
-  canvas.height = 480;
-  const context = canvas.getContext('2d');
-  let picture = null;
-  setInterval(() => {
-    context.fillStyle = '#777';
-    context.fillRect(0, 0, 640, 480);
-    if (picture) context.drawImage(picture, 170, 90, 300, 300);
-  }, 50);
-  window.showToCamera = async (address) => {
-    picture = null;
-    if (!address) return;
-    const image = new Image();
-    image.src = address;
-    await image.decode();
-    picture = image;
-  };
-  navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(20);
-`;
-
-const show = (page: Page, address: string | null) =>
-  page.evaluate(`window.showToCamera(${JSON.stringify(address)})`);
 
 test('guests are let in by their code or by name', async ({ page }) => {
   await addPasskeyDevice(page);
@@ -50,12 +24,12 @@ test('guests are let in by their code or by name', async ({ page }) => {
   await page.getByRole('link', { name: 'Hal', exact: true }).click();
   const halsCode = await page.getByAltText('QR code of this link').getAttribute('src');
 
-  await page.addInitScript(CAMERA);
+  await addCamera(page);
   await page.goto('/admin/parties/harvest-supper/checkin');
   await expectUsable(page);
   await page.getByRole('button', { name: 'Scan codes with the camera' }).click();
   await expect(page.getByRole('button', { name: 'Turn the camera off' })).toBeVisible();
-  await show(page, halsCode);
+  await showToCamera(page, halsCode);
   await expect(page.getByRole('heading', { name: 'Hal' })).toBeVisible();
   const checkIn = page.getByRole('button', { name: 'Check in', exact: true });
   await expect(checkIn).toBeInViewport({ ratio: 1 });
@@ -73,7 +47,7 @@ test('guests are let in by their code or by name', async ({ page }) => {
   // The camera still sees the code, which must not bring Hal up again.
   await page.waitForTimeout(1000);
   await expect(page.getByRole('status')).toBeVisible();
-  await show(page, null);
+  await showToCamera(page, null);
 
   // By name, while the camera keeps running.
   await page.getByLabel('Find a guest by name').fill('iv');
@@ -86,7 +60,7 @@ test('guests are let in by their code or by name', async ({ page }) => {
 
   // After a while out of view the code counts again, such as for someone who comes back.
   await page.waitForTimeout(3500);
-  await show(page, halsCode);
+  await showToCamera(page, halsCode);
   await expect(page.getByText('Already marked: 2 people here.')).toBeVisible();
   await expectUsable(page);
   await page.getByRole('button', { name: 'Not here after all' }).click();
@@ -95,7 +69,7 @@ test('guests are let in by their code or by name', async ({ page }) => {
   await expect(page.locator('#camera')).toBeHidden();
 
   await page.evaluate(
-    `navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }`,
+    `MediaDevices.prototype.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }`,
   );
   await page.getByRole('button', { name: 'Scan codes with the camera' }).click();
   await expect(page.locator('#camera-problem')).toContainText('The camera is blocked');

@@ -76,3 +76,36 @@ export async function signIn(page: Page, admin = INVITER) {
   await page.getByRole('link', { name: 'I have saved them' }).click();
   await expect(page.getByText(`Welcome, ${admin.name}`)).toBeVisible();
 }
+
+const CAMERA = `
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 480;
+  const context = canvas.getContext('2d');
+  let picture = null;
+  setInterval(() => {
+    context.fillStyle = '#777';
+    context.fillRect(0, 0, 640, 480);
+    if (picture) context.drawImage(picture, 170, 90, 300, 300);
+  }, 50);
+  window.showToCamera = async (address) => {
+    picture = null;
+    if (!address) return;
+    const image = new Image();
+    image.src = address;
+    await image.decode();
+    picture = image;
+  };
+  // On the prototype, because Safari's engine can make navigator.mediaDevices anew.
+  MediaDevices.prototype.getUserMedia = async () => canvas.captureStream(20);
+`;
+
+/** Gives every page opened from now on a camera that sees what showToCamera holds up. */
+export async function addCamera(page: Page) {
+  await page.addInitScript(CAMERA);
+}
+
+/** Holds the picture at an address in front of the camera, or takes it away. */
+export async function showToCamera(page: Page, address: string | null) {
+  await page.evaluate(`window.showToCamera(${JSON.stringify(address)})`);
+}

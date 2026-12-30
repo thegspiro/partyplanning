@@ -116,10 +116,13 @@ const start = async () => {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
     // The phone can take the camera away, such as for a call.
     for (const track of stream.getTracks()) track.addEventListener('ended', stop);
-    video.srcObject = stream;
+    // Safari starts a video only once it is in view.
     video.hidden = false;
     hint.hidden = true;
-    await video.play();
+    video.srcObject = stream;
+    // Not waited for: the first picture can take a while, and turning the camera off ends the wait
+    // with an error.
+    video.play().catch(() => undefined);
     button.textContent = 'Turn the camera off';
     button.classList.add('button-secondary');
     lastCode = null;

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { HOST } from './admin.ts';
-import { addPasskeyDevice, expectUsable, signIn } from './helpers.ts';
+import { addCamera, addPasskeyDevice, expectUsable, showToCamera, signIn } from './helpers.ts';
 
 /** Waits until the party's Email page says that nothing is left to go out. */
 async function emailsDelivered(page: Page, sent: number) {
@@ -101,6 +101,22 @@ test('one party from a date poll to thank-you notes', async ({ page, browser }) 
   await expect(page.getByRole('row', { name: /Ida/ })).toContainText('5 Pier Road');
   await expect(page.getByRole('row', { name: /Ida/ })).toContainText('Yes');
 
+  // At the door, the host scans the code on the guest's own page.
+  await guest.goto(link);
+  await guest.getByText('Show QR code').click();
+  const code = guest.getByAltText('QR code of your personal invitation link');
+  await expect(code).toBeVisible();
+  const address = await code.getAttribute('src');
+  await addCamera(page);
+  await page.goto(`${party}/checkin`);
+  await page.getByRole('button', { name: 'Scan codes with the camera' }).click();
+  await showToCamera(page, address);
+  await expect(page.getByRole('heading', { name: 'Ida' })).toBeVisible();
+  await page.getByRole('button', { name: 'Check in', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Ida: 1 person here');
+  await page.goto(`${party}/attendance`);
+  await expect(page.getByLabel('People who came from Ida')).toHaveValue('1');
+
   // The day after.
   await page.goto(`${party}/photos`);
   await page.getByLabel('Identifier').fill('b'.repeat(32));
@@ -132,5 +148,10 @@ test('one party from a date poll to thank-you notes', async ({ page, browser }) 
   await expect(page.getByRole('status')).toContainText('1 thank-you email is on the way');
   await emailsDelivered(page, 5);
   await page.goto(`${party}/tracking`);
+  await expectUsable(page);
+  await page.goto('/admin/audit');
+  for (const text of ['Checked them in (1 person)', 'Sent thank-you notes (1 person)']) {
+    await expect(page.getByRole('row', { name: text }).first()).toBeVisible();
+  }
   await expectUsable(page);
 });
