@@ -47,12 +47,11 @@ const field = (name, hint) => {
   </div>
 <% }; %>
 <% if (!party) { %>
-<nav aria-label="Starting points">
-  <p>Start from:
-<% [{ key: '', name: 'Blank' }, ...it.startingPoints].forEach(({ key, name }, index) => { %>
-    <%= index > 0 ? '· ' : '' %><% if (key === (it.startingPoint?.key ?? '')) { %><strong><%= name %></strong><% } else { %><a href="/admin/parties/new<%= key && '?from=' + key %>"><%= name %></a><% } %>
+<p id="starting-points">Start from</p>
+<nav class="choices" aria-labelledby="starting-points">
+<% [{ key: '', name: 'Blank' }, ...it.startingPoints].forEach(({ key, name }) => { %>
+  <a href="/admin/parties/new<%= key && '?from=' + key %>"<% if (key === (it.startingPoint?.key ?? '')) { %> aria-current="page"<% } %>><%= name %></a>
 <% }); %>
-  </p>
 </nav>
 <% if (it.startingPoint) { %>
 <p class="hint"><%= it.startingPoint.summary %> You can change everything later.</p>
