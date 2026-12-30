@@ -81,6 +81,16 @@
     if (changed.size > 0 && !leaving) event.preventDefault();
   });
 
+  // Safari does not keep the space of the save bar free when Tab moves on to a field behind it.
+  document.addEventListener('focusin', ({ target }) => {
+    const bar = target.form?.querySelector('.save-bar');
+    if (!bar || bar.contains(target)) return;
+    window.requestAnimationFrame(() => {
+      const hidden = target.getBoundingClientRect().bottom > bar.getBoundingClientRect().top;
+      if (hidden) target.scrollIntoView({ block: 'nearest' });
+    });
+  });
+
   // After a mistake, the first field to fix is where typing goes on.
   const wrong = document.querySelector('[aria-invalid="true"]');
   const field = wrong?.matches('fieldset') ? wrong.querySelector('input, select, textarea') : wrong;

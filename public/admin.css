@@ -393,6 +393,24 @@ textarea {
   border-radius: 0.4rem;
 }
 
+/* Safari gives lists a look of their own, so the arrow is drawn here for every browser. */
+select {
+  padding-right: 2.1rem;
+  background:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%) right 1.1rem center / 0.35rem 0.35rem
+      no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentcolor 50%) right 0.75rem center / 0.35rem
+      0.35rem no-repeat,
+    var(--surface);
+  appearance: none;
+}
+
+/* iPhones center dates, and make a field without one lower than the others. */
+::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
 input.short {
   width: 5rem;
 }
@@ -693,11 +711,15 @@ td {
   border: 0;
 }
 
+nav.choices {
+  margin-bottom: 1.25rem;
+}
+
 .choices a {
   display: flex;
   align-items: center;
-  min-height: 2.5rem;
-  padding: 0 0.85rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
   border: 1px solid var(--border);
   border-radius: 1.4rem;
   text-decoration: none;
@@ -742,6 +764,13 @@ td {
   border-radius: 0.75rem;
   overflow: clip;
   overflow-wrap: anywhere;
+}
+
+/* The colors of the email, not those of this page. */
+.email-preview .button {
+  background: var(--header);
+  border-color: var(--header);
+  color: #fff;
 }
 
 .email-preview > .top {
