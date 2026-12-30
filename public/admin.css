@@ -777,6 +777,28 @@ td {
   overflow-wrap: anywhere;
 }
 
+.scanner {
+  max-width: 30rem;
+}
+
+/* Only the middle of the picture is read, so only that is shown. */
+.scanner video {
+  display: block;
+  width: min(100%, 45vh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #000;
+  border-radius: 0.75rem;
+}
+
+.checkin:focus {
+  outline: none;
+}
+
+.checkin .next .field {
+  margin-top: 1rem;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

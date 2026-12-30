@@ -5,7 +5,7 @@ import { adminArea, type AdminOptions } from './admin/area.ts';
 import { guestPages } from './guest/pages.ts';
 import { securityHeaders } from './http/security-headers.ts';
 import { renderView } from './http/views.ts';
-import { ASSETS_DIR } from './paths.ts';
+import { ASSETS_DIR, QR_READER_DIR } from './paths.ts';
 import type { ReadinessCheck } from './readiness.ts';
 
 export interface AppOptions {
@@ -72,6 +72,14 @@ export function buildApp({
   });
 
   void app.register(fastifyStatic, { root: ASSETS_DIR, prefix: '/assets/', index: false });
+  void app.register(fastifyStatic, {
+    root: QR_READER_DIR,
+    prefix: '/assets/qr/',
+    index: false,
+    decorateReply: false,
+    // decode.js needs index.js. The rest of the package is not for browsers.
+    allowedPath: (path) => path === '/decode.js' || path === '/index.js',
+  });
   void app.register(guestPages);
   if (inviteGuestPages) void app.register(inviteGuestPages);
   if (emailTracking) void app.register(emailTracking);

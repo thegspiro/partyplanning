@@ -3,7 +3,7 @@
 const path = '/admin/parties/' + it.party.slug;
 const groups = [
   ['Party', [['', 'Overview'], ['/details', 'Extra details'], ['/dates', 'Date poll'], ['/food', 'Food'], ['/theme', 'Invitation design']]],
-  ['Guests', [['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/addresses', 'Addresses']]],
+  ['Guests', [['/guests', 'Guests'], ['/fields', 'RSVP questions'], ['/responses', 'Responses'], ['/addresses', 'Addresses'], ['/checkin', 'Check-in']]],
   ['Messages', [['/email', 'Email'], ['/links', 'Send links'], ['/tracking', 'Tracking']]],
   ['Afterwards', [['/attendance', 'Attendance'], ['/thank-you', 'Thank-you notes']]],
 ];

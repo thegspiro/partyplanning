@@ -1,0 +1,33 @@
+<% layout('/admin/layout', it) %>
+<% const path = '/admin/parties/' + it.party.slug + '/checkin'; const { guest, mark } = it; %>
+<%~ include('/admin/follow-up/scanner', it) %>
+<div id="checkin" class="checkin" tabindex="-1" data-guest>
+<% if (it.problem) { %>
+<p class="notice notice-error" role="alert"><%= it.problem %></p>
+<% } %>
+<section class="next" aria-labelledby="guest">
+  <h2 id="guest"><%= guest.name %></h2>
+  <p><%= guest.reply %><% if (guest.coming.length > 1) { %>: <%= guest.coming.join(', ') %><% } %></p>
+<% if (mark) { %>
+  <p><strong>Already marked: <%= mark.here %> here.</strong> By <%= mark.by %>, <%= mark.when %>.</p>
+<% } %>
+  <form method="post" action="<%= path %>/<%= guest.id %>">
+    <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+    <input type="hidden" name="was" value="<%= it.was %>">
+    <div class="field">
+      <label for="here">How many people are here</label>
+      <input class="short" id="here" name="here" type="text" inputmode="numeric" maxlength="2" autocomplete="off" value="<%= it.value %>"<% if (it.error) { %> aria-invalid="true" aria-describedby="here-error"<% } %>>
+<% if (it.error) { %>
+      <p class="field-error" id="here-error"><%= it.error %></p>
+<% } %>
+    </div>
+    <div class="actions">
+      <button type="submit" name="action" value="here"><%= mark ? 'Save' : 'Check in' %></button>
+<% if (mark) { %>
+      <button class="button-secondary" type="submit" name="action" value="clear">Not here after all</button>
+<% } %>
+      <a class="button button-secondary" href="<%= path %>">Back</a>
+    </div>
+  </form>
+</section>
+</div>

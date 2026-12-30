@@ -15,6 +15,7 @@
   <div><dt>Invites not marked yet</dt><dd><%= it.totals.unmarked %></dd></div>
 </dl>
 <% if (open) { %>
+<p>At the door, <a href="<%= path %>/checkin">check guests in</a> by scanning their codes instead.</p>
 <form method="post" action="<%= path %>/attendance">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
   <p class="hint" id="came-hint">Enter how many people of each invite came, or 0 if nobody did. Blank means not marked yet.</p>

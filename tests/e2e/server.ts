@@ -30,6 +30,7 @@ import { fieldPages } from '../../src/rsvp/field-pages.ts';
 import { foodPages } from '../../src/rsvp/food-pages.ts';
 import { responsePages } from '../../src/rsvp/response-pages.ts';
 import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
+import { checkInPages } from '../../src/follow-up/checkin-pages.ts';
 import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
@@ -45,6 +46,7 @@ import {
   TEXTER,
   DECORATOR,
   DESIGNER,
+  GREETER,
   HOST,
   INVITER,
   PLANNER,
@@ -69,6 +71,7 @@ for (const { email, name, password } of [
   THANKER,
   WRITER,
   DESIGNER,
+  GREETER,
   DECORATOR,
   PLANNER,
   HOST,
@@ -124,6 +127,7 @@ const app = buildApp({
       partyEmailPages(email),
       automaticEmailPages(email),
       attendancePages(pool),
+      checkInPages(pool),
       thankYouPages(pool, email.outbox, links, photos),
       contactPages(pool),
       tagPages(pool),

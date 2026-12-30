@@ -95,6 +95,7 @@ Kept deliberately small. Each one is well maintained and widely used.
 | Passkeys | `@simplewebauthn/server` | Maintained WebAuthn library. Browser side uses the native `navigator.credentials` API in a small vanilla script. |
 | Email | `nodemailer` | Standard SMTP client. |
 | QR codes | `qrcode` | SVG and PNG output. |
+| Reading QR codes | `qr` | No dependencies. Runs in the browser on the check-in page; only its two reader files are served. |
 | CSV | `csv-parse`, `csv-stringify` | Streaming, handles quoting and BOMs. |
 | Markdown | `markdown-it` | Party messages and email bodies, with raw HTML disabled. |
 | Images | `sharp` | Re-encode and resize uploaded theme images, strip metadata. |
@@ -387,7 +388,7 @@ The map link is built from the address as
 | Addresses | `GET/POST /admin/parties/:id/addresses` — whether guests are asked, one line per card to send, and who has no address yet; `.../addresses.csv` for printing |
 | Responses | `GET /admin/parties/:id/responses` — answers per attendee, dietary and accessibility summary, CSV export, admin edit of an RSVP (recorded in history) |
 | Email | compose to an audience (all invited / not responded / yes / maybe / attended), preview, send, history and failures, edit templates |
-| Follow-up | `GET /admin/parties/:id/attendance` (mark attended, or scan guest QR at the door), thank-you notes, send photo link, party notes |
+| Follow-up | `GET /admin/parties/:id/attendance` (mark attended), `GET /admin/parties/:id/checkin` (scan guest QR codes at the door or find guests by name, one step per invite), thank-you notes, send photo link, party notes |
 | Photos | gallery status, "Retry provisioning", manual link entry fallback |
 | Notes | `GET /admin/notes` — all party notes across parties, searchable |
 | Audit | `GET /admin/audit` |
@@ -657,8 +658,14 @@ this. The design contains that risk:
 ### 6.10 Follow-up
 
 - **Attendance:** mark attended per invite (with count), either after the
-  party or live at the door by scanning the guest's QR on an admin phone
-  (`/admin/parties/:id/checkin`, which reads the token and marks attended).
+  party or live at the door (`/admin/parties/:id/checkin`), by scanning the
+  guest's QR on an admin phone or by finding their name. The scan opens the
+  invite with the number of people from its RSVP filled in, and the admin
+  confirms how many are here. The code is read in the browser (`qr`), because
+  phones other than Android ones have no built-in reader for web pages; only its
+  text is sent, in a `POST` so that the token stays out of addresses and logs.
+  The camera needs the https address, and `Permissions-Policy` allows it on this
+  page only. Someone who saves over another admin's newer number is told so.
 - **Thank-you notes:** a `thank_you` email template per party, with an own note
   per invite where wanted. Guests who came are pre-selected (those who said yes
   until attendance is marked), and the admin can pick others. Everyone on an
@@ -907,7 +914,6 @@ Not built yet:
 
 - the notes page across parties and the audit log page (both are recorded, and each party shows its
   own notes);
-- door check-in by scanning a guest's QR code (attendance is entered by hand);
 - the `rotate-encryption-key` command.
 
 ---

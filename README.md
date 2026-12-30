@@ -83,6 +83,14 @@ Once the tunnel works, set `TRUSTED_PROXY_CIDRS` as described in `.env.example`.
 sending invites: without it, all guests count as one visitor and share one limit of 60 pages a
 minute.
 
+### Let guests in at the door
+
+Each party has a **Check-in** page. On a phone, press **Scan codes with the camera** and hold it over
+the QR code from the bottom of a guest's party page, or over a printed one, then confirm how many
+people came. Guests without their code are found by name. The camera only works on the `https` address
+of the site. What you enter is also on the **Attendance** page and decides who is suggested for a
+thank-you note.
+
 ### Set up photo galleries
 
 [Memtly](https://github.com/Memtly/Memtly.Community) runs next to the app and holds the photos.

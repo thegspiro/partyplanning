@@ -60,3 +60,14 @@ describe('health endpoints', () => {
     expect(response.statusCode).toBe(404);
   });
 });
+
+test('serves the QR code reader to browsers, and nothing else of its package', async () => {
+  const app = appWith({ ready: true });
+  for (const file of ['decode.js', 'index.js']) {
+    const script = await app.inject(`/assets/qr/${file}`);
+    expect(script.statusCode).toBe(200);
+    expect(script.headers['content-type']).toContain('javascript');
+  }
+  expect((await app.inject('/assets/qr/package.json')).statusCode).toBe(404);
+  expect((await app.inject('/assets/admin.css')).statusCode).toBe(200);
+});

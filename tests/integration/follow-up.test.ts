@@ -11,6 +11,7 @@ import { listEmails } from '../../src/email/messages.ts';
 import { BODY_CONTEXT, createOutbox } from '../../src/email/outbox.ts';
 import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
 import { listAttendance } from '../../src/follow-up/attendance.ts';
+import { checkInPages } from '../../src/follow-up/checkin-pages.ts';
 import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
 import { inviteService } from '../../src/invites/service.ts';
 import { listInvites } from '../../src/invites/repository.ts';
@@ -51,7 +52,10 @@ function appWith(emailEnabled: boolean) {
   return buildApp({
     logger: false,
     checkReadiness: () => Promise.resolve({ ready: true }),
-    admin: { auth, pages: [attendancePages(pool), thankYouPages(pool, outbox, links, null)] },
+    admin: {
+      auth,
+      pages: [attendancePages(pool), checkInPages(pool), thankYouPages(pool, outbox, links, null)],
+    },
   });
 }
 
@@ -252,6 +256,152 @@ describe('attendance', () => {
       'attendance or a thank-you note',
     );
     expect(await listInvites(pool, target.id)).toHaveLength(2);
+  });
+});
+
+describe('check-in at the door', () => {
+  const came = async (target: Party, id: number) => (await listAttendance(pool, target.id)).get(id);
+
+  async function codeOf(target: Party, id: number): Promise<string> {
+    const found = (await listInvites(pool, target.id)).find((invite) => invite.id === id);
+    return links.url(found?.sealedToken ?? Buffer.alloc(0));
+  }
+
+  const scan = (target: Party, code: string) => post(target, 'checkin/scan', [['code', code]]);
+  const checkIn = (target: Party, id: number, here: string, was = '', action = 'here') =>
+    post(target, `checkin/${id}`, [
+      ['was', was],
+      ['here', here],
+      ['action', action],
+    ]);
+
+  test('a scanned code leads to the guest, who is let in and can be taken back', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    await reply(ana, 'yes', 3);
+    const address = `/admin/parties/${target.slug}/checkin`;
+    const scanned = await scan(target, await codeOf(target, ana));
+    expect(scanned.headers.location).toBe(`${address}/${ana}`);
+    const page = await get(target, `checkin/${ana}`);
+    expect(page.body).toContain('Yes, 3 people');
+    expect(page.body).toMatch(/name="here"[^>]* value="3"/);
+    expect(await came(target, ana)).toBeUndefined();
+
+    const saved = await checkIn(target, ana, '2');
+    expect(saved.headers.location).toBe(`${address}?done=${ana}`);
+    expect(await came(target, ana)).toBe(2);
+    expect(auth.audit.at(-1)).toMatchObject({
+      action: 'attendance.check_in',
+      entityId: ana,
+      details: { party: target.slug, people: 2 },
+    });
+    expect((await get(target, `checkin?done=${ana}`)).body).toContain('Ana: 2 people here.');
+    const again = await get(target, `checkin/${ana}`);
+    expect(again.body).toContain('Already marked: 2 people here.');
+    expect(again.body).toContain(`By ${TEST_ADMIN.displayName}`);
+
+    await checkIn(target, ana, '2', '2', 'clear');
+    expect(await came(target, ana)).toBeUndefined();
+    expect(auth.audit.at(-1)).toMatchObject({ action: 'attendance.undo' });
+  });
+
+  test('says why a code does not count, without letting anyone in', async () => {
+    const [target, other] = [await party(), await party()];
+    const [ana = 0, ben = 0, cleo = 0] = await invite(target, [
+      await contact('Ana'),
+      await contact('Ben'),
+      await contact('Cleo'),
+    ]);
+    const [dev = 0] = await invite(other, [await contact('Dev')]);
+    const benCode = await codeOf(target, ben);
+    await service.revoke(TEST_ADMIN.id, target, ben);
+    await service.hold(TEST_ADMIN.id, target, cleo);
+    for (const [code, problem] of [
+      ['https://example.com/menu', 'not an invitation code'],
+      ['just text', 'not an invitation code'],
+      ['', 'not an invitation code'],
+      [benCode, 'does not work any more'],
+      [await codeOf(target, cleo), 'still held back'],
+      [await codeOf(other, dev), 'for another party'],
+    ] as const) {
+      const answer = await scan(target, code);
+      expect(answer.statusCode).toBe(422);
+      expect(answer.body).toContain(problem);
+      if (code) expect(answer.body).not.toContain(code);
+    }
+    for (const id of [ben, cleo, dev]) {
+      expect((await get(target, `checkin/${id}`)).statusCode).toBe(404);
+      expect((await checkIn(target, id, '1')).statusCode).toBe(404);
+    }
+    expect((await listAttendance(pool, target.id)).size).toBe(0);
+    expect(ana).not.toBe(0);
+  });
+
+  test('two people at the door do not undo each other', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    await checkIn(target, ana, '1');
+    // The same answer from a page that was opened before is no conflict.
+    expect((await checkIn(target, ana, '1')).statusCode).toBe(303);
+    const late = await checkIn(target, ana, '2');
+    expect(late.statusCode).toBe(409);
+    expect(late.body).toContain('Somebody else marked this invite');
+    expect(await came(target, ana)).toBe(1);
+    expect((await checkIn(target, ana, '2', '1')).statusCode).toBe(303);
+    expect(await came(target, ana)).toBe(2);
+  });
+
+  test.each(['', '0', '100', '-1', '1.5', 'two'])('refuses %j people', async (here) => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    const answer = await checkIn(target, ana, here);
+    expect(answer.statusCode).toBe(422);
+    expect(answer.body).toContain('Enter a whole number from 1 to 99.');
+    expect(await came(target, ana)).toBeUndefined();
+  });
+
+  test('guests are found by name, and so are the people they bring', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    await reply(ana, 'yes');
+    const names = async (search: string) => {
+      const page = await get(target, `checkin?q=${encodeURIComponent(search)}`);
+      return [...page.body.matchAll(/checkin\/\d+">([^<]+)</g)].map((match) => match[1]);
+    };
+    expect(await names('')).toEqual(['Ana', 'Ben']);
+    expect(await names('be')).toEqual(['Ben']);
+    expect(await names('SOMEONE')).toEqual(['Ana']);
+    const nobody = await get(target, `checkin?q=${encodeURIComponent('<b>')}`);
+    expect(nobody.body).toContain('No guest has this name');
+    expect(nobody.body).not.toContain('<b>');
+  });
+
+  test('needs the CSRF token, and leaves an archived party alone', async () => {
+    const target = await party();
+    const [ana = 0] = await invite(target, [await contact('Ana')]);
+    const code = await codeOf(target, ana);
+    const fields: [string, string][] = [
+      ['was', ''],
+      ['here', '1'],
+      ['action', 'here'],
+    ];
+    expect((await post(target, `checkin/${ana}`, fields, 'wrong')).statusCode).toBe(403);
+    await pool.query('UPDATE parties SET status = "ended", archived_at = NOW(3) WHERE id = ?', [
+      target.id,
+    ]);
+    expect((await checkIn(target, ana, '1')).statusCode).toBe(409);
+    expect((await scan(target, code)).statusCode).toBe(409);
+    const page = await get(target, 'checkin');
+    expect(page.statusCode).toBe(200);
+    expect(page.body).not.toContain('checkin.js');
+    expect(await came(target, ana)).toBeUndefined();
+  });
+
+  test('is the only page that may use the camera', async () => {
+    const target = await party();
+    const policy = async (path: string) => (await get(target, path)).headers['permissions-policy'];
+    expect(await policy('checkin')).toContain('camera=(self)');
+    expect(await policy('attendance')).toContain('camera=()');
   });
 });
 

@@ -13,6 +13,14 @@ export function hashToken(token: string): Buffer {
   return createHash('sha256').update(token).digest();
 }
 
+/** The token in what a guest's QR code says, which is the address of their invite. */
+export function tokenInCode(code: string): string | null {
+  if (!URL.canParse(code)) return null;
+  // Codes printed before the site moved to another address still count.
+  const token = /^\/i\/([^/]+)\/?$/.exec(new URL(code).pathname)?.[1];
+  return token !== undefined && isToken(token) ? token : null;
+}
+
 /** What the database keeps of a new invite link. */
 export interface SealedToken {
   hash: Buffer;
