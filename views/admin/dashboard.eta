@@ -7,3 +7,30 @@
 <% } %>
 <%~ include('/admin/email/problems', { problems: it.emailProblems }) %>
 <p>Welcome, <%= it.admin.displayName %>.</p>
+<div class="actions">
+  <a class="button page-action" href="/admin/parties/new">New party</a>
+  <a href="/admin/parties">All parties</a>
+</div>
+<% if (it.parties.length === 0) { %>
+<p>No party is coming up.</p>
+<% } else { %>
+<ul class="envelopes" role="list">
+<% for (const { slug, title, date, status, cover } of it.parties) { %>
+  <li>
+    <a class="<%= cover.lightText ? 'on-dark' : 'on-light' %>" href="/admin/parties/<%= slug %>">
+      <svg class="paper" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <rect width="100" height="100" fill="<%= cover.color %>"/>
+        <path d="M0 0H100L50 34z" fill="<%= cover.flap %>"/>
+        <path class="fold" d="M0 0L50 34L100 0" fill="none" stroke="currentColor"/>
+      </svg>
+      <svg class="seal" viewBox="0 0 46 46" aria-hidden="true">
+        <circle cx="23" cy="23" r="23" fill="<%= cover.seal %>"/>
+        <text x="23" y="<%= cover.letters.length > 1 ? 28 : 31 %>" text-anchor="middle" font-size="<%= cover.letters.length > 1 ? 15 : 25 %>" fill="<%= cover.onSeal %>"><%= cover.letters %></text>
+      </svg>
+      <strong class="title"><%= title %></strong>
+      <span class="facts"><span><%= date %></span> <strong><%= status %></strong></span>
+    </a>
+  </li>
+<% } %>
+</ul>
+<% } %>

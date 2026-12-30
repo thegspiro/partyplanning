@@ -10,6 +10,8 @@ export interface ThemeTemplate {
   name: string;
   /** Keys of the template's elements that color the party page too. */
   page: { surface: string; card: string; accent: string };
+  /** Keys of the elements that color the party on admin pages. */
+  cover: { color: string; seal: string };
   elements: readonly ThemeElement[];
 }
 
@@ -72,6 +74,7 @@ export const THEME_TEMPLATES = {
   envelope: {
     name: 'Envelope',
     page: { surface: 'surfaceColor', card: 'cardColor', accent: 'accentColor' },
+    cover: { color: 'envelopeColor', seal: 'sealColor' },
     elements: [
       { key: 'envelopeColor', label: 'Envelope color', kind: 'color', fallback: '#b5523b' },
       {
@@ -104,6 +107,7 @@ export const THEME_TEMPLATES = {
   scratch: {
     name: 'Scratch-off ticket',
     page: { surface: 'scratchSurface', card: 'scratchCard', accent: 'scratchAccent' },
+    cover: { color: 'scratchSurface', seal: 'scratchFoil' },
     elements: [
       {
         key: 'scratchAdmit',
@@ -143,6 +147,7 @@ export const THEME_TEMPLATES = {
   gift: {
     name: 'Gift box',
     page: { surface: 'giftSurface', card: 'giftCard', accent: 'giftAccent' },
+    cover: { color: 'giftBox', seal: 'giftRibbon' },
     elements: [
       { key: 'giftBox', label: 'Box color', kind: 'color', fallback: '#2e6b5e' },
       {
@@ -175,6 +180,7 @@ export const THEME_TEMPLATES = {
   curtain: {
     name: 'Theater curtain',
     page: { surface: 'curtainSurface', card: 'curtainCard', accent: 'curtainAccent' },
+    cover: { color: 'curtainColor', seal: 'curtainLights' },
     elements: [
       { key: 'curtainColor', label: 'Curtain color', kind: 'color', fallback: '#8e1b2c' },
       {
@@ -201,6 +207,7 @@ export const THEME_TEMPLATES = {
   photo: {
     name: 'Instant photo',
     page: { surface: 'photoSurface', card: 'photoCard', accent: 'photoAccent' },
+    cover: { color: 'photoAccent', seal: 'photoFrame' },
     elements: [
       {
         key: 'photoImage',

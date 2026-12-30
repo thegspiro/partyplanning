@@ -228,7 +228,7 @@ describe('automatic galleries', () => {
     expect((await row(path))['memtly_status']).toBe('failed');
     expect(await guestUrl(path)).toBeNull();
     const home = (await get('')).body;
-    expect(home).toContain('Unlucky &lt;party&gt;');
+    expect(home).toContain('photo gallery for Unlucky &lt;party&gt;');
     expect(home).toContain(`/admin${path}/photos`);
     expect((await get(`${path}/photos`)).body).toContain('Memtly said &lt;no&gt;.');
 
@@ -236,7 +236,7 @@ describe('automatic galleries', () => {
     expect((await post(`${path}/photos/retry`)).statusCode).toBe(303);
     await jobs.runDue();
     expect((await row(path))['memtly_status']).toBe('ready');
-    expect((await get('')).body).not.toContain('Unlucky');
+    expect((await get('')).body).not.toContain('photo gallery for');
     expect(auth.audit.at(-1)).toMatchObject({ action: 'party.photos_retry', entityType: 'party' });
   });
 

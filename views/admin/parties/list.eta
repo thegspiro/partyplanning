@@ -3,7 +3,7 @@
 <% if (it.archived) { %>
   <a href="/admin/parties">Back to current parties</a>
 <% } else { %>
-  <a class="button" href="/admin/parties/new">New party</a>
+  <a class="button page-action" href="/admin/parties/new">New party</a>
   <a href="/admin/parties?archived=1">Archived parties</a>
 <% } %>
 </div>

@@ -22,7 +22,7 @@
 <% if (it.filter.archived) { %>
   <a href="/admin/contacts">Back to current contacts</a>
 <% } else { %>
-  <a class="button" href="/admin/contacts/new">Add a contact</a>
+  <a class="button page-action" href="/admin/contacts/new">Add a contact</a>
   <a href="/admin/contacts/import">Import CSV</a>
   <a href="<%= it.exportLink %>">Export <%= it.filter.search !== '' || it.filter.tagId !== null ? 'these' : 'all' %> as CSV</a>
   <a href="/admin/contacts?archived=1">Archived contacts</a>

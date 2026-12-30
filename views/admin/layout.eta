@@ -4,11 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
+<% if (it.party) { %>
+    <meta name="theme-color" content="<%= it.colors.header %>">
+<% } else { %>
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#252428" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#1b1a1d" media="(prefers-color-scheme: dark)">
+<% } %>
     <title><%= it.title %> · Party admin</title>
+    <link rel="stylesheet" href="/assets/fonts/fonts.css">
     <link rel="stylesheet" href="/assets/admin.css">
     <link rel="stylesheet" href="/assets/rsvp.css">
+<% if (it.colors) { %>
+    <link rel="stylesheet" href="<%= it.colors.stylesheet %>" media="screen and (max-width: 40rem)">
+<% } %>
 <% if (it.admin) { %>
     <script src="/assets/menu.js"></script>
 <% } %>
@@ -17,7 +25,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
 <% if (it.admin) { %>
     <header class="site-header">
-      <button class="menu-button button-secondary" type="button" aria-expanded="false">Menu</button>
+      <button class="menu-button button-secondary" type="button" aria-expanded="false"><span>Menu</span></button>
       <nav aria-label="Main">
 <% for (const link of it.nav) { %>
         <a href="<%= link.path %>"<% if (it.currentPath === link.path || (link.path !== '/admin' && it.currentPath.startsWith(link.path + '/'))) { %> aria-current="page"<% } %>><%= link.label %></a>
@@ -31,7 +39,15 @@
     </header>
 <% } %>
     <main id="main">
-      <h1><%= it.title %></h1>
+      <div class="page-head<%= it.party ? ' of-party' : '' %>">
+<% if (it.party) { const path = '/admin/parties/' + it.party.slug; const overview = it.currentPath === path; %>
+        <a class="up" href="<%= overview ? '/admin/parties' : path %>"><%= overview ? 'All parties' : it.party.title %></a>
+<% } %>
+        <h1><%= it.title %></h1>
+<% if (it.figure) { %>
+        <p class="figure"><strong><%= it.figure.value %></strong> <%= it.figure.label %></p>
+<% } %>
+      </div>
 <%~ it.body %>
     </main>
   </body>

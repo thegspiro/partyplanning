@@ -1,6 +1,6 @@
 <% layout('/admin/layout', it) %>
 <% const path = '/admin/parties/' + it.party.slug; %>
-<p class="muted"><%= it.party.title %></p>
+<p class="muted party-name"><%= it.party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <dl class="totals">
   <div><dt>People coming</dt><dd><%= it.totals.yes %></dd></div>
@@ -44,7 +44,7 @@
 <% } %>
 <% if (it.waiting.length > 0) { %>
 <h2>No reply yet</h2>
-<ul class="links">
+<ul class="links" role="list">
 <% for (const invite of it.waiting) { %>
   <li><a href="<%= path %>/guests/<%= invite.id %>"><%= invite.name %></a></li>
 <% } %>

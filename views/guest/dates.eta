@@ -1,6 +1,9 @@
 <% layout('/guest/layout', it) %>
-<h1><%= it.title %></h1>
-<p class="muted">Date vote for <%= it.name %></p>
+<header class="form-head">
+  <a class="up" href="<%= it.path %>/party">Back to the invitation</a>
+  <h1><%= it.title %></h1>
+</header>
+<p class="muted for">Date vote for <%= it.name %></p>
 <p>Which dates work for you? You can change your votes until the date is set.</p>
 <form class="rsvp-form" method="post" action="<%= it.path %>/dates">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
@@ -20,7 +23,7 @@
 <% } %>
   </fieldset>
 <% } %>
-  <div class="actions">
+  <div class="actions save-bar">
     <button class="button" type="submit">Save my votes</button>
     <a href="<%= it.path %>/party">Cancel</a>
   </div>

@@ -73,8 +73,8 @@ test('admins can enrol, sign in, recover and invite each other', async ({ page, 
   await expect(page).toHaveURL('/admin');
 
   // Feature pages work behind the real session and CSRF check.
-  await page.getByRole('link', { name: 'Parties' }).click();
-  await expect(page.getByRole('heading', { name: 'Parties' })).toBeVisible();
+  await page.getByRole('link', { name: 'Parties', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Parties', exact: true })).toBeVisible();
   await expectUsable(page);
 
   await page.getByRole('link', { name: 'New party' }).click();

@@ -18,6 +18,7 @@ import {
   findParty,
   listNotes,
   listParties,
+  listUpcomingParties,
   setPartyArchived,
   setPartyStatus,
   updateNote,
@@ -93,6 +94,31 @@ describe('parties', () => {
       [1, 2, 3].map(() => createParty(pool, { ...details, title: 'Twins' }, ADMIN)),
     );
     expect(slugs.sort()).toEqual(['twins', 'twins-2', 'twins-3']);
+  });
+
+  test('upcoming parties are the next first, without what is over, ended or archived', async () => {
+    const now = new Date('2050-06-15T12:00:00Z');
+    const at = (startsAt: string, endsAt: string | null = null) => ({
+      startsAt: new Date(startsAt),
+      endsAt: endsAt === null ? null : new Date(endsAt),
+    });
+    const later = await create({ title: 'Later', ...at('2050-08-01T18:00:00Z') });
+    const running = await create({ title: 'Running', ...at('2050-06-15T01:00:00Z') });
+    await create({ title: 'Over', ...at('2050-06-15T01:00:00Z', '2050-06-15T05:00:00Z') });
+    await create({ title: 'Long over', ...at('2050-06-13T01:00:00Z') });
+    const vote = await create({ title: 'Voting', ...at('2050-06-01T01:00:00Z') });
+    await pool.execute('UPDATE parties SET date_vote_open = TRUE WHERE id = ?', [vote.id]);
+    const ended = await create({ title: 'Ended', ...at('2050-07-01T18:00:00Z') });
+    await setPartyStatus(pool, ended.id, 'ended');
+    const archived = await create({ title: 'Archived', ...at('2050-07-01T18:00:00Z') });
+    await setPartyArchived(pool, archived.id, true);
+
+    const upcoming = await listUpcomingParties(pool, now);
+    expect(upcoming.map(({ party, coming }) => [party.slug, coming])).toEqual([
+      [vote.slug, 0],
+      [running.slug, 0],
+      [later.slug, 0],
+    ]);
   });
 
   test('findParty is null for an unknown slug', async () => {

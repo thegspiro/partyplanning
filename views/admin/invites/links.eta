@@ -3,7 +3,7 @@
 const { party } = it;
 const path = '/admin/parties/' + party.slug + '/links';
 %>
-<p class="muted"><%= party.title %></p>
+<p class="muted party-name"><%= party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>

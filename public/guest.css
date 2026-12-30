@@ -9,6 +9,9 @@
   --on-accent: light-dark(#ffffff, #2b0d1b);
   --danger: light-dark(#a3231c, #ff9d94);
   --success: light-dark(#1f6b3a, #8fd9a8);
+  /* Behind the title on a phone. A party with a design has its own. */
+  --cover: light-dark(#7a2e52, #63264a);
+  --on-cover: #ffffff;
   /* The space around the card, and inside it. */
   --page-space: 1.25rem;
   --card-space: clamp(1.5rem, 6vw, 3rem);
@@ -16,7 +19,7 @@
 
 @media (max-width: 40rem) {
   :root {
-    --page-space: 0.75rem;
+    --page-space: 0rem;
     --card-space: 1.25rem;
   }
 }
@@ -81,6 +84,10 @@ a {
 
 .address {
   white-space: pre-line;
+}
+
+.up {
+  display: none;
 }
 
 .button {
@@ -237,6 +244,230 @@ h3 {
     text-size-adjust: 100%;
   }
 
+  /* The card is the whole screen. */
+  body {
+    place-items: stretch;
+  }
+
+  .card {
+    border: 0;
+    border-radius: 0;
+    text-align: left;
+  }
+
+  .description h2 {
+    text-align: left;
+  }
+
+  h1 {
+    text-wrap: balance;
+  }
+
+  h2 {
+    color: inherit;
+    font-weight: 700;
+  }
+
+  .up {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .up::before {
+    content: '';
+    flex: none;
+    width: 0.6rem;
+    height: 0.6rem;
+    border: solid;
+    border-width: 0 0 2px 2px;
+    transform: rotate(45deg);
+  }
+
+  /* The party page opens with the title in the party's color, and when and where below it. */
+  .card:has(> .hero) {
+    display: flex;
+    flex-direction: column;
+    padding-block: 0;
+  }
+
+  .card:has(> .hero) > * {
+    order: 2;
+  }
+
+  .hero,
+  .facts,
+  .form-head {
+    margin: 0 calc(-1 * var(--card-space));
+    padding: 0 var(--card-space);
+    background: var(--cover);
+    color: var(--on-cover);
+  }
+
+  .hero :focus-visible,
+  .facts :focus-visible,
+  .form-head :focus-visible {
+    outline-color: var(--on-cover);
+  }
+
+  .card > .hero {
+    display: flex;
+    order: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    min-height: calc(100vh - 17.5rem);
+    min-height: calc(100svh - 17.5rem);
+    padding-block: 2.5rem 2rem;
+  }
+
+  .hero h1 {
+    margin: 0.5rem 0 1.25rem;
+    color: inherit;
+    font-size: calc(clamp(2.4rem, 13vw, 4rem) * var(--heading-scale, 1));
+    line-height: 1.04;
+  }
+
+  .hero .eyebrow {
+    font-size: 2.4rem;
+  }
+
+  .hero .muted {
+    color: inherit;
+  }
+
+  /* The date is right below, with the time. */
+  .hero > .date,
+  .hero::after {
+    display: none;
+  }
+
+  /* Reaches over the line of what comes next. */
+  .card > .facts {
+    position: relative;
+    z-index: 1;
+    margin-bottom: -1px;
+    display: grid;
+    order: 1;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0 1.25rem;
+  }
+
+  .facts > section {
+    margin: 0;
+    padding: 1.1rem 0 0.75rem;
+    border-top: 1px solid color-mix(in srgb, var(--on-cover) 45%, transparent);
+  }
+
+  .facts h2 {
+    font-size: 0.95rem;
+    font-weight: 400;
+  }
+
+  .facts p {
+    margin-bottom: 0.25rem;
+  }
+
+  .facts .button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  /* After the colored part there is a clear start, so no line. */
+  .facts ~ section,
+  .card:has(> .hero) > section:not(.reply-bar) {
+    margin-top: 0;
+    padding-block: 1.5rem;
+  }
+
+  .card:has(> .hero) > :last-child:not(section) {
+    margin-block: 1rem 2rem;
+  }
+
+  .card:has(> .hero) > :is(p, .notice) {
+    margin-block: 1rem;
+  }
+
+  .card:has(> .hero) > .notice[role='status'] {
+    order: -1;
+  }
+
+  /* What the host waits for stays in view until the guest did it. */
+  .card > .reply-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    order: 3;
+    margin: 0 calc(-1 * var(--card-space));
+    padding: 0.9rem var(--card-space) calc(0.9rem + env(safe-area-inset-bottom));
+    background: var(--surface);
+    text-align: center;
+  }
+
+  .reply-bar h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .reply-bar p {
+    margin: 0 0 0.6rem;
+  }
+
+  .reply-bar p:last-child {
+    margin: 0;
+  }
+
+  .reply-bar .button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.5rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+
+  /* The forms of a guest. */
+  .form-head {
+    margin: calc(-1 * var(--card-space)) calc(-1 * var(--card-space)) 1.25rem;
+    padding-block: 0.6rem 1.25rem;
+  }
+
+  .form-head h1 {
+    margin: 0;
+    color: inherit;
+    font-size: 1.6rem;
+  }
+
+  .for {
+    margin: 0 0 0.25rem;
+    color: var(--accent);
+    font-family: var(--font-accent, inherit);
+    font-size: 1.6rem;
+    line-height: 1.3;
+  }
+
+  .answers > legend {
+    margin-bottom: 0.9rem;
+    color: var(--accent);
+    font: 600 2.6rem/1.08 var(--font-heading, inherit);
+  }
+
+  .if-coming > fieldset > legend {
+    font: 600 1.6rem/1.2 var(--font-heading, inherit);
+  }
+
   .button,
   input:not([type='checkbox'], [type='radio'], [type='hidden']),
   select {
@@ -280,6 +511,48 @@ h3 {
     height: 1.2rem;
     margin: 0;
     accent-color: var(--accent);
+  }
+
+  /* The reply itself: a row across the screen for each answer, filled once it is picked. */
+  .rsvp-form .answers > .check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 4rem;
+    margin: 0 calc(-1 * var(--card-space));
+    padding: 0.6rem var(--card-space);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+    font: 600 1.5rem/1.2 var(--font-heading, inherit);
+  }
+
+  .rsvp-form .answers > .check:last-of-type {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .rsvp-form .answers > .check:has(> :checked) {
+    background: var(--cover);
+    color: var(--on-cover);
+  }
+
+  .rsvp-form .answers > .check:has(> :focus-visible) {
+    outline-offset: -5px;
+  }
+
+  .rsvp-form .answers > .check:has(> :checked:focus-visible) {
+    outline-color: var(--on-cover);
+  }
+
+  .answers > .check > input {
+    position: static;
+    order: 1;
+  }
+
+  .answers > .check > :checked {
+    accent-color: var(--on-cover);
+    outline: 0;
   }
 
   .choices {

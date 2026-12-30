@@ -107,6 +107,28 @@ export async function listParties(
   return rows.map(toParty);
 }
 
+/** Parties that are not over, the next one first, with how many people said yes. */
+export async function listUpcomingParties(
+  database: Database,
+  now = new Date(),
+): Promise<{ party: Party; coming: number }[]> {
+  // A party without an end counts as over a day after it starts. While guests vote, the date is
+  // only a guess.
+  const [rows] = await database.execute<RowDataPacket[]>(
+    `${SELECT_PARTY} WHERE archived_at IS NULL AND status <> 'ended'
+       AND (date_vote_open OR COALESCE(ends_at, starts_at + INTERVAL 1 DAY) > ?)
+     ORDER BY starts_at, id`,
+    [now],
+  );
+  const [counts] = await database.execute<RowDataPacket[]>(
+    `SELECT i.party_id AS partyId, SUM(r.attendee_count) AS coming
+       FROM rsvps r JOIN invites i ON i.id = r.invite_id
+      WHERE r.response = 'yes' AND i.revoked_at IS NULL GROUP BY i.party_id`,
+  );
+  const coming = new Map(counts.map((row) => [row['partyId'] as number, Number(row['coming'])]));
+  return rows.map(toParty).map((party) => ({ party, coming: coming.get(party.id) ?? 0 }));
+}
+
 export async function findParty(database: Database, slug: string): Promise<Party | null> {
   const [rows] = await database.execute<RowDataPacket[]>(`${SELECT_PARTY} WHERE slug = ?`, [slug]);
   return rows[0] ? toParty(rows[0]) : null;

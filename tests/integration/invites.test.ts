@@ -222,6 +222,21 @@ describe('inviting', () => {
     expect(auth.audit.at(-1)).toMatchObject({ action: 'invite.create', entityType: 'invite' });
   });
 
+  test('the list is grouped by reply, and tells how many people come', async () => {
+    const target = await party();
+    const [ana, ben] = await invite(target, [await contact('Ana'), await contact('Ben')]);
+    if (!ana || !ben) throw new Error('two invites expected');
+    await reply(new Browser(app, ORIGIN), pathOf(ben), { response: 'yes', coming_m1: 'on' });
+    expect(await findRsvp(pool, ben.id)).toMatchObject({ response: 'yes' });
+    const list = (await admin(`${target.slug}/guests`)).body;
+    const places = ['Said yes', `/guests/${ben.id}"`, 'Waiting for a reply', `/guests/${ana.id}"`];
+    const found = places.map((text) => list.indexOf(text));
+    expect(found).not.toContain(-1);
+    expect(found).toEqual(found.toSorted((a, b) => a - b));
+    expect(list).not.toContain('Said no');
+    expect(list).toMatch(/class="figure"><strong>1<\/strong>/);
+  });
+
   test('two admins inviting the same people at once make one invite each', async () => {
     const target = await party();
     const ids = [await contact('Ana'), await contact('Ben')].map((id): [string, string] => [
