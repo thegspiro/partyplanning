@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { INVITER } from './admin.ts';
 
 /** Gives the page a passkey device that approves every prompt. */
@@ -41,6 +41,20 @@ export async function expectUsable(page: Page) {
   expect(overflow).toBe(0);
   expect(await page.evaluate<string[]>(PHONE_PROBLEMS)).toEqual([]);
   if (desktop) await page.setViewportSize(desktop);
+}
+
+/** Checks that the button of a long form is in view at its top, and does not hide the last field. */
+export async function expectPinned(button: Locator, lastField: Locator) {
+  const page = button.page();
+  await page.evaluate('scrollTo(0, 0)');
+  expect(
+    await page.evaluate<number>('document.documentElement.scrollHeight / innerHeight'),
+  ).toBeGreaterThan(2);
+  await expect(button).toBeInViewport({ ratio: 1 });
+  await lastField.focus();
+  const bottom = 'document.activeElement.getBoundingClientRect().bottom';
+  const top = 'document.querySelector(".save-bar").getBoundingClientRect().top';
+  expect(await page.evaluate<number>(`${top} - ${bottom}`)).toBeGreaterThanOrEqual(0);
 }
 
 export async function enterPassword(page: Page, email: string, password: string) {

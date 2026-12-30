@@ -33,17 +33,17 @@
 <% for (const [heading, rows] of [['To add', plan.create], ['To update', plan.update], ['To skip', plan.skip]]) { if (rows.length === 0) continue %>
 <h2><%= heading %></h2>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Line</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Tags</th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Line</th><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Email</th><th role="columnheader" scope="col">Tags</th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const row of rows.slice(0, limit)) { %>
-      <tr>
-        <td data-label="Line"><%= row.line %></td>
-        <td><%= row.contact.first_name %> <%= row.contact.last_name ?? '' %></td>
-        <td><%= row.contact.email ?? '' %><% if (row.warnings.length > 0) { %><span class="muted"><%= row.warnings.join(' ') %></span><% } %></td>
-        <td><%= row.contact.tags.join('; ') %></td>
+      <tr role="row">
+        <td role="cell" data-label="Line"><%= row.line %></td>
+        <td role="cell"><%= row.contact.first_name %> <%= row.contact.last_name ?? '' %></td>
+        <td role="cell"><%= row.contact.email ?? '' %><% if (row.warnings.length > 0) { %><span class="muted"><%= row.warnings.join(' ') %></span><% } %></td>
+        <td role="cell"><%= row.contact.tags.join('; ') %></td>
       </tr>
 <% } %>
     </tbody>

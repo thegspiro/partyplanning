@@ -44,7 +44,7 @@
 <% } %>
 <% if (it.waiting.length > 0) { %>
 <h2>No reply yet</h2>
-<ul>
+<ul class="links">
 <% for (const invite of it.waiting) { %>
   <li><a href="<%= path %>/guests/<%= invite.id %>"><%= invite.name %></a></li>
 <% } %>

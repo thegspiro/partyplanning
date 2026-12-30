@@ -294,3 +294,21 @@ h3 {
     padding-left: 0.75rem;
   }
 }
+
+/* The send button of the RSVP form stays in view. Not on low screens, where it would take the
+   place of the questions, such as while a keyboard is open. */
+@media (max-width: 40rem) and (min-height: 30rem) {
+  html:has(.save-bar) {
+    scroll-padding-bottom: 5rem;
+  }
+
+  .save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-inline: calc(-1 * var(--card-space));
+    padding: 0.6rem var(--card-space) calc(0.6rem + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+}

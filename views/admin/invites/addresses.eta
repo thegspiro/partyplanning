@@ -39,7 +39,7 @@
 <% } %>
 <% if (missing.length > 0) { %>
 <h2>No address yet</h2>
-<ul>
+<ul class="links">
 <% for (const { contactId, name } of missing) { %>
   <li><a href="/admin/contacts/<%= contactId %>"><%= name %></a></li>
 <% } %>

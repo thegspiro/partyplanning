@@ -4,6 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
+<% if (it.theme) { %>
+    <meta name="theme-color" content="<%= it.theme.pageColor %>">
+<% } else { %>
+    <meta name="theme-color" content="#f4ece6" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1d191c" media="(prefers-color-scheme: dark)">
+<% } %>
     <title><%= it.title %></title>
     <link rel="stylesheet" href="/assets/guest.css">
     <link rel="stylesheet" href="/assets/rsvp.css">

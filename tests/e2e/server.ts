@@ -42,6 +42,7 @@ import { createTestDatabase } from '../integration/database.ts';
 import {
   ADMIN,
   CALLER,
+  TEXTER,
   DECORATOR,
   DESIGNER,
   HOST,
@@ -61,6 +62,7 @@ await migrate(connection, await loadMigrations(MIGRATIONS_DIR));
 for (const { email, name, password } of [
   ADMIN,
   CALLER,
+  TEXTER,
   INVITER,
   SENDER,
   THANKER,

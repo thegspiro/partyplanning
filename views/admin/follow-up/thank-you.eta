@@ -39,28 +39,28 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
 <% } %>
   <div class="table-scroll">
-    <table class="stack">
-      <thead>
-        <tr>
+    <table class="stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
 <% if (!it.sendBlock) { %>
-          <th scope="col">Thank</th>
+          <th role="columnheader" scope="col">Thank</th>
 <% } %>
-          <th scope="col">Guest</th>
-          <th scope="col">Party</th>
-          <th scope="col">Note</th>
-          <th scope="col">Email</th>
+          <th role="columnheader" scope="col">Guest</th>
+          <th role="columnheader" scope="col">Party</th>
+          <th role="columnheader" scope="col">Note</th>
+          <th role="columnheader" scope="col">Email</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
 <% for (const guest of guests) { %>
-        <tr>
+        <tr role="row">
 <% if (!it.sendBlock) { %>
-          <td class="pick"><% if (guest.canSend) { %><label><input type="checkbox" name="invite_ids" value="<%= guest.id %>" aria-label="Thank <%= guest.name %>"<% if (guest.checked) { %> checked<% } %>></label><% } %></td>
+          <td role="cell" class="pick"><% if (guest.canSend) { %><label><input type="checkbox" name="invite_ids" value="<%= guest.id %>" aria-label="Thank <%= guest.name %>"<% if (guest.checked) { %> checked<% } %>></label><% } %></td>
 <% } %>
-          <td><%= guest.name %></td>
-          <td><%= presences[guest.presence] %></td>
-          <td data-label="Note"><a href="<%= path %>/thank-you/<%= guest.id %>"><%= guest.personal ? 'Own note' : 'Message for everyone' %><span class="visually-hidden"> for <%= guest.name %></span></a></td>
-          <td data-label="Email">
+          <td role="cell"><%= guest.name %></td>
+          <td role="cell"><%= presences[guest.presence] %></td>
+          <td role="cell" data-label="Note"><a href="<%= path %>/thank-you/<%= guest.id %>"><%= guest.personal ? 'Own note' : 'Message for everyone' %><span class="visually-hidden"> for <%= guest.name %></span></a></td>
+          <td role="cell" data-label="Email">
 <% if (!guest.hasEmail) { %>
             No email address. <a href="<%= path %>/thank-you/<%= guest.id %>">Copy the note<span class="visually-hidden"> for <%= guest.name %></span></a>
 <% } else if (guest.emails.length === 0) { %>

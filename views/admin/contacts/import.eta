@@ -18,19 +18,19 @@
 <% if (it.imports.length > 0) { %>
 <h2>Recent imports</h2>
 <div class="table-scroll">
-  <table class="stack">
-    <thead>
-      <tr><th scope="col">Date (UTC)</th><th scope="col">File</th><th scope="col">Added</th><th scope="col">Updated</th><th scope="col">Skipped</th><th scope="col">Not valid</th></tr>
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">Date (UTC)</th><th role="columnheader" scope="col">File</th><th role="columnheader" scope="col">Added</th><th role="columnheader" scope="col">Updated</th><th role="columnheader" scope="col">Skipped</th><th role="columnheader" scope="col">Not valid</th></tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
 <% for (const record of it.imports) { %>
-      <tr>
-        <td><a href="/admin/contacts/import/<%= record.id %>"><%= record.created_at.toISOString().slice(0, 16).replace('T', ' ') %></a></td>
-        <td><%= record.filename %></td>
-        <td data-label="Added"><%= record.created %></td>
-        <td data-label="Updated"><%= record.updated %></td>
-        <td data-label="Skipped"><%= record.skipped %></td>
-        <td data-label="Not valid"><%= record.errors.length %></td>
+      <tr role="row">
+        <td role="cell"><a href="/admin/contacts/import/<%= record.id %>"><%= record.created_at.toISOString().slice(0, 16).replace('T', ' ') %></a></td>
+        <td role="cell"><%= record.filename %></td>
+        <td role="cell" data-label="Added"><%= record.created %></td>
+        <td role="cell" data-label="Updated"><%= record.updated %></td>
+        <td role="cell" data-label="Skipped"><%= record.skipped %></td>
+        <td role="cell" data-label="Not valid"><%= record.errors.length %></td>
       </tr>
 <% } %>
     </tbody>

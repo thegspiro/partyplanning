@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { CALLER } from './admin.ts';
-import { addPasskeyDevice, signIn } from './helpers.ts';
+import { CALLER, TEXTER } from './admin.ts';
+import { addPasskeyDevice, expectPinned, expectUsable, signIn } from './helpers.ts';
 
 test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
 
@@ -49,4 +49,68 @@ test('the menus open and close on a phone', async ({ page, browser }) => {
   await expect(plainPage.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await expect(plainPage.getByRole('button', { name: 'Menu' })).toBeHidden();
   await plain.close();
+});
+
+test('long forms keep their button in view, and guests see how to reply', async ({
+  page,
+  browser,
+}) => {
+  await addPasskeyDevice(page);
+  await signIn(page, TEXTER);
+  await page.goto('/admin/contacts/new');
+  await page.getByLabel('First name').fill('Uma');
+  await page.getByRole('button', { name: 'Add contact' }).click();
+  await page.goto('/admin/parties/new');
+  await expectPinned(
+    page.getByRole('button', { name: 'Create party' }),
+    page.getByLabel('What guests see of the guest list'),
+  );
+  // On a low screen, such as above a keyboard, the fields need the room.
+  await page.setViewportSize({ width: 390, height: 400 });
+  await page.evaluate('scrollTo(0, 0)');
+  await expect(page.getByRole('button', { name: 'Create party' })).not.toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 664 });
+
+  await page.getByLabel('Title').fill('Kite picnic');
+  await page.getByLabel('Starts').fill('2099-05-16T12:00');
+  await page.getByLabel('Plus-ones per invite').fill('2');
+  await page.getByRole('button', { name: 'Create party' }).click();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await page.goto('/admin/parties/kite-picnic/guests/add');
+  await page.getByLabel('Uma').check();
+  await page.getByRole('button', { name: 'Add invites' }).click();
+
+  await page.goto('/admin/parties/kite-picnic/links');
+  await expectUsable(page);
+  const message = await page.getByLabel('Message', { exact: true }).inputValue();
+  const link = /http\S+$/.exec(message)?.[0] ?? '';
+  await page.goto('/admin/parties/kite-picnic/email');
+  const invitation = page.getByRole('link', { name: 'Invitation', exact: true });
+  await expectUsable(page);
+  // The whole row can be tapped, not only its words.
+  await invitation.click({ position: { x: 350, y: 22 } });
+  await expect(page.getByLabel('Subject')).toBeVisible();
+
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 664 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  });
+  const guest = await phone.newPage();
+  await guest.goto(link);
+  await guest.getByRole('button', { name: 'Open your invitation' }).click();
+  const title = guest.getByRole('heading', { name: 'Kite picnic' });
+  const replyNow = guest.getByRole('link', { name: 'Reply now' });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(replyNow).toBeInViewport({ ratio: 1 });
+  await replyNow.click();
+  await guest.getByLabel('Yes', { exact: true }).check();
+  for (const person of await guest.locator('.coming').all()) await person.check();
+  await expectPinned(
+    guest.getByRole('button', { name: 'Send RSVP' }),
+    guest.getByLabel('Message to the host'),
+  );
+  await expectUsable(guest);
+  await phone.close();
 });

@@ -27,7 +27,7 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
   </div>
 <% } %>
 <% if (!party.archivedAt) { %>
-  <div class="actions">
+  <div class="actions save-bar">
     <button type="submit">Save details</button>
     <a href="<%= path %>">Cancel</a>
   </div>

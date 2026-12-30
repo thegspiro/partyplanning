@@ -8,7 +8,7 @@ import { mapUrl, partyForGuest, type Party } from '../parties/party.ts';
 import type { FoodView } from '../rsvp/courses.ts';
 import { formatPartyTime } from '../party-time.ts';
 import { THEME_STYLESHEET } from '../themes/files.ts';
-import type { ThemeKey } from '../themes/templates.ts';
+import { THEME_TEMPLATES, type ThemeKey } from '../themes/templates.ts';
 import { themeValues } from '../themes/theme.ts';
 
 /**
@@ -82,6 +82,8 @@ export interface ThemeView {
   stylesheet: string;
   /** The address its pictures are under. */
   picturePath: string;
+  /** The color behind the card, which phones also give their address bar. */
+  pageColor: string;
   /** Every setting, by the keys in templates.ts. */
   values: Record<string, string>;
 }
@@ -89,11 +91,13 @@ export interface ThemeView {
 /** Null for a party with the plain page. */
 export function themeView({ theme }: Party, themePath: string): ThemeView | null {
   if (theme.template === null) return null;
+  const values = themeValues(theme);
   return {
     key: theme.template,
     stylesheet: `${themePath}/${THEME_STYLESHEET}`,
     picturePath: themePath,
-    values: themeValues(theme),
+    pageColor: values[THEME_TEMPLATES[theme.template].page.surface] ?? '',
+    values,
   };
 }
 
