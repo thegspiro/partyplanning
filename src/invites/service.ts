@@ -6,7 +6,7 @@ import { RequestError } from '../http/errors.ts';
 import type { Party } from '../parties/party.ts';
 import { findRsvp } from '../rsvp/repository.ts';
 import * as repository from './repository.ts';
-import type { Invite } from './repository.ts';
+import type { Guess, Invite } from './repository.ts';
 import type { InviteLinks } from './token.ts';
 
 type PartyRef = Pick<Party, 'id' | 'slug'>;
@@ -163,13 +163,14 @@ export function inviteService(
         }
         await refuseIfUsed(connection, invite);
         await repository.keepPrimaryMember(connection, inviteId);
-        for (const { contactId } of others) {
+        for (const { contactId, guess } of others) {
           await repository.insertInvite(connection, party.id, links.create(), {
             contactIds: [contactId],
             householdName: null,
             tier: invite.tier,
             releasedAt: invite.releasedAt,
           });
+          await repository.setGuess(connection, party.id, contactId, guess);
         }
         await audit(connection, adminId, party, 'invite.split', inviteId);
       }),
@@ -187,6 +188,23 @@ export function inviteService(
           householdName: kind === 'household' ? settings.householdName : null,
         });
         await audit(connection, adminId, party, 'invite.update', inviteId);
+      }),
+
+    /** Saves what admins think about who will come, by contact id. */
+    guess: (adminId: number, party: PartyRef, guesses: ReadonlyMap<number, Guess | null>) =>
+      change(party, async (connection) => {
+        let changed = 0;
+        for (const [contactId, guess] of guesses) {
+          if (await repository.setGuess(connection, party.id, contactId, guess)) changed += 1;
+        }
+        if (changed === 0) return;
+        await recordAudit(connection, {
+          adminId,
+          action: 'party.guesses',
+          entityType: 'party',
+          entityId: party.id,
+          details: { slug: party.slug, changed },
+        });
       }),
 
     /** Makes the links of second-tier invites work. Returns how many were waiting. */

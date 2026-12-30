@@ -75,9 +75,15 @@ test('from an invite to an RSVP and back to the admin', async ({ page, browser }
   await page.getByRole('button', { name: 'Add invites' }).click();
   await expect(page.getByRole('status')).toContainText('Invites added to the second tier');
   await expectUsable(page);
+  await page.getByLabel('Guess for Ana').selectOption('Likely');
+  await page.getByLabel('Guess for Ben').selectOption('Maybe');
+  await page.getByRole('button', { name: 'Save guesses' }).click();
+  await expect(page.getByRole('status')).toContainText('Guesses saved');
+  await expect(page.getByLabel('Guess for Ana')).toHaveValue('likely');
   await page.getByLabel('Select Ana and Ben').check();
   await page.getByRole('button', { name: 'Release selected' }).click();
   await expect(page.getByRole('status')).toContainText('Released');
+  await expect(page.getByText('Plan for about 1 person')).toBeVisible();
   await expectUsable(page);
   await page.getByRole('link', { name: 'Ana and Ben' }).click();
   await expectUsable(page);

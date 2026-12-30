@@ -16,17 +16,19 @@ import { rsvpFormView } from '../rsvp/form-view.ts';
 import { rsvpFormValues, type FormValues } from '../rsvp/form.ts';
 import { findRsvp, listFields, listHistory, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
-import { headcount } from './headcount.ts';
+import { estimate, headcount } from './headcount.ts';
 import { qrPng, qrSvg } from './qr.ts';
 import {
   countOpens,
   firstViews,
   findInvite,
+  GUESSES,
   invitedContactIds,
   inviteName,
   isHeld,
   listEvents,
   listInvites,
+  type Guess,
   type Invite,
 } from './repository.ts';
 import { inviteService } from './service.ts';
@@ -55,6 +57,21 @@ const groupForm = z.strictObject({
   invite_ids: idList,
   household_name: optionalText(200, cleanLine),
 });
+const guessText = z
+  .enum(['', ...GUESSES], { error: 'Choose one of the guesses.' })
+  .transform((guess) => guess || null);
+/** `guess_` and a contact id, with the guess the page showed before in `was_` and the same id. */
+const guessForm = z
+  .record(z.string().regex(/^(guess|was)_[1-9]\d{0,14}$/), guessText)
+  .transform((fields) => {
+    const chosen = new Map<number, Guess | null>();
+    for (const [name, guess] of Object.entries(fields)) {
+      const [kind, id] = name.split('_');
+      // Another admin may have changed the rest since this page was opened.
+      if (kind === 'guess' && guess !== fields[`was_${id}`]) chosen.set(Number(id), guess);
+    }
+    return chosen;
+  });
 const settingsForm = z.strictObject({
   household_name: optionalText(200, cleanLine),
   plus_ones: z
@@ -73,6 +90,7 @@ const NOTICES = {
   added: 'Invites added. Open one to copy its link.',
   none: 'Everyone you chose was already invited.',
   saved: 'Changes saved.',
+  guesses: 'Guesses saved.',
   grouped: 'These people now share one invite. The links of the other invites stopped working.',
   split: 'Everyone now has their own invite. The first person kept the link.',
   revoked: 'Invite revoked. Its link no longer works.',
@@ -95,6 +113,12 @@ function notice(request: FastifyRequest): string | undefined {
   const done = noticeQuery.safeParse(request.query).data?.done;
   return done && NOTICES[done];
 }
+
+const GUESS_LABELS: Record<Guess, string> = {
+  likely: 'Likely',
+  maybe: 'Maybe',
+  unlikely: 'Unlikely',
+};
 
 const EVENT_TEXTS = {
   link_opened: 'Opened the link',
@@ -165,6 +189,8 @@ function registerRoutes(
     const invites = await listInvites(pool, party.id);
     return reply.adminView('admin/invites/list', {
       headcount: headcount(party, invites, [...rsvps.values()]),
+      estimate: estimate(party, invites, [...rsvps.values()]),
+      guessLabels: GUESS_LABELS,
       title: 'Guests',
       party,
       notice: notice(request),
@@ -254,6 +280,16 @@ function registerRoutes(
     const { invite_ids, household_name } = form.data;
     const id = await service.group(currentAdmin(request).id, party, invite_ids, household_name);
     return reply.redirect(`${guestsPath(party)}/${id}?done=grouped`, 303);
+  });
+
+  app.post<PartyRoute>('/:slug/guests/guesses', async (request, reply) => {
+    const party = await requireOpenParty(pool, request.params.slug);
+    const form = parseForm(guessForm, request.body);
+    if (!form.success) {
+      return guestsPage(request, reply.code(422), party, 'Choose likely, maybe or unlikely.');
+    }
+    await service.guess(currentAdmin(request).id, party, form.data);
+    return reply.redirect(`${guestsPath(party)}?done=guesses`, 303);
   });
 
   app.post<PartyRoute>('/:slug/guests/release', async (request, reply) => {

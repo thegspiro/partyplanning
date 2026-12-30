@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { headcount, placesFor, placesText } from '../../src/invites/headcount.ts';
-import type { Invite } from '../../src/invites/repository.ts';
+import { estimate, headcount, placesFor, placesText } from '../../src/invites/headcount.ts';
+import type { Guess, Invite } from '../../src/invites/repository.ts';
 import type { RsvpResponse } from '../../src/rsvp/form.ts';
 
 const rsvp = (inviteId: number, response: RsvpResponse, attendeeCount: number) => ({
@@ -29,6 +29,11 @@ test('placesText', () => {
   ]);
 });
 
+function member(contactId: number, guess: Guess | null): Invite['members'][number] {
+  const unknown = { email: null, dietary: null, accessibility: null };
+  return { contactId, name: 'x', firstName: 'x', ...unknown, guess };
+}
+
 function invite(id: number, changes: Partial<Invite> = {}): Invite {
   return {
     id,
@@ -44,9 +49,7 @@ function invite(id: number, changes: Partial<Invite> = {}): Invite {
     tier: 1,
     releasedAt: null,
     linkSentAt: null,
-    members: [
-      { contactId: id, name: 'x', firstName: 'x', email: null, dietary: null, accessibility: null },
-    ],
+    members: [member(id, null)],
     ...changes,
   };
 }
@@ -67,5 +70,40 @@ test('headcount counts who may still come, without held and revoked invites', ()
     waitingInvites: 2,
     waitingPeople: 4,
     heldInvites: 1,
+  });
+});
+
+test('estimate counts guesses only for people who can still reply', () => {
+  const guessed = (id: number, ...guesses: (Guess | null)[]) =>
+    invite(id, { members: guesses.map((guess, index) => member(id * 10 + index, guess)) });
+  const invites = [
+    // Replied yes for 3, yes for 2 and maybe for 4, whatever was guessed before.
+    guessed(1, 'unlikely'),
+    guessed(2, null),
+    guessed(3, 'likely'),
+    guessed(4, 'likely', 'maybe', 'unlikely', null),
+    { ...guessed(5, 'maybe'), plusOnesOverride: 3 },
+    guessed(6, 'unlikely'),
+    guessed(7, null),
+    { ...guessed(8, 'likely'), tier: 2 },
+    { ...guessed(9, 'likely'), revokedAt: new Date() },
+  ];
+  expect(estimate({ defaultPlusOnes: 1 }, invites, rsvps)).toEqual({
+    likely: 6,
+    maybe: 6,
+    unlikely: 2,
+    unguessed: 2,
+    plusOnes: 4,
+  });
+});
+
+test('a no replaces a guess with nobody', () => {
+  const invites = [invite(1, { members: [member(1, 'likely')] })];
+  expect(estimate({ defaultPlusOnes: 1 }, invites, [rsvp(1, 'no', 0)])).toEqual({
+    likely: 0,
+    maybe: 0,
+    unlikely: 0,
+    unguessed: 0,
+    plusOnes: 0,
   });
 });

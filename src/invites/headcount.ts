@@ -1,14 +1,27 @@
 import type { Party } from '../parties/party.ts';
+import type { RsvpResponse } from '../rsvp/form.ts';
 import type { Rsvp } from '../rsvp/repository.ts';
-import { isHeld, type Invite } from './repository.ts';
+import { isHeld, type Guess, type Invite } from './repository.ts';
 
 type CountedRsvp = Pick<Rsvp, 'inviteId' | 'response' | 'attendeeCount'>;
 
+function peopleOn(rsvps: readonly CountedRsvp[], wanted: RsvpResponse): number {
+  return rsvps
+    .filter(({ response }) => response === wanted)
+    .reduce((total, { attendeeCount }) => total + attendeeCount, 0);
+}
+
 /** Everyone on a yes, plus-ones included. Maybe does not hold a place. */
 export function peopleComing(rsvps: readonly CountedRsvp[]): number {
-  return rsvps
-    .filter(({ response }) => response === 'yes')
-    .reduce((total, { attendeeCount }) => total + attendeeCount, 0);
+  return peopleOn(rsvps, 'yes');
+}
+
+/** Invites with a working link that nobody replied to. */
+function waitingInvites(invites: readonly Invite[], rsvps: readonly CountedRsvp[]): Invite[] {
+  const replied = new Set(rsvps.map(({ inviteId }) => inviteId));
+  return invites.filter(
+    (invite) => invite.revokedAt === null && !isHeld(invite) && !replied.has(invite.id),
+  );
 }
 
 /**
@@ -42,15 +55,48 @@ export interface Headcount {
   heldInvites: number;
 }
 
+export interface Estimate {
+  /** Everyone on a yes, and those without a reply who will likely come. */
+  likely: number;
+  /** Everyone on a maybe, and those without a reply who might come. */
+  maybe: number;
+  unlikely: number;
+  unguessed: number;
+  /** Plus-ones that likely and maybe guests without a reply may still bring. */
+  plusOnes: number;
+}
+
+/**
+ * How many people to plan for. A reply counts instead of what admins guessed about the people on
+ * that invite. Second-tier invites count once they are released.
+ */
+export function estimate(
+  { defaultPlusOnes }: Pick<Party, 'defaultPlusOnes'>,
+  invites: readonly Invite[],
+  rsvps: readonly CountedRsvp[],
+): Estimate {
+  const waiting = waitingInvites(invites, rsvps);
+  const guesses = waiting.flatMap(({ members }) => members.map(({ guess }) => guess));
+  const count = (wanted: Guess | null) => guesses.filter((guess) => guess === wanted).length;
+  return {
+    likely: peopleOn(rsvps, 'yes') + count('likely'),
+    maybe: peopleOn(rsvps, 'maybe') + count('maybe'),
+    unlikely: count('unlikely'),
+    unguessed: count(null),
+    plusOnes: waiting
+      .filter(({ members }) => members.some(({ guess }) => guess === 'likely' || guess === 'maybe'))
+      .reduce((total, { plusOnesOverride }) => total + (plusOnesOverride ?? defaultPlusOnes), 0),
+  };
+}
+
 /** Where a party stands, for deciding whether to release second-tier invites. */
 export function headcount(
   party: Pick<Party, 'maxHeadcount' | 'defaultPlusOnes'>,
   invites: readonly Invite[],
   rsvps: readonly CountedRsvp[],
 ): Headcount {
-  const replied = new Set(rsvps.map(({ inviteId }) => inviteId));
   const current = invites.filter(({ revokedAt }) => revokedAt === null);
-  const waiting = current.filter((invite) => !isHeld(invite) && !replied.has(invite.id));
+  const waiting = waitingInvites(invites, rsvps);
   const coming = peopleComing(rsvps);
   const max = party.maxHeadcount;
   return {
