@@ -23,7 +23,7 @@ const PHONE_PROBLEMS = `[
   ...[...document.querySelectorAll('.table-scroll')]
     .filter((table) => table.scrollWidth > table.clientWidth)
     .map((table) => 'cut off: ' + table.textContent.trim().slice(0, 40)),
-  ...[...document.querySelectorAll('button, .button, input, select, summary, .check, .checkbox')]
+  ...[...document.querySelectorAll('button, .button, .choices a, input, select, summary, .check, .checkbox')]
     .filter((control) => !control.matches('[type=checkbox], [type=radio]'))
     .filter((control) => control.checkVisibility() && control.getBoundingClientRect().height < 43.5)
     .map((control) => 'too small: ' + control.outerHTML.slice(0, 80)),
