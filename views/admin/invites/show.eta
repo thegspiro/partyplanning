@@ -21,10 +21,16 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 <p class="notice">This invite is in the second tier. Its link does not work until you release it.</p>
 <% } %>
 <% if (it.url) { %>
+<div data-link-message data-copied="Copied.">
 <div class="field">
   <label for="link">Personal link</label>
   <p class="hint" id="link-hint">Anyone with this link can see the party and reply for this guest.<%= party.status === 'draft' ? ' It works once the party is turned on.' : '' %></p>
   <input id="link" type="text" readonly value="<%= it.url %>" aria-describedby="link-hint">
+</div>
+<div class="actions">
+  <button class="button-secondary" type="button" data-copy hidden>Copy link</button>
+  <span role="status" data-result></span>
+</div>
 </div>
 <img class="qr" src="<%= path %>/qr.svg" alt="QR code of this link" width="200" height="200">
 <p><a href="<%= path %>/qr.png" download>Download as PNG</a> · <a href="<%= path %>/qr.svg" download>Download as SVG</a></p>
@@ -45,12 +51,12 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
 <% } %>
   <form method="post" action="<%= path %>/new-link">
     <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-    <button class="button-secondary" type="submit"><%= invite.revokedAt ? 'Invite again with a new link' : 'Replace with a new link' %></button>
+    <button class="button-secondary" type="submit"<% if (!invite.revokedAt) { %> data-confirm="Replace this link? The one your guest has now stops working."<% } %>><%= invite.revokedAt ? 'Invite again with a new link' : 'Replace with a new link' %></button>
   </form>
 <% if (!invite.revokedAt) { %>
   <form method="post" action="<%= path %>/revoke">
     <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-    <button class="button-danger" type="submit">Revoke invite</button>
+    <button class="button-danger" type="submit" data-confirm="Revoke this invite? Its link stops working, and inviting again takes a new link.">Revoke invite</button>
   </form>
 <% } %>
 <% if (invite.members.length > 1 && !it.rsvp && !invite.revokedAt) { %>
@@ -95,3 +101,4 @@ const field = (name, label, options) => include('/admin/field', { name, label, v
   <li><%= event.text %> <span class="muted"><%= event.when %></span></li>
 <% } %>
 </ul>
+<script src="/assets/link-message.js" defer></script>

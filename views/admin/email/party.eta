@@ -5,8 +5,6 @@ const path = '/admin/parties/' + party.slug + '/email';
 const open = !party.archivedAt;
 const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Sent', failed: 'Not sent', cancelled: 'Stopped' };
 %>
-<p class="muted party-name"><%= party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
 <% } %>
@@ -94,7 +92,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% if (totals.waiting > 0) { %>
   <form method="post" action="<%= path %>/stop">
     <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-    <button class="button-danger" type="submit">Stop emails that are waiting</button>
+    <button class="button-danger" type="submit" data-confirm="Stop the emails that are waiting? They will not be sent.">Stop emails that are waiting</button>
   </form>
 <% } %>
 </div>

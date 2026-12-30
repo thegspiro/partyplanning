@@ -111,6 +111,10 @@ Kept deliberately small. Each one is well maintained and widely used.
   the scratch-off canvas, waving the instant photo), the passkey ceremony (WebAuthn requires JS),
   and the "invite viewed" beacon. Approved by the owner (Q9), limited to
   these uses.
+- A few more small files only make pages easier to use, which all work without
+  them: the menu on phones, sharing and copying invite links, and `forms.js`
+  (asks before something cannot be undone or unsaved changes are lost, and stops
+  a form from being sent twice).
 - All scripts are external files served from the same origin, so the Content
   Security Policy can forbid inline script.
 - The reveal respects `prefers-reduced-motion` and always offers a "Skip"

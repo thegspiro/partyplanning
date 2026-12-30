@@ -23,6 +23,7 @@ import type { Party } from '../parties/party.ts';
 import { momentText } from '../party-time.ts';
 import type { PhotoGalleries } from '../photos/galleries.ts';
 import { listRsvps } from '../rsvp/repository.ts';
+import { uninvited } from './headcount.ts';
 import { inviteName, isHeld, listInvites, type Invite } from './repository.ts';
 import { inviteService } from './service.ts';
 import type { InviteLinks } from './token.ts';
@@ -105,9 +106,7 @@ function registerRoutes(
       members.some(({ contactId }) => emailed.has(contactId));
     const voted = await votedInviteIds(pool, party.id);
     const lists = {
-      new: invites.filter(
-        (invite) => invite.linkSentAt === null && !wasEmailed(invite) && !replies.has(invite.id),
-      ),
+      new: uninvited(invites, [...replies.values()], emailed),
       waiting: invites.filter(({ id }) => !(party.dateVoteOpen ? voted : replies).has(id)),
       all: invites,
     };

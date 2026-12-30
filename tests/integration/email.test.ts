@@ -279,6 +279,9 @@ describe('sending', () => {
     expect(email?.subject).toBe('Hello Ana');
     expect(email?.from?.text).toBe('"Our Parties" <host@example.com>');
     expect(email?.html).toContain(`href="${url}"`);
+    // The top names the party, in its color.
+    expect(email?.html).toMatch(/<p class="party">[^<]+<\/p>/);
+    expect(email?.html).toMatch(/\.party \{[^}]*background: #883e2c;/);
     expect(email?.text).toContain(`Open (${url})`);
     expect(await message(id)).toMatchObject({ status: 'sent', subject: 'Hello Ana' });
     expect((await listInvites(pool, party.id))[0]?.status).toBe('sent');

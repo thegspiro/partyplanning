@@ -39,6 +39,19 @@ describe('health endpoints', () => {
     expect(response.json()).toEqual({ status: 'not_ready', reason: 'migrations_pending' });
   });
 
+  test('an unknown address gives people a page and programs a short answer', async () => {
+    const app = appWith({ ready: true });
+    const page = await app.inject({ url: '/nope<b>', headers: { accept: 'text/html,*/*' } });
+    expect(page.statusCode).toBe(404);
+    expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(page.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(page.body).toContain('Page not found');
+    expect(page.body).not.toContain('nope');
+    const answer = await app.inject('/nope');
+    expect(answer.statusCode).toBe(404);
+    expect(answer.json()).toEqual({ status: 'not_found' });
+  });
+
   test.each(['/healthz', '/readyz'])('%s is hidden from Cloudflare tunnel traffic', async (url) => {
     const response = await appWith({ ready: true }).inject({
       url,

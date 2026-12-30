@@ -3,6 +3,8 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { adminArea, type AdminOptions } from './admin/area.ts';
 import { guestPages } from './guest/pages.ts';
+import { securityHeaders } from './http/security-headers.ts';
+import { renderView } from './http/views.ts';
 import { ASSETS_DIR } from './paths.ts';
 import type { ReadinessCheck } from './readiness.ts';
 
@@ -30,6 +32,19 @@ export function buildApp({
   const app = Fastify({ logger });
 
   void app.register(cookie);
+
+  // The admin area has a page of its own for this.
+  app.setNotFoundHandler(async (request, reply) => {
+    reply.code(404).header('cache-control', 'no-store');
+    if (request.headers.accept?.includes('text/html') !== true) return { status: 'not_found' };
+    await securityHeaders.call(app, request, reply);
+    return reply.type('text/html; charset=utf-8').send(
+      renderView('guest/error', {
+        title: 'Page not found',
+        message: 'Nothing is at this address. If you have an invitation, open its link again.',
+      }),
+    );
+  });
 
   void app.register((health, _options, done) => {
     health.addHook('onRequest', async (request, reply) => {

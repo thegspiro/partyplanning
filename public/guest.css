@@ -9,9 +9,12 @@
   --on-accent: light-dark(#ffffff, #2b0d1b);
   --danger: light-dark(#a3231c, #ff9d94);
   --success: light-dark(#1f6b3a, #8fd9a8);
-  /* Behind the title on a phone. A party with a design has its own. */
+  /* Behind the title. A party with a design has its own. */
   --cover: light-dark(#7a2e52, #63264a);
   --on-cover: #ffffff;
+  /* A party with a design can have others. */
+  --font-heading: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --heading-scale: 1;
   /* The space around the card, and inside it. */
   --page-space: 1.25rem;
   --card-space: clamp(1.5rem, 6vw, 3rem);
@@ -45,20 +48,24 @@ body {
 
 .card {
   width: 100%;
-  max-width: 36rem;
+  max-width: 42rem;
   padding: var(--card-space);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.75rem;
+  /* The colored parts reach its rounded corners. */
+  overflow: clip;
   overflow-wrap: anywhere;
-  text-align: center;
 }
 
 h1 {
   margin: 0 0 1rem;
   font-size: clamp(1.8rem, 7vw, 2.6rem);
-  font-weight: 400;
+  font-family: var(--font-heading);
+  font-variant-numeric: lining-nums;
+  font-weight: 600;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 section {
@@ -69,9 +76,8 @@ section {
 
 h2 {
   margin: 0 0 0.5rem;
-  color: var(--muted);
   font-size: 1rem;
-  font-weight: 400;
+  font-weight: 700;
 }
 
 p {
@@ -86,10 +92,6 @@ a {
   white-space: pre-line;
 }
 
-.up {
-  display: none;
-}
-
 .button {
   display: inline-block;
   padding: 0.6rem 1.4rem;
@@ -100,21 +102,6 @@ a {
   border-radius: 2rem;
   color: var(--on-accent);
   text-decoration: none;
-}
-
-.description {
-  text-align: left;
-}
-
-.description h2 {
-  text-align: center;
-}
-
-.extra ul,
-.extra ol {
-  display: inline-block;
-  margin: 0;
-  text-align: left;
 }
 
 :focus-visible {
@@ -145,11 +132,6 @@ a {
 .field-error {
   margin: 0.25rem 0 0;
   color: var(--danger);
-}
-
-.rsvp-form,
-.details {
-  text-align: left;
 }
 
 fieldset {
@@ -237,340 +219,313 @@ h3 {
   background: #fff;
 }
 
-/* Phones. 40rem is 640px. */
-@media (max-width: 40rem) {
-  html {
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
+.up {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+}
 
-  /* The card is the whole screen. */
-  body {
-    place-items: stretch;
-  }
+.up::before {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: solid;
+  border-width: 0 0 2px 2px;
+  transform: rotate(45deg);
+}
 
-  .card {
-    border: 0;
-    border-radius: 0;
-    text-align: left;
-  }
+/* The party page opens with the title in the party's color, and when and where below it. */
+.card:has(> .hero) {
+  display: flex;
+  flex-direction: column;
+  padding-block: 0;
+}
 
-  .description h2 {
-    text-align: left;
-  }
+.card:has(> .hero) > * {
+  order: 2;
+}
 
-  h1 {
-    text-wrap: balance;
-  }
+.hero,
+.facts,
+.form-head {
+  margin: 0 calc(-1 * var(--card-space));
+  padding: 0 var(--card-space);
+  background: var(--cover);
+  color: var(--on-cover);
+}
 
-  h2 {
-    color: inherit;
-    font-weight: 700;
-  }
+.hero :focus-visible,
+.facts :focus-visible,
+.form-head :focus-visible {
+  outline-color: var(--on-cover);
+}
 
-  .up {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    min-height: 2.75rem;
-    color: inherit;
-    text-decoration: none;
-  }
+.card > .hero {
+  display: flex;
+  order: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  min-height: calc(100vh - 17.5rem - 2 * var(--page-space));
+  min-height: calc(100svh - 17.5rem - 2 * var(--page-space));
+  padding-block: 2.5rem 2rem;
+}
 
-  .up::before {
-    content: '';
-    flex: none;
-    width: 0.6rem;
-    height: 0.6rem;
-    border: solid;
-    border-width: 0 0 2px 2px;
-    transform: rotate(45deg);
-  }
+/* A page that only says something has no need for a whole screen of color. */
+.card > .hero:has(> h1:only-child) {
+  min-height: 40vh;
+  min-height: 40svh;
+}
 
-  /* The party page opens with the title in the party's color, and when and where below it. */
-  .card:has(> .hero) {
-    display: flex;
-    flex-direction: column;
-    padding-block: 0;
-  }
+.hero h1 {
+  margin: 0.5rem 0 1.25rem;
+  color: inherit;
+  font-size: calc(clamp(2.4rem, 13vw, 4rem) * var(--heading-scale));
+  line-height: 1.04;
+}
 
-  .card:has(> .hero) > * {
-    order: 2;
-  }
+.hero .eyebrow {
+  font-size: 2.4rem;
+}
 
-  .hero,
-  .facts,
-  .form-head {
-    margin: 0 calc(-1 * var(--card-space));
-    padding: 0 var(--card-space);
-    background: var(--cover);
-    color: var(--on-cover);
-  }
+.hero .muted {
+  color: inherit;
+}
 
-  .hero :focus-visible,
-  .facts :focus-visible,
-  .form-head :focus-visible {
-    outline-color: var(--on-cover);
-  }
+/* The date is right below, with the time. */
+.hero > .date {
+  display: none;
+}
 
-  .card > .hero {
-    display: flex;
-    order: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    min-height: calc(100vh - 17.5rem);
-    min-height: calc(100svh - 17.5rem);
-    padding-block: 2.5rem 2rem;
-  }
+/* Reaches over the line of what comes next. */
+.card > .facts {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
+  display: grid;
+  order: 1;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0 1.25rem;
+}
 
-  .hero h1 {
-    margin: 0.5rem 0 1.25rem;
-    color: inherit;
-    font-size: calc(clamp(2.4rem, 13vw, 4rem) * var(--heading-scale, 1));
-    line-height: 1.04;
-  }
+.facts > section {
+  margin: 0;
+  padding: 1.1rem 0 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--on-cover) 45%, transparent);
+}
 
-  .hero .eyebrow {
-    font-size: 2.4rem;
-  }
+.facts h2 {
+  font-size: 0.95rem;
+  font-weight: 400;
+}
 
-  .hero .muted {
-    color: inherit;
-  }
+.facts p {
+  margin-bottom: 0.25rem;
+}
 
-  /* The date is right below, with the time. */
-  .hero > .date,
-  .hero::after {
-    display: none;
-  }
+.facts .button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
 
-  /* Reaches over the line of what comes next. */
-  .card > .facts {
-    position: relative;
-    z-index: 1;
-    margin-bottom: -1px;
-    display: grid;
-    order: 1;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-    gap: 0 1.25rem;
-  }
+/* After the colored part there is a clear start, so no line. */
+.facts ~ section,
+.card:has(> .hero) > section:not(.reply-bar) {
+  margin-top: 0;
+  padding-block: 1.5rem;
+}
 
-  .facts > section {
-    margin: 0;
-    padding: 1.1rem 0 0.75rem;
-    border-top: 1px solid color-mix(in srgb, var(--on-cover) 45%, transparent);
-  }
+.card:has(> .hero) > :last-child:not(section) {
+  margin-block: 1rem 2rem;
+}
 
-  .facts h2 {
-    font-size: 0.95rem;
-    font-weight: 400;
-  }
+.card:has(> .hero) > :is(p, .notice) {
+  margin-block: 1rem;
+}
 
-  .facts p {
-    margin-bottom: 0.25rem;
-  }
+.card:has(> .hero) > .notice[role='status'] {
+  order: -1;
+}
 
-  .facts .button {
-    display: inline-flex;
-    align-items: center;
-    padding: 0;
-    background: none;
-    border-radius: 0;
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-  }
+/* What the host waits for stays in view until the guest did it. */
+.card > .reply-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  order: 3;
+  margin: 0 calc(-1 * var(--card-space));
+  padding: 0.9rem var(--card-space) calc(0.9rem + env(safe-area-inset-bottom));
+  background: var(--surface);
+  text-align: center;
+}
 
-  /* After the colored part there is a clear start, so no line. */
-  .facts ~ section,
-  .card:has(> .hero) > section:not(.reply-bar) {
-    margin-top: 0;
-    padding-block: 1.5rem;
-  }
+.reply-bar h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
-  .card:has(> .hero) > :last-child:not(section) {
-    margin-block: 1rem 2rem;
-  }
+.reply-bar p {
+  margin: 0 0 0.6rem;
+}
 
-  .card:has(> .hero) > :is(p, .notice) {
-    margin-block: 1rem;
-  }
+.reply-bar p:last-child {
+  margin: 0;
+}
 
-  .card:has(> .hero) > .notice[role='status'] {
-    order: -1;
-  }
+.reply-bar .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
 
-  /* What the host waits for stays in view until the guest did it. */
-  .card > .reply-bar {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    order: 3;
-    margin: 0 calc(-1 * var(--card-space));
-    padding: 0.9rem var(--card-space) calc(0.9rem + env(safe-area-inset-bottom));
-    background: var(--surface);
-    text-align: center;
-  }
+/* The forms of a guest. */
+.form-head {
+  margin: calc(-1 * var(--card-space)) calc(-1 * var(--card-space)) 1.25rem;
+  padding-block: 0.6rem 1.25rem;
+}
 
-  .reply-bar h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+.form-head h1 {
+  margin: 0;
+  color: inherit;
+  font-size: 1.6rem;
+}
 
-  .reply-bar p {
-    margin: 0 0 0.6rem;
-  }
+.for {
+  margin: 0 0 0.25rem;
+  color: var(--accent);
+  font-family: var(--font-accent, inherit);
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
 
-  .reply-bar p:last-child {
-    margin: 0;
-  }
+.answers > legend {
+  margin-bottom: 0.9rem;
+  color: var(--accent);
+  font: 600 2.6rem/1.08 var(--font-heading);
+}
 
-  .reply-bar .button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 3.5rem;
-    font-size: 1.125rem;
-    font-weight: 700;
-  }
+.if-coming > fieldset > legend {
+  font: 600 1.6rem/1.2 var(--font-heading);
+}
 
-  /* The forms of a guest. */
-  .form-head {
-    margin: calc(-1 * var(--card-space)) calc(-1 * var(--card-space)) 1.25rem;
-    padding-block: 0.6rem 1.25rem;
-  }
+.button,
+input:not([type='checkbox'], [type='radio'], [type='hidden']),
+select {
+  min-width: 0;
+  min-height: 2.75rem;
+}
 
-  .form-head h1 {
-    margin: 0;
-    color: inherit;
-    font-size: 1.6rem;
-  }
+.rsvp-form .actions .button {
+  flex: 1;
+}
 
-  .for {
-    margin: 0 0 0.25rem;
-    color: var(--accent);
-    font-family: var(--font-accent, inherit);
-    font-size: 1.6rem;
-    line-height: 1.3;
-  }
+.actions > a:not(.button),
+summary {
+  padding: 0.6rem;
+}
 
-  .answers > legend {
-    margin-bottom: 0.9rem;
-    color: var(--accent);
-    font: 600 2.6rem/1.08 var(--font-heading, inherit);
-  }
+/* Each answer is a box that can be tapped anywhere. */
+.rsvp-form .check {
+  position: relative;
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem 0.6rem 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
 
-  .if-coming > fieldset > legend {
-    font: 600 1.6rem/1.2 var(--font-heading, inherit);
-  }
+.rsvp-form .check:has(> :checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
-  .button,
-  input:not([type='checkbox'], [type='radio'], [type='hidden']),
-  select {
-    min-width: 0;
-    min-height: 2.75rem;
-  }
+.rsvp-form .check:has(> :focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
 
-  .rsvp-form .actions .button {
-    flex: 1;
-  }
+.check > input {
+  position: absolute;
+  top: 0.85rem;
+  left: 0.85rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
 
-  .actions > a:not(.button),
-  summary {
-    padding: 0.6rem;
-  }
+/* The reply itself: a row across the screen for each answer, filled once it is picked. */
+.rsvp-form .answers > .check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4rem;
+  margin: 0 calc(-1 * var(--card-space));
+  padding: 0.6rem var(--card-space);
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  font: 600 1.5rem/1.2 var(--font-heading);
+}
 
-  /* Each answer is a box that can be tapped anywhere. */
-  .rsvp-form .check {
-    position: relative;
-    margin: 0.5rem 0;
-    padding: 0.6rem 0.75rem 0.6rem 2.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-  }
+.rsvp-form .answers > .check:last-of-type {
+  border-bottom: 1px solid var(--border);
+}
 
-  .rsvp-form .check:has(> :checked) {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
+.rsvp-form .answers > .check:has(> :checked) {
+  background: var(--cover);
+  color: var(--on-cover);
+}
 
-  .rsvp-form .check:has(> :focus-visible) {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
+.rsvp-form .answers > .check:has(> :focus-visible) {
+  outline-offset: -5px;
+}
 
-  .check > input {
-    position: absolute;
-    top: 0.85rem;
-    left: 0.85rem;
-    width: 1.2rem;
-    height: 1.2rem;
-    margin: 0;
-    accent-color: var(--accent);
-  }
+.rsvp-form .answers > .check:has(> :checked:focus-visible) {
+  outline-color: var(--on-cover);
+}
 
-  /* The reply itself: a row across the screen for each answer, filled once it is picked. */
-  .rsvp-form .answers > .check {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 4rem;
-    margin: 0 calc(-1 * var(--card-space));
-    padding: 0.6rem var(--card-space);
-    border: 0;
-    border-top: 1px solid var(--border);
-    border-radius: 0;
-    box-shadow: none;
-    font: 600 1.5rem/1.2 var(--font-heading, inherit);
-  }
+.answers > .check > input {
+  position: static;
+  order: 1;
+}
 
-  .rsvp-form .answers > .check:last-of-type {
-    border-bottom: 1px solid var(--border);
-  }
+.answers > .check > :checked {
+  accent-color: var(--on-cover);
+  outline: 0;
+}
 
-  .rsvp-form .answers > .check:has(> :checked) {
-    background: var(--cover);
-    color: var(--on-cover);
-  }
+.choices {
+  gap: 0 0.5rem;
+}
 
-  .rsvp-form .answers > .check:has(> :focus-visible) {
-    outline-offset: -5px;
-  }
+.choices > .check {
+  flex: 1 1 auto;
+}
 
-  .rsvp-form .answers > .check:has(> :checked:focus-visible) {
-    outline-color: var(--on-cover);
-  }
-
-  .answers > .check > input {
-    position: static;
-    order: 1;
-  }
-
-  .answers > .check > :checked {
-    accent-color: var(--on-cover);
-    outline: 0;
-  }
-
-  .choices {
-    gap: 0 0.5rem;
-  }
-
-  .choices > .check {
-    flex: 1 1 auto;
-  }
-
-  .if-ticked {
-    padding-left: 0.75rem;
-  }
+.if-ticked {
+  padding-left: 0.75rem;
 }
 
 /* The send button of the RSVP form stays in view. Not on low screens, where it would take the
    place of the questions, such as while a keyboard is open. */
-@media (max-width: 40rem) and (min-height: 30rem) {
+@media (min-height: 30rem) {
   html:has(.save-bar) {
     scroll-padding-bottom: 5rem;
   }
@@ -583,5 +538,22 @@ h3 {
     padding: 0.6rem var(--card-space) calc(0.6rem + env(safe-area-inset-bottom));
     background: var(--surface);
     border-top: 1px solid var(--border);
+  }
+}
+
+/* Phones. 40rem is 640px. The card is the whole screen. */
+@media (max-width: 40rem) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    place-items: stretch;
+  }
+
+  .card {
+    border: 0;
+    border-radius: 0;
   }
 }

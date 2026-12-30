@@ -15,8 +15,6 @@ const visibilities = {
 };
 const plusOneNames = { required: 'names required', optional: 'names optional', count_only: 'number only' };
 %>
-<p class="party-name"><a href="/admin/parties">All parties</a></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (party.archivedAt) { %>
 <p class="notice">This party is archived. Restore it to make changes.</p>
 <form class="actions" method="post" action="<%= path %>/restore">
@@ -24,11 +22,25 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
   <button type="submit">Restore</button>
 </form>
 <% } else { %>
+<% if (it.next) { %>
+<section class="next" aria-labelledby="next">
+  <h2 id="next"><%= it.next.title %></h2>
+  <p><%= it.next.text %></p>
+  <div class="actions">
+<% if (it.next.turnOn) { %>
+    <button type="submit" form="status" name="status" value="active">Turn on</button>
+<% } %>
+<% it.next.links.forEach(({ label, path: page }, index) => { %>
+    <a class="button<%= index > 0 ? ' button-secondary' : '' %>" href="<%= path + page %>"><%= label %></a>
+<% }); %>
+  </div>
+</section>
+<% } %>
 <p><strong><%= statuses[party.status][0] %>.</strong> <%= statuses[party.status][1] %></p>
-<form class="actions" method="post" action="<%= path %>/status">
+<form class="actions" id="status" method="post" action="<%= path %>/status">
   <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-<% for (const [status, [, , action]] of Object.entries(statuses)) { if (status !== party.status) { %>
-  <button<% if (status !== 'active') { %> class="button-secondary"<% } %> name="status" value="<%= status %>"><%= action %></button>
+<% for (const [status, [, , action]] of Object.entries(statuses)) { if (status !== party.status && !(status === 'active' && it.next?.turnOn)) { %>
+  <button<% if (status !== 'active' || it.next) { %> class="button-secondary"<% } %> name="status" value="<%= status %>"><%= action %></button>
 <% } } %>
 </form>
 <% } %>
@@ -113,7 +125,7 @@ const plusOneNames = { required: 'names required', optional: 'names optional', c
     </form>
     <form class="actions" method="post" action="<%= path %>/notes/<%= note.id %>/delete">
       <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-      <button class="button-danger" type="submit">Delete note</button>
+      <button class="button-danger" type="submit" data-confirm="Delete this note? You cannot get it back.">Delete note</button>
     </form>
   </details>
 </article>

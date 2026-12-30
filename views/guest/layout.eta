@@ -11,10 +11,10 @@
     <meta name="theme-color" content="#1d191c" media="(prefers-color-scheme: dark)">
 <% } %>
     <title><%= it.title %></title>
+    <link rel="stylesheet" href="/assets/fonts/fonts.css">
     <link rel="stylesheet" href="/assets/guest.css">
     <link rel="stylesheet" href="/assets/rsvp.css">
 <% if (it.theme) { %>
-    <link rel="stylesheet" href="/assets/fonts/fonts.css">
     <link rel="stylesheet" href="/assets/themes/themed.css">
 <% if (it.opening) { %>
     <link rel="stylesheet" href="/assets/themes/opening.css">
@@ -25,6 +25,7 @@
 <% if (it.opening || it.viewed) { %>
     <script src="/assets/opening.js"></script>
 <% } %>
+    <script src="/assets/forms.js" defer></script>
   </head>
   <body>
 <% if (it.opening) { %>

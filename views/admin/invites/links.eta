@@ -3,8 +3,6 @@
 const { party } = it;
 const path = '/admin/parties/' + party.slug + '/links';
 %>
-<p class="muted party-name"><%= party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
 <% } %>
@@ -15,7 +13,7 @@ const path = '/admin/parties/' + party.slug + '/links';
 <% if (it.only !== '') { %>
 <p><a href="<%= path %>?show=<%= it.show %>">Show other guests</a></p>
 <% } else { %>
-<nav class="party-nav choices" aria-label="Guests">
+<nav class="choices" aria-label="Guests">
 <% for (const { name, label, count } of it.lists) { %>
   <a href="<%= path %>?show=<%= name %>"<% if (it.show === name) { %> aria-current="page"<% } %>><%= label %> (<%= count %>)</a>
 <% } %>

@@ -2,12 +2,12 @@
 // the browser cannot do what they say; the message can always be selected by hand.
 
 for (const section of document.querySelectorAll('[data-link-message]')) {
-  const message = section.querySelector('textarea');
+  const message = section.querySelector('textarea, input[readonly]');
   const result = section.querySelector('[data-result]');
   if (!message) continue;
 
   const share = section.querySelector('[data-share]');
-  if (navigator.share) {
+  if (share && navigator.share) {
     share.hidden = false;
     share.addEventListener('click', async () => {
       try {
@@ -27,7 +27,8 @@ for (const section of document.querySelectorAll('[data-link-message]')) {
     copy.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(copy.dataset.copy || message.value);
-        result.textContent = 'Copied. Once you have sent it, mark it as sent.';
+        result.textContent =
+          section.dataset.copied ?? 'Copied. Once you have sent it, mark it as sent.';
       } catch {
         result.textContent = 'Copying did not work. Select the text and copy it yourself.';
       }

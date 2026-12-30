@@ -15,14 +15,15 @@
     <link rel="stylesheet" href="/assets/admin.css">
     <link rel="stylesheet" href="/assets/rsvp.css">
 <% if (it.colors) { %>
-    <link rel="stylesheet" href="<%= it.colors.stylesheet %>" media="screen and (max-width: 40rem)">
+    <link rel="stylesheet" href="<%= it.colors.stylesheet %>">
 <% } %>
 <% if (it.admin) { %>
     <script src="/assets/menu.js"></script>
 <% } %>
+    <script src="/assets/forms.js" defer></script>
   </head>
-  <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+  <body<% if (!it.admin) { %> class="signed-out"<% } %>>
+    <a class="skip-link" href="#content">Skip to content</a>
 <% if (it.admin) { %>
     <header class="site-header">
       <button class="menu-button button-secondary" type="button" aria-expanded="false"><span>Menu</span></button>
@@ -48,7 +49,12 @@
         <p class="figure"><strong><%= it.figure.value %></strong> <%= it.figure.label %></p>
 <% } %>
       </div>
+<% if (it.party) { %>
+<%~ include('/admin/parties/nav', it) %>
+<% } %>
+      <div id="content" class="content" tabindex="-1">
 <%~ it.body %>
+      </div>
     </main>
   </body>
 </html>

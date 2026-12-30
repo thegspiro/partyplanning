@@ -1,7 +1,5 @@
 <% layout('/admin/layout', it) %>
 <% const { party, envelopes, missing } = it; const base = '/admin/parties/' + party.slug; const path = base + '/addresses'; %>
-<p class="muted party-name"><%= party.title %></p>
-<%~ include('/admin/parties/nav', it) %>
 <% if (party.archivedAt) { %>
 <p>Guests were <%= party.askMailingAddress ? '' : 'not ' %>asked for their mailing address.</p>
 <% } else { %>
