@@ -1,0 +1,51 @@
+<% layout('/admin/layout', it) %>
+<p>What admins changed, newest first. What guests do is on each party’s Tracking page.</p>
+<form class="filters" method="get" action="/admin/audit">
+  <div>
+    <label for="area">About</label>
+    <select id="area" name="area">
+      <option value="">Everything</option>
+<% for (const [value, label] of it.areas) { %>
+      <option value="<%= value %>"<% if (value === it.filter.area) { %> selected<% } %>><%= label %></option>
+<% } %>
+    </select>
+  </div>
+  <div>
+    <label for="admin">Admin</label>
+    <select id="admin" name="admin">
+      <option value="">Everyone</option>
+<% for (const { id, displayName } of it.admins) { %>
+      <option value="<%= id %>"<% if (id === it.filter.adminId) { %> selected<% } %>><%= displayName %></option>
+<% } %>
+    </select>
+  </div>
+  <button class="button-secondary" type="submit">Show</button>
+</form>
+<% if (it.days.length === 0) { %>
+<p>Nothing to show.</p>
+<% } else { %>
+<div class="table-scroll">
+  <table class="stack" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th role="columnheader" scope="col">What</th><th role="columnheader" scope="col">About</th><th role="columnheader" scope="col">Who and when</th></tr>
+    </thead>
+<% for (const [date, entries] of it.days) { %>
+    <tbody role="rowgroup">
+      <tr role="row" class="group"><th role="rowheader" scope="rowgroup" colspan="3"><%= date %></th></tr>
+<% for (const { what, about, party, who, time } of entries) { %>
+      <tr role="row">
+        <td role="cell"><%= what %></td>
+        <td role="cell"><% if (about) { %><% if (about.path) { %><a href="<%= about.path %>"><%= about.name %></a><% } else { %><%= about.name %><% } %><% } %><% if (party) { %><span class="muted">For <%= party.name %></span><% } %></td>
+        <td role="cell"><%= who %>, <%= time %></td>
+      </tr>
+<% } %>
+    </tbody>
+<% } %>
+  </table>
+</div>
+<% } %>
+<% if (it.olderLink) { %>
+<nav class="actions" aria-label="Pages">
+  <a href="<%= it.olderLink %>">Older activity</a>
+</nav>
+<% } %>

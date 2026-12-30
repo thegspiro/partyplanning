@@ -33,6 +33,8 @@ import { attendancePages } from '../../src/follow-up/attendance-pages.ts';
 import { checkInPages } from '../../src/follow-up/checkin-pages.ts';
 import { thankYouPages } from '../../src/follow-up/thank-you-pages.ts';
 import { partyPages } from '../../src/parties/admin-pages.ts';
+import { notesPage } from '../../src/parties/notes-page.ts';
+import { activityPage } from '../../src/admin/activity-page.ts';
 import { MIGRATIONS_DIR } from '../../src/paths.ts';
 import { themePages } from '../../src/themes/theme-pages.ts';
 import { photoPages } from '../../src/photos/admin-pages.ts';
@@ -132,6 +134,8 @@ const app = buildApp({
       contactPages(pool),
       tagPages(pool),
       emailStatusPage(email),
+      notesPage(pool),
+      activityPage(pool, 'America/New_York'),
     ],
     emailProblems: () => emailProblems(pool),
     // The test reads the reset link from here instead of from a mailbox.

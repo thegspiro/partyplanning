@@ -99,4 +99,21 @@ test('guests are let in by their code or by name', async ({ page }) => {
   );
   await page.getByRole('button', { name: 'Scan codes with the camera' }).click();
   await expect(page.locator('#camera-problem')).toContainText('The camera is blocked');
+
+  // What happened, and what to remember for the next party.
+  await page.goto('/admin/audit');
+  await expect(page.getByRole('row', { name: 'Checked them in (1 person)' })).toContainText('Ivy');
+  await expectUsable(page);
+  await page.getByLabel('About').selectOption('Parties');
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByText('Turned it on').first()).toBeVisible();
+  await expect(page.getByText('Checked them in')).toBeHidden();
+  await page.goto('/admin/parties/harvest-supper');
+  await page.getByLabel('New note').fill('Two more tables outside');
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await page.goto('/admin/notes?q=tables');
+  await expect(page.getByText('Two more tables outside')).toBeVisible();
+  await expectUsable(page);
+  await page.getByRole('link', { name: 'Harvest supper' }).click();
+  await expect(page.getByRole('heading', { name: 'Harvest supper', level: 1 })).toBeVisible();
 });

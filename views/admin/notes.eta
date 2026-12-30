@@ -1,0 +1,27 @@
+<% layout('/admin/layout', it) %>
+<p>What you noted for next time, from every party. Write new notes at the bottom of a party’s overview. Only admins see them.</p>
+<form class="filters" method="get" action="/admin/notes">
+  <div>
+    <label for="q">Words in the note or the party’s title</label>
+    <input id="q" name="q" type="search" maxlength="<%= it.maxSearch %>" value="<%= it.search %>">
+  </div>
+  <button class="button-secondary" type="submit">Search</button>
+<% if (it.search !== '') { %>
+  <a class="button button-secondary" href="/admin/notes">Show all</a>
+<% } %>
+</form>
+<% if (it.notes.length === 0) { %>
+<p><%= it.search !== '' ? 'No note has these words.' : it.isFirstPage ? 'There are no notes yet.' : 'There are no older notes.' %></p>
+<% } %>
+<% for (const note of it.notes) { %>
+<article class="note">
+  <h2><a href="/admin/parties/<%= note.slug %>#notes"><%= note.partyTitle %></a></h2>
+  <p class="note-body"><%= note.body %></p>
+  <p class="muted"><%= note.author ? note.author + ', ' : '' %><%= note.written %></p>
+</article>
+<% } %>
+<% if (it.olderLink) { %>
+<nav class="actions" aria-label="Pages">
+  <a href="<%= it.olderLink %>">Older notes</a>
+</nav>
+<% } %>
