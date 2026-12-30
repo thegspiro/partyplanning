@@ -96,7 +96,8 @@ const CAMERA = `
     await image.decode();
     picture = image;
   };
-  navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(20);
+  // On the prototype, because Safari's engine can make navigator.mediaDevices anew.
+  MediaDevices.prototype.getUserMedia = async () => canvas.captureStream(20);
 `;
 
 /** Gives every page opened from now on a camera that sees what showToCamera holds up. */

@@ -69,7 +69,7 @@ test('guests are let in by their code or by name', async ({ page }) => {
   await expect(page.locator('#camera')).toBeHidden();
 
   await page.evaluate(
-    `navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }`,
+    `MediaDevices.prototype.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }`,
   );
   await page.getByRole('button', { name: 'Scan codes with the camera' }).click();
   await expect(page.locator('#camera-problem')).toContainText('The camera is blocked');
