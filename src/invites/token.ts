@@ -3,7 +3,7 @@ import type { SecretBox } from '../crypto/secret-box.ts';
 
 /** 16 random bytes in base64url. */
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
-const CONTEXT = 'invite-token';
+export const TOKEN_CONTEXT = 'invite-token';
 
 export function isToken(value: string): boolean {
   return TOKEN.test(value);
@@ -37,8 +37,8 @@ export function inviteLinks(baseUrl: URL, box: SecretBox): InviteLinks {
   return {
     create: () => {
       const token = randomBytes(16).toString('base64url');
-      return { hash: hashToken(token), sealed: box.seal(token, CONTEXT) };
+      return { hash: hashToken(token), sealed: box.seal(token, TOKEN_CONTEXT) };
     },
-    url: (sealed) => new URL(`/i/${box.open(sealed, CONTEXT)}`, baseUrl).href,
+    url: (sealed) => new URL(`/i/${box.open(sealed, TOKEN_CONTEXT)}`, baseUrl).href,
   };
 }

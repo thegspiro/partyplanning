@@ -139,7 +139,7 @@ secret values.
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | yes | `db`, `3306`, `party`, `party` | MySQL connection. |
 | `DB_PASSWORD` / `DB_PASSWORD_FILE` | yes | | MySQL password. |
 | `APP_SECRET_KEY` / `_FILE` | yes | 32+ random bytes, base64 | HMAC key for session and CSRF tokens. |
-| `APP_ENCRYPTION_KEY` / `_FILE` | yes | 32 random bytes, base64 | AES-256-GCM key for stored secrets (invite tokens, Memtly gallery keys). |
+| `APP_ENCRYPTION_KEY` / `_FILE` | yes | 32 random bytes, base64 | AES-256-GCM key for stored secrets (invite tokens, Memtly gallery keys, email texts). |
 | `SMTP_HOST`, `SMTP_PORT` | no (defaults `smtp.gmail.com`, `465`) | | Gmail SMTP. |
 | `SMTP_USER` | no | the Gmail address | Email is off if unset, so an update never needs it. |
 | `SMTP_PASSWORD` / `_FILE` | with `SMTP_USER` | Gmail app password | An empty file counts as unset. |
@@ -390,8 +390,8 @@ The map link is built from the address as
 | Email | compose to an audience (all invited / not responded / yes / maybe / attended), preview, send, history and failures, edit templates |
 | Follow-up | `GET /admin/parties/:id/attendance` (mark attended), `GET /admin/parties/:id/checkin` (scan guest QR codes at the door or find guests by name, one step per invite), thank-you notes, send photo link, party notes |
 | Photos | gallery status, "Retry provisioning", manual link entry fallback |
-| Notes | `GET /admin/notes` — all party notes across parties, searchable |
-| Audit | `GET /admin/audit` |
+| Notes | `GET /admin/notes` — all party notes across parties, searchable; they are written and changed on each party's overview |
+| Activity | `GET /admin/audit` — the audit log in words, by day, for one admin or one area. Every action needs its words in `src/admin/activity.ts`; a test checks that. |
 
 ---
 
@@ -695,7 +695,7 @@ this. The design contains that risk:
 | Rate limiting | Login: 5 / 15 min per email and per IP prefix. Guest token routes: 60 / min per IP. RSVP submit: 10 / min per invite. Pixel and beacon: 120 / min per IP. Invalid-token lookups count toward a stricter limit of 20 / min per IP to slow token guessing (128-bit tokens make guessing impractical anyway). |
 | Client IP | Taken from `CF-Connecting-IP` only when the TCP peer is in `TRUSTED_PROXY_CIDRS`; otherwise the socket address. |
 | Secrets | Environment variables or `*_FILE`; never in the repo, image, logs or database in plain text. `.env.example` lists names only. |
-| Stored secrets | Invite tokens and Memtly gallery keys AES-256-GCM encrypted with `APP_ENCRYPTION_KEY`. Key rotation via CLI `rotate-encryption-key` that re-encrypts rows. |
+| Stored secrets | Invite tokens, Memtly gallery keys and email texts AES-256-GCM encrypted with `APP_ENCRYPTION_KEY`. Key rotation via CLI `rotate-encryption-key`, which reads the new key on stdin and re-encrypts every row in one transaction while the app is stopped. It can be run again safely. A new encrypted column has to be added to the list in `src/crypto/rotate-key.ts`; a test checks that. |
 | Headers | HSTS (via Cloudflare and app), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (keeps tokens out of third-party referrers, including map links), `Permissions-Policy` minimal. |
 | Uploads | Size limits, content sniffing, re-encode, random names, served with correct `Content-Type` and `Content-Disposition` where relevant, never executed. |
 | Deserialization | Only `JSON.parse` on validated input; no YAML, no `eval`, no template compilation from user input. |
@@ -910,11 +910,7 @@ The app is deployable after Phase 1.
 | 7 | Memtly: pinned container, adapter, contract tests, auto-provisioning job, retry and manual fallback, guest photo link, Memtly volume in nightly backups. | |
 | 8 | Follow-up: attendance and door check-in, thank-you emails, photo emails, cross-party notes page. | |
 
-Not built yet:
-
-- the notes page across parties and the audit log page (both are recorded, and each party shows its
-  own notes);
-- the `rotate-encryption-key` command.
+Everything in this plan is built.
 
 ---
 

@@ -242,6 +242,31 @@ Only the app image updates itself. When a release changes `docker-compose.yml`, 
 scripts, its notes say so and those files need copying by hand. Backups do not include `.env`
 or `secrets/`, so keep a copy of both somewhere safe.
 
+### Change the encryption key
+
+Only needed if somebody else may have seen `secrets/app_encryption_key`. Links and QR codes that
+guests already have keep working. Do this in the deploy folder, not around 3 AM:
+
+```sh
+scripts/backup.sh
+openssl rand -base64 32 > secrets/app_encryption_key.new
+chmod 644 secrets/app_encryption_key.new
+docker compose stop app
+docker compose run --rm -T app node dist/cli.js rotate-encryption-key < secrets/app_encryption_key.new
+```
+
+When it says that everything is encrypted with the new key, put that key in place and start the app:
+
+```sh
+mv secrets/app_encryption_key secrets/app_encryption_key.old
+mv secrets/app_encryption_key.new secrets/app_encryption_key
+docker compose up -d --wait --force-recreate app
+```
+
+If the command fails, nothing has changed: start the app again with `docker compose up -d`. Backups
+from before the change need the old key, so keep that file for as long as you keep them, and store a
+copy of the new one outside the server.
+
 ### Databases outside Compose
 
 Do not point the app at a database across an untrusted network yet. It connects without TLS,

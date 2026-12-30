@@ -118,6 +118,13 @@ const base64Key = required
 const secretKey = base64Key.refine((key) => key.length >= 32, 'must be at least 32 bytes');
 const encryptionKey = base64Key.refine((key) => key.length === 32, 'must be exactly 32 bytes');
 
+/** Reads a new encryption key that is not in the settings yet. The error never shows the key. */
+export function parseEncryptionKey(text: string): Buffer {
+  const { success, data } = encryptionKey.safeParse(text.trim());
+  if (!success) throw new Error('The new key must be exactly 32 bytes in base64.');
+  return data;
+}
+
 const cidrList = z
   .string()
   .transform((value) => value.split(',').map((part) => part.trim()))

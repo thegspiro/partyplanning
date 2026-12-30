@@ -28,7 +28,7 @@ export interface PhotoGalleryOptions {
 const JOB_TYPE = 'memtly.create-gallery';
 /** Spread over about two and a half hours. */
 const MAX_ATTEMPTS = 5;
-const KEY_CONTEXT = 'memtly-key';
+export const GALLERY_KEY_CONTEXT = 'memtly-key';
 const MAX_NAME_LENGTH = 100;
 /** Each has a 63 in 64 chance, so needing more than this means something else is wrong. */
 const MAX_KEYS = 10;
@@ -53,7 +53,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
               memtly_gallery_key_enc = COALESCE(memtly_gallery_key_enc, ?),
               memtly_gallery_id = COALESCE(memtly_gallery_id, ?)
         WHERE id = ? AND memtly_status <> 'ready'`,
-      [secrets.seal(newKey(), KEY_CONTEXT), randomBytes(16).toString('hex'), partyId],
+      [secrets.seal(newKey(), GALLERY_KEY_CONTEXT), randomBytes(16).toString('hex'), partyId],
     );
     // affectedRows also counts a row that was found but did not change.
     if (result.affectedRows === 0) return false;
@@ -96,7 +96,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
         client,
         partyId,
         identifier,
-        secrets.open(party.sealedKey, KEY_CONTEXT),
+        secrets.open(party.sealedKey, GALLERY_KEY_CONTEXT),
       );
       if (key === null) return;
       await client.createGallery({ name: galleryName(party.title, party.slug), identifier, key });
@@ -129,7 +129,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
       const [saved] = await pool.execute<ResultSetHeader>(
         `UPDATE parties SET memtly_gallery_key_enc = ?
           WHERE id = ? AND memtly_status = 'pending' AND memtly_gallery_id = ?`,
-        [secrets.seal(candidate, KEY_CONTEXT), partyId, identifier],
+        [secrets.seal(candidate, GALLERY_KEY_CONTEXT), partyId, identifier],
       );
       if (saved.affectedRows === 0) return null;
     }
@@ -169,7 +169,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
         `UPDATE parties SET memtly_status = 'ready', memtly_error = NULL,
                 memtly_gallery_id = ?, memtly_gallery_key_enc = ?
           WHERE id = ?`,
-        [gallery.identifier, secrets.seal(gallery.key, KEY_CONTEXT), partyId],
+        [gallery.identifier, secrets.seal(gallery.key, GALLERY_KEY_CONTEXT), partyId],
       );
     },
 
@@ -199,7 +199,7 @@ export function photoGalleries({ publicUrl, secrets, memtly }: PhotoGalleryOptio
       );
       const gallery = rows[0] as { identifier: string; sealedKey: Buffer } | undefined;
       if (!gallery) return null;
-      const key = secrets.open(gallery.sealedKey, KEY_CONTEXT);
+      const key = secrets.open(gallery.sealedKey, GALLERY_KEY_CONTEXT);
       return galleryUrl(publicUrl, gallery.identifier, key);
     },
 

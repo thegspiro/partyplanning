@@ -192,3 +192,22 @@ async function query(sql: string) {
 function admins() {
   return query('SELECT email, display_name, must_enroll_passkey FROM admins');
 }
+
+describe('cli rotate-encryption-key', () => {
+  test('takes the new key from stdin and never shows it', () => {
+    cli('migrate');
+    const key = Buffer.alloc(32, 9).toString('base64');
+    const run = cliWithInput(`${key}\n`, 'rotate-encryption-key');
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('Everything is encrypted with the new key');
+    expect(run.stdout).not.toContain(key);
+
+    const short = Buffer.alloc(16, 9).toString('base64');
+    const refused = cliWithInput(short, 'rotate-encryption-key');
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('exactly 32 bytes');
+    expect(refused.stderr).not.toContain(short);
+    expect(cli('rotate-encryption-key', '--status').status).toBe(2);
+  });
+});
