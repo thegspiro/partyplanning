@@ -282,6 +282,7 @@ describe('sending', () => {
     // The top names the party, in its color.
     expect(email?.html).toMatch(/<p class="party">[^<]+<\/p>/);
     expect(email?.html).toMatch(/\.party \{[^}]*background: #883e2c;/);
+    expect(email?.html).toMatch(/prefers-color-scheme: dark\) \{[^@]*a \{ color: #[0-9a-f]{6}; \}/);
     expect(email?.text).toContain(`Open (${url})`);
     expect(await message(id)).toMatchObject({ status: 'sent', subject: 'Hello Ana' });
     expect((await listInvites(pool, party.id))[0]?.status).toBe('sent');

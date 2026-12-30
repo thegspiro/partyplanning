@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
 <% if (it.theme) { %>
-    <meta name="theme-color" content="<%= it.theme.pageColor %>">
+    <meta name="theme-color" content="<%= it.theme.pageColor.light %>" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="<%= it.theme.pageColor.dark %>" media="(prefers-color-scheme: dark)">
 <% } else { %>
     <meta name="theme-color" content="#f4ece6" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#1d191c" media="(prefers-color-scheme: dark)">

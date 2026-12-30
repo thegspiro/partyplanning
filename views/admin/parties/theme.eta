@@ -26,7 +26,7 @@ const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
 <% } %>
   </fieldset>
   <div class="theme-elements">
-    <p class="hint">Guests see the opening the first time they use their link, and can play it again from the party page.</p>
+    <p class="hint">Guests see the opening the first time they use their link, and can play it again from the party page. On a phone or computer in dark mode, a light card and background turn dark on their own.</p>
 <% for (const group of it.groups) { %>
     <fieldset<% if (group.template) { %> class="theme-own" data-template="<%= group.template %>"<% } %>>
       <legend><%= group.name %></legend>

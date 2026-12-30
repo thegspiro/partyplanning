@@ -446,6 +446,15 @@ table {
   white-space: nowrap;
 }
 
+/* A tag can have any color, so the ring keeps it visible in light and in dark mode. */
+.tag svg {
+  overflow: visible;
+}
+
+.tag circle {
+  stroke: var(--muted);
+}
+
 .check {
   display: block;
   margin: 0.25rem 0;

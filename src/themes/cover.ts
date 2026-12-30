@@ -57,10 +57,15 @@ export function headerColor(color: string): string {
   return until(color, '#000000', '#ffffff', 7);
 }
 
+/** The party's color, light enough for text on a dark page. */
+export function lightColor(color: string): string {
+  return until(color, '#ffffff', DARK_SURFACE, 6);
+}
+
 /** Colors an admin page after a party. Works on a validated #rrggbb color only. */
 export function coverCss(color: string): string {
   const header = headerColor(color);
-  const light = until(color, '#ffffff', DARK_SURFACE, 6);
+  const light = lightColor(color);
   return `:root {
   --header: ${header};
   --accent: light-dark(${header}, ${light});

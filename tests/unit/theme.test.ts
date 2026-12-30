@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { contrast, readableOn } from '../../src/themes/colors.ts';
+import { contrast, darkCard, darkPage, readableOn } from '../../src/themes/colors.ts';
 import { themeCss } from '../../src/themes/stylesheet.ts';
 import { ALL_ELEMENTS, THEME_KEYS, THEME_TEMPLATES } from '../../src/themes/templates.ts';
 import {
@@ -149,15 +149,41 @@ describe('the stylesheet', () => {
     'text is readable on a %s card whatever the accent',
     (cardColor) => {
       for (const accentColor of ['#ffffff', '#000000', '#808080', '#ffd700']) {
-        const css = themeCss({ template: 'envelope', settings: { cardColor, accentColor } }, '/t');
-        for (const name of ['--text', '--muted', '--accent', '--danger', '--success']) {
-          expect(contrast(cardColor, property(css, name))).toBeGreaterThanOrEqual(4.5);
+        const settings = { cardColor, accentColor, surfaceColor: cardColor };
+        const css = themeCss({ template: 'envelope', settings }, '/t');
+        const [light = '', dark = ''] = css.split('@media (prefers-color-scheme: dark)');
+        expect(property(light, '--surface')).toBe(cardColor);
+        // Dark enough for white text, with room to spare.
+        expect(contrast('#ffffff', property(dark, '--surface'))).toBeGreaterThanOrEqual(10);
+        expect(property(dark, 'color-scheme')).toBe('dark');
+        for (const mode of [light, dark]) {
+          const card = property(mode, '--surface');
+          for (const name of ['--text', '--muted', '--accent', '--danger', '--success']) {
+            expect(contrast(card, property(mode, name))).toBeGreaterThanOrEqual(4.5);
+          }
+          const accent = property(mode, '--accent');
+          expect(contrast(accent, property(mode, '--on-accent'))).toBeGreaterThanOrEqual(4.5);
+          const behind = property(mode, '--background');
+          expect(contrast(behind, property(mode, '--on-background'))).toBeGreaterThanOrEqual(4.5);
         }
-        const accent = property(css, '--accent');
-        expect(contrast(accent, property(css, '--on-accent'))).toBeGreaterThanOrEqual(4.5);
       }
     },
   );
+
+  test('dark mode leaves a dark card and what guests open as they are', () => {
+    const settings = { cardColor: '#10231b', envelopeColor: '#f7d9e3' };
+    const [, dark = ''] = themeCss({ template: 'envelope', settings }, '/t').split('@media');
+    expect(property(dark, '--surface')).toBe('#10231b');
+    expect(dark).not.toContain('--envelope');
+    expect(dark).not.toContain('--cover');
+  });
+
+  test('dark mode keeps the top of the page in the full color, and the card in front', () => {
+    const settings = { accentColor: '#8a3b2f' };
+    const [, dark = ''] = themeCss({ template: 'envelope', settings }, '/t').split('@media');
+    expect(contrast(property(dark, '--cover'), '#ffffff')).toBeGreaterThanOrEqual(7);
+    expect(contrast(darkCard('#ffffff'), darkPage('#ffffff'))).toBeGreaterThan(1.15);
+  });
 });
 
 test('contrast matches the WCAG extremes, and readableOn keeps a color that works', () => {

@@ -513,6 +513,7 @@ Only names, never emails or answers, are ever shown to other guests.
   values reach CSS only as custom properties set from validated hex, never as
   raw CSS. They come in a stylesheet of their own, because the security policy
   forbids inline styles. Text colors are adjusted until they are readable.
+  In dark mode a light card and background turn dark; the envelope or box keeps its colors.
 - Images: PNG, JPEG or WebP, ≤ 10 MB, content-sniffed (not trusted by
   extension), re-encoded by `sharp` to WebP, resized to ≤ 2400 px, metadata
   stripped, stored under `UPLOAD_DIR/themes/` with random filenames. Replaced

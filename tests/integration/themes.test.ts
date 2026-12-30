@@ -193,7 +193,8 @@ describe('the opening', () => {
     expect(page.body).toContain('<span class="env-to opening-names">Ana &lt;3</span>');
     expect(page.body).toContain('Our garden');
     expect(page.body).toContain(`data-party-url="${path}/party"`);
-    expect(page.body).toContain('<meta name="theme-color" content="#e8dfd3">');
+    expect(page.body).toContain('content="#e8dfd3" media="(prefers-color-scheme: light)"');
+    expect(page.body).toMatch(/content="#[0-3][0-9a-f]{5}" media="\(prefers-color-scheme: dark\)"/);
     // The security policy blocks both.
     expect(page.body).not.toMatch(/<script>| style=/);
     const css = await browser.get(`${path}/theme/theme.css`);
