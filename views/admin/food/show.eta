@@ -1,7 +1,7 @@
 <% layout('/admin/layout', it) %>
 <% const { party, errors } = it; const path = '/admin/parties/' + party.slug + '/food'; const open = !party.archivedAt;
 const styles = [['', 'Not mentioned'], ['plated', 'Plated'], ['buffet', 'Buffet'], ['potluck', 'Potluck'], ['mixed', 'A mix']]; %>
-<p class="muted"><%= party.title %></p>
+<p class="muted party-name"><%= party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <% if (open) { %>
 <form method="post" action="<%= path %>">

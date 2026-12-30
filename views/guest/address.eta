@@ -15,7 +15,10 @@ const inputs = [
 <% const showError = (name) => { if (errors[name]) { %>
     <p class="field-error" id="<%= name %>-error"><%= errors[name] %></p>
 <% } }; %>
-<h1>Your mailing address</h1>
+<header class="form-head">
+  <a class="up" href="<%= it.path %>/party">Back to the invitation</a>
+  <h1>Your mailing address</h1>
+</header>
 <p class="muted"><%= it.title %>, for <%= it.name %></p>
 <p>Your host would like it for cards and thank-you notes. Only your host can see it, and they keep it for later parties too.</p>
 <% if (it.savedNames) { %>
@@ -42,7 +45,7 @@ const inputs = [
 <% showError(name); %>
   </div>
 <% } %>
-  <div class="actions">
+  <div class="actions save-bar">
     <button class="button" type="submit">Send address</button>
     <a href="<%= it.path %>/party">Cancel</a>
   </div>

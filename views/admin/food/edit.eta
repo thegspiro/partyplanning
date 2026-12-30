@@ -1,6 +1,6 @@
 <% layout('/admin/layout', it) %>
 <% const path = '/admin/parties/' + it.party.slug + '/food'; const { errors } = it; %>
-<p class="muted"><%= it.party.title %></p>
+<p class="muted party-name"><%= it.party.title %></p>
 <p><a href="<%= path %>">Back to food</a></p>
 <% if (Object.keys(errors).length > 0) { %>
 <p class="notice notice-error" role="alert"><%= errors.form ?? 'Nothing is saved yet. Please check the marked fields.' %></p>

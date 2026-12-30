@@ -1,6 +1,9 @@
 <% layout('/guest/layout', it) %>
-<h1><%= it.title %></h1>
-<p class="muted">RSVP for <%= it.name %></p>
+<header class="form-head">
+  <a class="up" href="<%= it.path %>/party">Back to the invitation</a>
+  <h1><%= it.title %></h1>
+</header>
+<p class="muted for">RSVP for <%= it.name %></p>
 <% if (it.closed) { %>
 <% if (it.closed === 'voting') { %>
 <p class="notice" role="status">The date is not set yet. You can reply once it is.</p>

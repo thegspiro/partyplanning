@@ -16,6 +16,7 @@ import { rsvpFormView } from '../rsvp/form-view.ts';
 import { rsvpFormValues, type FormValues } from '../rsvp/form.ts';
 import { findRsvp, listFields, listHistory, listRsvps } from '../rsvp/repository.ts';
 import { readableRsvp, replyText, rsvpFormSpec, submitRsvp } from '../rsvp/service.ts';
+import { groupInvites } from './guest-groups.ts';
 import { estimate, headcount } from './headcount.ts';
 import { qrPng, qrSvg } from './qr.ts';
 import {
@@ -187,24 +188,29 @@ function registerRoutes(
   ) {
     const rsvps = new Map((await listRsvps(pool, party.id)).map((rsvp) => [rsvp.inviteId, rsvp]));
     const invites = await listInvites(pool, party.id);
+    const count = headcount(party, invites, [...rsvps.values()]);
+    const rows = invites.map((invite) => {
+      const rsvp = rsvps.get(invite.id);
+      return {
+        ...invite,
+        name: inviteName(invite),
+        held: isHeld(invite),
+        response: rsvp?.response ?? null,
+        reply: rsvp ? replyText(rsvp) : null,
+        plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
+      };
+    });
     return reply.adminView('admin/invites/list', {
-      headcount: headcount(party, invites, [...rsvps.values()]),
+      headcount: count,
+      figure: { value: count.coming, label: 'coming' },
       estimate: estimate(party, invites, [...rsvps.values()]),
       guessLabels: GUESS_LABELS,
       title: 'Guests',
       party,
       notice: notice(request),
       error,
-      invites: invites.map((invite) => {
-        const rsvp = rsvps.get(invite.id);
-        return {
-          ...invite,
-          name: inviteName(invite),
-          held: isHeld(invite),
-          reply: rsvp ? replyText(rsvp) : null,
-          plusOnes: invite.plusOnesOverride ?? party.defaultPlusOnes,
-        };
-      }),
+      invites: rows,
+      groups: groupInvites(rows),
     });
   }
 

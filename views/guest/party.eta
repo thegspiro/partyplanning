@@ -13,23 +13,25 @@
 <header class="hero">
   <p class="eyebrow"><%= eyebrow %></p>
   <h1><%= headline || it.title %></h1>
-  <p><%= it.when?.date ?? 'Date to be decided' %></p>
+  <p class="date"><%= it.when?.date ?? 'Date to be decided' %></p>
 <% if (guest) { %>
   <p class="muted">For <%= guest.name %></p>
 <% } %>
 </header>
 <% } else { %>
-<h1><%= it.title %></h1>
+<header class="hero">
+  <h1><%= it.title %></h1>
 <% if (guest) { %>
-<p class="muted">For <%= guest.name %></p>
+  <p class="muted">For <%= guest.name %></p>
 <% } %>
+</header>
 <% } %>
 <% if (guest) { %>
 <% if (guest.personalMessage) { %>
 <p class="address"><%= guest.personalMessage %></p>
 <% } %>
 <% if (guest.dateVote) { const { votes, incomplete } = guest.dateVote; %>
-<section aria-labelledby="dates">
+<section<% if (votes.length === 0 || incomplete) { %> class="reply-bar"<% } %> aria-labelledby="dates">
   <h2 id="dates">Help pick the date</h2>
 <% if (votes.length === 0) { %>
   <p>Which dates work for you?</p>
@@ -47,7 +49,7 @@
 </section>
 <% } %>
 <% if (!guest.dateVote || guest.reply) { %>
-<section aria-labelledby="rsvp">
+<section<% if (!guest.reply && !guest.closed) { %> class="reply-bar"<% } %> aria-labelledby="rsvp">
   <h2 id="rsvp">RSVP</h2>
 <% if (guest.reply) { %>
   <p>Your reply: <strong><%= guest.reply %></strong></p>
@@ -74,6 +76,7 @@
 </section>
 <% } %>
 <% } %>
+<div class="facts">
 <section aria-labelledby="when">
   <h2 id="when">When</h2>
 <% if (it.when) { %>
@@ -104,6 +107,7 @@
 <% } %>
 </section>
 <% } %>
+</div>
 <% if (it.descriptionHtml) { %>
 <section class="description" aria-labelledby="about">
   <h2 id="about">About the party</h2>

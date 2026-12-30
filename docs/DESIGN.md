@@ -900,7 +900,6 @@ The app is deployable after Phase 1.
 
 Not built yet:
 
-- the dashboard's list of upcoming parties with response counts (it shows email and gallery problems);
 - the notes page across parties and the audit log page (both are recorded, and each party shows its
   own notes);
 - door check-in by scanning a guest's QR code (attendance is entered by hand);

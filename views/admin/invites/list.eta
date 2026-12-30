@@ -1,6 +1,6 @@
 <% layout('/admin/layout', it) %>
 <% const path = '/admin/parties/' + it.party.slug + '/guests'; const open = !it.party.archivedAt; %>
-<p class="muted"><%= it.party.title %></p>
+<p class="muted party-name"><%= it.party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
@@ -13,7 +13,7 @@
 <% } %>
 <div class="actions">
 <% if (open) { %>
-  <a class="button" href="<%= path %>/add">Invite people</a>
+  <a class="button page-action" href="<%= path %>/add">Invite people</a>
 <% } %>
 <% if (it.invites.length > 0) { %>
   <a href="<%= path %>/qr-sheet">Print QR codes</a>
@@ -29,7 +29,7 @@ const canGuess = (invite) => !invite.reply && !invite.revokedAt;
 const guessing = it.invites.some(canGuess);
 %>
 <dl class="totals">
-  <div><dt>People coming</dt><dd><%= headcount.coming %></dd></div>
+  <div class="in-figure"><dt>People coming</dt><dd><%= headcount.coming %></dd></div>
 <% if (headcount.placesLeft !== null) { %>
   <div><dt>Places left of <%= it.party.maxHeadcount %></dt><dd><%= headcount.placesLeft %></dd></div>
 <% } %>
@@ -78,8 +78,10 @@ const guessing = it.invites.some(canGuess);
 <% } %>
         </tr>
       </thead>
+<% for (const [heading, invites] of it.groups) { %>
       <tbody role="rowgroup">
-<% for (const invite of it.invites) { %>
+        <tr role="row" class="group"><th role="rowheader" scope="rowgroup" colspan="<%= 3 + (open ? 1 : 0) + (guessing ? 1 : 0) %>"><%= heading %></th></tr>
+<% for (const invite of invites) { %>
         <tr role="row">
 <% if (open) { %>
           <td role="cell" class="pick"><% if (!invite.reply && !invite.revokedAt) { %><label><input type="checkbox" name="invite_ids" value="<%= invite.id %>" aria-label="Select <%= invite.name %>"></label><% } %></td>
@@ -116,6 +118,7 @@ const guessing = it.invites.some(canGuess);
         </tr>
 <% } %>
       </tbody>
+<% } %>
     </table>
   </div>
 <% if (open && guessing) { %>

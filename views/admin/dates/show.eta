@@ -8,7 +8,7 @@ const voting = party.dateVoteOpen;
 const hasVotes = results.some(({ names }) => Object.values(names).some((list) => list.length > 0));
 const text = (name) => typeof values[name] === 'string' ? values[name] : '';
 %>
-<p class="muted"><%= party.title %></p>
+<p class="muted party-name"><%= party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>

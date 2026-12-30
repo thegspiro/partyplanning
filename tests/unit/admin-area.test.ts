@@ -59,6 +59,23 @@ describe('admin area', () => {
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
+  test('serves the colors of a party as a stylesheet, to admins only', async () => {
+    const instance = appWith(true);
+    const get = (file: string, headers = {}) =>
+      instance.inject({ url: `/admin/colors/${file}`, headers });
+    const response = await get('b5533c.css', SIGNED_IN);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers).toMatchObject({
+      'content-type': 'text/css; charset=utf-8',
+      'cache-control': 'private, max-age=86400',
+    });
+    expect(response.body).toContain('--header: #');
+    for (const bad of ['b5533.css', 'B5533C.css', 'b5533c', 'red;}.css', 'b5533c.css.css']) {
+      expect((await get(encodeURIComponent(bad), SIGNED_IN)).statusCode).toBe(404);
+    }
+    expect((await get('b5533c.css')).statusCode).toBe(302);
+  });
+
   test('checks the CSRF token on posts', async () => {
     const instance = appWith(true);
     const post = (payload: string) =>

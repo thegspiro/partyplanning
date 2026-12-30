@@ -5,7 +5,7 @@ const path = '/admin/parties/' + party.slug + '/email';
 const open = !party.archivedAt;
 const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Sent', failed: 'Not sent', cancelled: 'Stopped' };
 %>
-<p class="muted"><%= party.title %></p>
+<p class="muted party-name"><%= party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <% if (it.notice) { %>
 <p class="notice" role="status"><%= it.notice %></p>
@@ -21,7 +21,7 @@ const statuses = { queued: 'Waiting to go out', sending: 'Being sent', sent: 'Se
 <% } %>
 <% if (it.kinds.length > 0) { %>
 <h2>Write an email</h2>
-<ul class="links">
+<ul class="links" role="list">
 <% for (const { kind, label } of it.kinds) { %>
   <li><a href="<%= path %>/new?kind=<%= kind %>"><%= label %></a></li>
 <% } %>

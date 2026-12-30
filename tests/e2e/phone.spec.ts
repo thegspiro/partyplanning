@@ -14,7 +14,7 @@ test('the menus open and close on a phone', async ({ page, browser }) => {
   await menu.tap();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
   await main.getByRole('link', { name: 'Parties' }).tap();
-  await expect(page.getByRole('heading', { name: 'Parties', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Parties', level: 1, exact: true })).toBeVisible();
   await expect(main).toBeHidden();
 
   await page.getByRole('link', { name: 'New party' }).tap();
@@ -22,20 +22,37 @@ test('the menus open and close on a phone', async ({ page, browser }) => {
   await page.getByLabel('Starts').fill('2099-05-09T17:00');
   await page.getByRole('button', { name: 'Create party' }).tap();
   const pages = page.getByRole('navigation', { name: 'Party' });
-  const pagesButton = page.getByRole('button', { name: 'All pages of this party' });
   await expect(pages).toBeHidden();
-  await pagesButton.tap();
+  // One button opens both menus.
+  await menu.tap();
+  await expect(main).toBeVisible();
   await expect(pages.getByRole('link', { name: 'Overview' })).toHaveAttribute(
     'aria-current',
     'page',
   );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id }) => id)).toEqual([]);
-  await pagesButton.tap();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await expect(pages).toBeHidden();
-  await pagesButton.tap();
+  await menu.tap();
+  await menu.tap();
+  await expect(pages).toBeHidden();
+  await menu.tap();
   await pages.getByRole('link', { name: 'Guests' }).tap();
   await expect(page.getByRole('heading', { name: 'Guests', level: 1 })).toBeVisible();
+  await expect(pages).toBeHidden();
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('link', { name: 'Invite people' })).toBeInViewport({ ratio: 1 });
+
+  // The home page shows the party as its envelope.
+  await page.goto('/admin');
+  await expectUsable(page);
+  await page.getByRole('link', { name: /Porch concert.*Draft/ }).tap();
+  await expect(page.getByRole('heading', { name: 'Porch concert', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'All parties' }).tap();
+  await expect(page.getByRole('heading', { name: 'Parties', level: 1, exact: true })).toBeVisible();
+  await page.goto('/admin/parties/porch-concert/guests');
 
   // Without JavaScript the links are simply there.
   const plain = await browser.newContext({
@@ -90,6 +107,15 @@ test('long forms keep their button in view, and guests see how to reply', async 
   // The whole row can be tapped, not only its words.
   await invitation.click({ position: { x: 350, y: 22 } });
   await expect(page.getByLabel('Subject')).toBeVisible();
+
+  // The pages of a party take its color.
+  await page.goto('/admin/parties/kite-picnic/theme');
+  await page.getByLabel('Envelope color').fill('#1f5f3a');
+  await page.getByRole('button', { name: 'Save design' }).click();
+  await page.goto('/admin/parties/kite-picnic/guests');
+  await expectUsable(page);
+  const header = page.getByRole('heading', { name: 'Guests', level: 1 }).locator('..');
+  await expect(header).toHaveCSS('background-color', 'rgb(31, 95, 58)');
 
   const phone = await browser.newContext({
     viewport: { width: 390, height: 664 },

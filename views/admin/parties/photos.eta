@@ -10,7 +10,7 @@ const statuses = {
 };
 const retry = { disabled: 'Create gallery', pending: 'Try again now', failed: 'Try again' }[gallery.status];
 %>
-<p class="muted"><%= party.title %></p>
+<p class="muted party-name"><%= party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <p><strong><%= statuses[gallery.status] %></strong></p>
 <% if (gallery.error) { %>

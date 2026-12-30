@@ -1,7 +1,7 @@
 <% layout('/admin/layout', it) %>
 <% const { party, values, errors } = it; const path = '/admin/parties/' + party.slug;
 const text = (name) => typeof values[name] === 'string' ? values[name] : ''; %>
-<p class="muted"><%= party.title %></p>
+<p class="muted party-name"><%= party.title %></p>
 <%~ include('/admin/parties/nav', it) %>
 <% if (party.archivedAt) { %>
 <p class="notice">This party is archived. Restore it to make changes.</p>

@@ -10,6 +10,11 @@
     var(--surface);
 }
 
+:root {
+  --cover: var(--accent);
+  --on-cover: var(--on-accent);
+}
+
 .hero {
   display: grid;
   align-content: center;
